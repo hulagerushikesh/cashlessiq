@@ -78,6 +78,12 @@ Actual protected PostgreSQL publication remains separate evidence.
 Still needed: a reviewed installed host adapter, distinct credential delivery,
 effective read-only filesystem/egress/cgroup policy, independent retained-history
 restore quarantine/off-host retention, and explicitly approved provider testing.
+
+The [offline history comparison](agent-single-call-recovery.md) now assesses
+restored SQLite copies against independently selected retained evidence. Every
+result holds the full allowance and denies dispatch; ready or contradictory
+history quarantines. This does not supply off-host custody, a launch permit or
+the host adapter's enforcement of quarantine.
 The old canned service examples are unchanged. They cannot simply select these
 new entries: among other differences, the reviewed peer guards require **empty**
 supplementary groups, while systemd normally initializes groups from the user

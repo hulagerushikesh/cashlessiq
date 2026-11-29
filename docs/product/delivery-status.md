@@ -7,6 +7,24 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
 
+### Retained history comparison — 29 November
+
+The inactive agent now has an offline recovery comparison against independently
+selected private evidence. Actual SQLite backup rollback, abrupt process exits,
+missing/corrupt history and changed issue/response associations keep the complete
+allowance held. Even matching ready history cannot become permission to retry.
+The comparison opens only in-memory database copies and changes no original
+files. The [recovery review](../architecture/agent-single-call-recovery.md) records
+the independent digest requirement, private capture prerequisites and limits.
+All 338 focused recovery/journal/runner/peer/supervisor/role checks and repository
+Ruff pass. Disposable CI checks the current source separately.
+
+This is recovery assessment, not off-host retention or host quarantine enforcement.
+Protected stable capture, durable external custody/latest-history selection,
+complete trusted host admission, governed source/provider acceptance and an
+approved build/deploy still remain. The workflow MVP remains built; the agent is
+inactive and this batch requires no owner action, paid service or Docker startup.
+
 ### Composed role ownership — 29 November
 
 The prepared single-call path now joins original cgroup, waiter gate and bounded
