@@ -6,12 +6,13 @@ custody. Its owner/parent paths, host and retained history are trusted. Replacin
 or rolling back this journal defeats its fence; no claim of off-host durability.
 """
 
+import fcntl
 import hashlib
 import json
 import os
 import sqlite3
 import stat
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
@@ -25,6 +26,8 @@ from ciq_api.agent_https_process import MAX_PROCESS_SECONDS
 from ciq_api.agent_https_transport import MAX_RESPONSE_BYTES, PinnedSinglePostHTTPS, SinglePostHTTPS
 
 ERROR = "single_call_journal_unavailable"
+HISTORY_LOCK = "single-call.lock"
+HISTORY_FILE = "single-call.sqlite3"
 _COUNT = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 
 
@@ -36,6 +39,55 @@ def _require(value):
 def _instant(value):
     _require(type(value) is datetime and value.tzinfo is not None and value.utcoffset() is not None)
     return value.astimezone(UTC).isoformat()
+
+
+@contextmanager
+def locked_single_call_history(directory, *, owner_uid):
+    """Exclude cooperating transactions/captures using one original lock inode.
+
+    A distinct empty file avoids colliding with SQLite's own locks on macOS.
+    Never create/adopt a missing lock beside existing history. Caller admits the
+    directory/ancestors and excludes uncooperative writers and replacement.
+    This is not a host lease, off-host custody or retry permission. Serialize
+    ownership; never hand a duplicated/inherited lock description to a competitor.
+    All filesystem operations still require external bounds.
+    """
+    descriptor = None
+    try:
+        _require(type(directory) is int and directory >= 0 and type(owner_uid) is int
+                 and 0 <= owner_uid < 2**31)
+        parent = os.fstat(directory)
+        _require(stat.S_ISDIR(parent.st_mode) and parent.st_uid == owner_uid
+                 and stat.S_IMODE(parent.st_mode) == 0o700 and parent.st_nlink > 0)
+        _require(set(os.listdir(directory)) == {HISTORY_FILE, HISTORY_LOCK})
+        named = os.stat(HISTORY_LOCK, dir_fd=directory, follow_symlinks=False)
+        _require(stat.S_ISREG(named.st_mode) and named.st_uid == owner_uid
+                 and named.st_dev == parent.st_dev and named.st_nlink == 1
+                 and stat.S_IMODE(named.st_mode) == 0o600 and named.st_size == 0)
+        descriptor = os.open(HISTORY_LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                             | os.O_CLOEXEC, dir_fd=directory)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_mode, item.st_uid, item.st_gid,
+                    item.st_nlink, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
+
+        def check():
+            current = os.fstat(directory)
+            _require(identity(os.fstat(descriptor)) == identity(named)
+                     and identity(os.stat(HISTORY_LOCK, dir_fd=directory,
+                                          follow_symlinks=False)) == identity(named)
+                     and identity(current)[:5] == identity(parent)[:5]
+                     and current.st_nlink > 0
+                     and set(os.listdir(directory)) == {HISTORY_FILE, HISTORY_LOCK})
+
+        check()
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check()
+        yield
+        check()
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 class ReviewedCallPin(ImmutableContract):
@@ -147,7 +199,7 @@ class SingleCallJournal:
             )
             self._canonical = self._pin.canonical()
             self.directory = Path(directory)
-            self.path = self.directory / "single-call.sqlite3"
+            self.path = self.directory / HISTORY_FILE
         except Exception:
             raise ValueError(ERROR) from None
 
@@ -159,6 +211,12 @@ class SingleCallJournal:
             journal.directory.mkdir(mode=0o700)
             fd = os.open(journal.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
             os.close(fd)
+            fd = os.open(journal.directory / HISTORY_LOCK,
+                         os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
             with journal._connection(fresh=True) as db:
                 # executescript would implicitly commit BEGIN IMMEDIATE. Execute
                 # each complete statement separately so DDL+pin are one commit.
@@ -185,30 +243,55 @@ class SingleCallJournal:
 
     @contextmanager
     def _connection(self, *, fresh=False):
-        db = None
         try:
-            for path, kind, mode in ((self.directory, stat.S_ISDIR, 0o700),
-                                     (self.path, stat.S_ISREG, 0o600)):
-                item = path.lstat()
-                _require(kind(item.st_mode) and item.st_uid == os.getuid()
-                         and stat.S_IMODE(item.st_mode) == mode)
-                if path == self.path:
-                    _require(item.st_nlink == 1
-                             and (0 if fresh else 1) <= item.st_size <= 256 * 1024)
-            db = sqlite3.connect(f"file:{quote(str(self.path.absolute()), safe='/')}?mode=rw",
-                                 uri=True, timeout=1)
-            db.execute("PRAGMA trusted_schema=OFF")
-            db.execute("PRAGMA journal_mode=DELETE")
-            db.execute("PRAGMA synchronous=FULL")
-            db.execute("PRAGMA max_page_count=64")
-            db.execute("BEGIN IMMEDIATE")
-            yield db
-            db.commit()
+            with ExitStack() as owned:
+                directory = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY
+                                    | os.O_NOFOLLOW | os.O_CLOEXEC)
+                owned.callback(os.close, directory)
+                parent = os.fstat(directory)
+                owned.enter_context(locked_single_call_history(directory, owner_uid=os.getuid()))
+                named = os.stat(self.path.name, dir_fd=directory, follow_symlinks=False)
+                _require(stat.S_ISREG(named.st_mode) and named.st_uid == os.getuid()
+                         and named.st_dev == parent.st_dev and named.st_nlink == 1
+                         and stat.S_IMODE(named.st_mode) == 0o600
+                         and (0 if fresh else 1) <= named.st_size <= 256 * 1024)
+                source = os.open(self.path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                                 | os.O_CLOEXEC, dir_fd=directory)
+                owned.callback(os.close, source)
+
+                def identity(item):
+                    # Size/timestamps change during SQLite's own transaction.
+                    return (item.st_dev, item.st_ino, item.st_mode, item.st_uid, item.st_gid)
+
+                def check_original():
+                    current = os.fstat(source)
+                    _require(identity(current) == identity(named) and current.st_nlink == 1
+                             and current.st_size <= 256 * 1024
+                             and identity(os.stat(self.path.name, dir_fd=directory,
+                                                  follow_symlinks=False)) == identity(named)
+                             and identity(os.fstat(directory)) == identity(parent)
+                             and identity(self.directory.lstat()) == identity(parent))
+
+                check_original()
+                db = sqlite3.connect(f"file:{quote(str(self.path.absolute()), safe='/')}?mode=rw",
+                                     uri=True, timeout=1)
+                try:
+                    check_original()
+                    db.execute("PRAGMA trusted_schema=OFF")
+                    db.execute("PRAGMA journal_mode=DELETE")
+                    db.execute("PRAGMA synchronous=FULL")
+                    db.execute("PRAGMA max_page_count=64")
+                    db.execute("BEGIN IMMEDIATE")
+                    yield db
+                    check_original()
+                    db.commit()
+                finally:
+                    # Close SQLite before releasing the original lock, including
+                    # rollback/DELETE sidecar cleanup on failure or cancellation.
+                    db.close()
+                check_original()
         except Exception:
             raise ValueError(ERROR) from None
-        finally:
-            if db is not None:
-                db.close()
 
     def _row(self, db):
         rows = db.execute("SELECT * FROM single_call LIMIT 2").fetchall()

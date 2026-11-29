@@ -51,7 +51,9 @@ def test_matching_history_never_grants_dispatch_or_refund(retained, phase):
     baseline = capture(retained)
     assert_held(assess(retained, baseline), quarantine=phase == "ready")
     assert retained.path.read_bytes() == original
-    assert list(retained.directory.iterdir()) == [retained.path]
+    assert {p.name for p in retained.directory.iterdir()} == {
+        fixtures.journal.HISTORY_FILE, fixtures.journal.HISTORY_LOCK,
+    }
     assert RAW not in baseline and b"PRIVATE" not in baseline
     assert retained._pin.hostname.encode() not in baseline
     assert str(retained._pin.operation_id).encode() not in baseline

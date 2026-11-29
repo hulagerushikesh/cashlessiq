@@ -7,10 +7,15 @@ responsibility. No path discovery, locking protocol, runner or dispatch permit.
 
 import os
 import stat
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 
 from ciq_api import agent_single_call_recovery as recovery
-from ciq_api.agent_single_call_journal import ReviewedCallPin
+from ciq_api.agent_single_call_journal import (
+    HISTORY_LOCK,
+    ReviewedCallPin,
+    locked_single_call_history,
+)
 
 ERROR = "single_call_history_files_unavailable"
 JOURNAL = "single-call.sqlite3"
@@ -53,10 +58,14 @@ class CapturedHistory:
 
 def _read_private_file(directory_fd, owner_uid, name, minimum, maximum):
     """Only fixed internal callers select a filename or bound."""
-    directory = source = None
-    try:
+    with ExitStack() as owned:
         directory, before = directory_copy(directory_fd, owner_uid)
-        require(os.listdir(directory) == [name])
+        owned.callback(os.close, directory)
+        expected = {name}
+        if name == JOURNAL:
+            expected.add(HISTORY_LOCK)
+            owned.enter_context(locked_single_call_history(directory, owner_uid=owner_uid))
+        require(set(os.listdir(directory)) == expected)
         named = os.stat(name, dir_fd=directory, follow_symlinks=False)
         require(stat.S_ISREG(named.st_mode) and named.st_uid == owner_uid
                 and named.st_dev == before.st_dev and named.st_nlink == 1
@@ -64,6 +73,7 @@ def _read_private_file(directory_fd, owner_uid, name, minimum, maximum):
                 and minimum <= named.st_size <= maximum)
         source = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
                          dir_fd=directory)
+        owned.callback(os.close, source)
         require(identity(os.fstat(source)) == identity(named))
         chunks, offset = [], 0
         # Five bounded reads cover a maximum-sized file plus an EOF check.
@@ -79,17 +89,10 @@ def _read_private_file(directory_fd, owner_uid, name, minimum, maximum):
             raise ValueError(ERROR)
         require(offset == named.st_size and identity(os.fstat(source)) == identity(named))
         require(identity(os.stat(name, dir_fd=directory, follow_symlinks=False))
-                == identity(named) and os.listdir(directory) == [name]
+                == identity(named) and set(os.listdir(directory)) == expected
                 and identity(os.fstat(directory)) == identity(before)
                 and identity(os.fstat(source)) == identity(named))
         return b"".join(chunks)
-    finally:
-        try:
-            if source is not None:
-                os.close(source)
-        finally:
-            if directory is not None:
-                os.close(directory)
 
 
 def capture_single_call_history(directory_fd: int, *, owner_uid: int,
@@ -98,8 +101,9 @@ def capture_single_call_history(directory_fd: int, *, owner_uid: int,
 
     The caller must exclude all writers for this entire operation, admit the
     directory's protected ancestry and externally bound potentially blocked OS
-    calls. No flock is invented: the journal's existing writers do not use one.
-    Namespace/metadata rechecks detect intervening changes but do not establish
+    calls. The same nonblocking original-lock-file flock as the journal excludes its
+    cooperating transactions for the entire read. Other writers still require
+    external exclusion. Namespace/metadata rechecks do not establish
     a lease or defend against a hostile kernel/root owner. The original caller
     descriptor remains open; all owned descriptors are closed. Freshness after
     capture still requires the caller's continuing exclusive custody.

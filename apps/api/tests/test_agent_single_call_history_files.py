@@ -52,7 +52,7 @@ def test_read_original_bytes_without_mutation_or_disclosing_them(retained, direc
     assert files.identity(retained.path.stat()) == before
     assert retained.path.read_bytes() == original
     assert os.fstat(directory).st_ino == retained.directory.stat().st_ino
-    assert list(retained.directory.iterdir()) == [retained.path]
+    assert {p.name for p in retained.directory.iterdir()} == {files.JOURNAL, files.HISTORY_LOCK}
 
 
 @pytest.mark.parametrize("fault", [
@@ -158,7 +158,7 @@ def test_failure_closes_owned_handles_and_preserves_cancellation(retained, direc
             capture(directory, retained)
     else:
         denied(lambda: capture(directory, retained))
-    assert sorted(owned) == sorted(closed) and len(owned) == 2
+    assert sorted(owned) == sorted(closed) and len(owned) == 3
     assert stat.S_ISDIR(os.fstat(directory).st_mode)
 
 
