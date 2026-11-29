@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 from scripts.verify_mvp_backup import MAX_DUMP_BYTES, MAX_MANIFEST_BYTES, verify_package
@@ -75,9 +76,15 @@ def encrypt_backup(source: Path, output: Path, recipient: str, *, home: Path | N
             if process.wait(timeout=30) != 0:
                 raise ValueError("GPG encryption failed")
         except (OSError, subprocess.TimeoutExpired, tarfile.TarError):
-            process.kill()
-            process.wait()
             raise ValueError("GPG encryption failed") from None
+        finally:
+            try:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+            finally:
+                with suppress(OSError):
+                    process.stdin.close()
         if not staged.is_file() or staged.stat().st_size == 0:
             raise ValueError("Encrypted backup was not created")
         staged.chmod(0o600)
@@ -116,13 +123,14 @@ def decrypt_backup(source: Path, destination: Path, *, home: Path | None = None)
             if process.wait(timeout=30) != 0:
                 raise ValueError("GPG decryption failed")
         except (OSError, subprocess.TimeoutExpired):
-            process.kill()
-            process.wait()
             raise ValueError("GPG decryption failed") from None
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
+            try:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+            finally:
+                process.stdout.close()
         with tarfile.open(archive_path, mode="r:") as archive:
             seen = set()
             for member in archive:
@@ -138,7 +146,7 @@ def decrypt_backup(source: Path, destination: Path, *, home: Path | None = None)
                 if stream is None:
                     raise ValueError("Encrypted backup contains an unreadable entry")
                 target = staged / member.name
-                with target.open("xb") as result:
+                with stream, target.open("xb") as result:
                     target.chmod(0o600)
                     shutil.copyfileobj(stream, result)
             if seen != set(FILES):
