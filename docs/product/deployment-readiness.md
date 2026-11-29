@@ -1,5 +1,23 @@
 # Product deployment: concrete remaining work
 
+## Current position — 29 November 2026
+
+The private synthetic workflow MVP has already been deployed and tested on GCP.
+Billing linkage and the first deployment are completed historical steps. The last
+recorded deployed build is `7940886` / `0003_mvp`; newer source and inactive agent
+work have not been deployed. The [current engineering overview](engineering-overview-2026-11-29.md)
+records completed capabilities and the remaining integration/release goals.
+
+A fresh workflow-only private test can precede live agent completion. An
+agent-enabled deployment still requires complete host integration, governed
+source/provider acceptance, and an approved build/migration/restore/testing
+window. No new paid session is currently authorized by this document. Keep Mac
+Docker off for ordinary work and stop the preview VM when testing ends.
+
+The dated sections below preserve prior decisions and evidence. Claims below
+that billing is disabled, no paid deployment has occurred or a first deployment
+is pending are historical and are superseded by this current position.
+
 ## Current target — on-demand GCP preparation, 29 October
 
 The owner now plans at most four hours of active VM testing per working day,

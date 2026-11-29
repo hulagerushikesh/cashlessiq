@@ -1,0 +1,77 @@
+# CashlessIQ engineering overview — 29 November 2026
+
+The private workflow MVP is built and has previously been deployed and tested on
+GCP. The live agent-enabled MVP is still in development. Recent engineering has
+mostly strengthened the agent's execution and recovery foundation; it has not
+updated the deployed app or added new customer-facing screens.
+
+## Completed capabilities
+
+| Area | What is built and tested |
+| --- | --- |
+| Application | Next.js/React frontend, FastAPI API, PostgreSQL, typed contracts, seven roles and tenant-scoped access. |
+| Requests and human review | Intake, queues/search, priority/SLA, assignment, queries/corrections, referral, final decisions and reopening. |
+| Policy workflow | Synthetic PDF intake/quarantine, extraction revisions, rules/clauses, regression checks, second-person approval, activation and rollback. |
+| Operations | Background jobs, audit/outbox, encrypted 22-table backup/restore, restart and browser reopening of saved workflows. |
+| Private hosting | The small GCP preview and stable test hostname have been tested. The last recorded deployed revision is `7940886` / schema `0003_mvp`; newer source remains undeployed. |
+| Agent components | Restricted SQL commands and a separate advisory reader; distinct process identities; one-attempt receipts; bounded provider transport; Linux containment; offline release/runtime verification; retained-history comparison and cooperating journal locks. These remain inactive. |
+
+The latest completed baseline is source `b8c1787`. Its
+[product workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46275311075)
+passed all ten jobs and its
+[private preview workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46275311622)
+passed encrypted restore, browser reopening and cleanup. The last local batch
+passed 602 distinct focused checks. These are evidence for that revision, not a
+claim that later edits, the current cloud host or a live provider have been tested.
+An earlier encrypted recovery run failed without an established cause; the latest
+run passed with stage diagnostics. Its cause remains unconfirmed.
+
+## Major goals still ahead
+
+| Goal | Completion means | Current position |
+| --- | --- | --- |
+| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | Components have substantial separate acceptance. The combined runner/SQL journey is the current test target. The complete installed host adapter and all-component journey remain unfinished. |
+| 2. Validate the governed source and provider | Current app request and approved policy match the governed source; exact provider identity/model are reviewed; citations, amounts, latency and interrupted calls are checked. | Still pending fresh source/provider acceptance. Existing captures and synthetic responses do not satisfy this goal. |
+| 3. Deploy and jointly test the integrated MVP | An approved build passes migrations/restore, runs at `cashlessiq-test.hulage.in`, and owner/engineering compare suggestions with deterministic calculations and human decisions. | Hosting foundation exists. Fresh image deployment and integrated acceptance remain. A workflow-only preview can be tested before the agent is ready. |
+| 4. Prepare for customers | Production identity, real-data handling/storage, malware scanning, monitoring/support and agreed operational policies pass acceptance. | Later milestone; outside the current synthetic private-testing release. Marketing/SEO and commercial rollout follow a separate product plan. |
+
+There is no weighted backlog supporting an honest overall percentage. The useful
+status is: **workflow MVP complete; live agent integration unfinished; latest
+integrated deployment pending; customer launch later**. Finishing many component
+checks does not make the remaining integration a small percentage or establish a
+reliable launch date.
+
+## Next engineering sequence
+
+1. Join existing components in acceptance tests. Exercise the actual runner entries
+   with restricted PostgreSQL and original receipt history first; then the same
+   attempt with real fixture TLS/native containment. Retain synthetic-only tests
+   in disposable CI; keep Mac Docker off.
+2. Finish the trusted host adapter and private credential delivery. Integrate
+   current consent/exclusive host ownership, protected installed files/plans,
+   original history, external process bounds and cleanup. Establish independently
+   retained latest history and enforced recovery quarantine. A cooperating file
+   lock or a matching old backup cannot substitute for these requirements.
+3. Run governed source/provider acceptance once its exact inputs, identities,
+   model, test allowance and owner approval are available.
+4. Prepare the exact release and migration/restore handoff; request a bounded GCP
+   build/testing window and complete joint UI tests, then fix observed issues.
+
+Use these integration gates to choose work. Freeze already passing primitives
+unless integration reveals a concrete defect or an unmet requirement; do not
+expand the foundation indefinitely while the complete journey remains missing.
+
+## When owner help is needed
+
+No action is needed for offline integration work. The next concrete requests may
+be source-account access/mapping confirmation and selection of the provider
+identity/model. Ask before any billable source/provider test, cloud build or VM
+start, with the exact scope and window. Existing approvals do not authorize a new
+paid session. Keep GCP testing on demand, at most four cumulative hours per day,
+stop early when finished and retain automatic STOP as a backstop. Storage can
+remain billable while the VM is stopped.
+
+The public `cashlessiq.hulage.in` demo is separate from the private test address.
+The private address serves the application only while its VM/app/tunnel are
+running. This overview does not assert that either is currently running; no cloud
+state was queried to produce it.

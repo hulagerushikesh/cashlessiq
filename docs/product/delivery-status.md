@@ -5,7 +5,7 @@ Updated 29 November 2026. This page summarizes the current product plan; the
 Hackathon submission is finished and is not counted as product delivery.
 
 For a short view of completed capabilities, remaining engineering and the next
-deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
+deployment milestone, read the [29 November engineering overview](engineering-overview-2026-11-29.md).
 
 ### Journal writer and capture exclusion — 29 November
 

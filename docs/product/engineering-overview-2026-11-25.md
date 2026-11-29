@@ -1,5 +1,8 @@
 # CashlessIQ engineering overview — 25 November 2026
 
+Historical overview. See the [29 November overview](engineering-overview-2026-11-29.md)
+for current milestone status and next integration goals.
+
 The private workflow MVP is built and has already been deployed and tested on
 GCP. The integrated Snowflake agent MVP is still unfinished. Most recent work
 strengthens that integration's execution and deployment foundation; it does not

@@ -75,6 +75,32 @@ its owned `/run` tree. Its successful result tests coordinator/runner compositio
 not actual PostgreSQL publication, real HTTPS, systemd or restored-host acceptance.
 Actual protected PostgreSQL publication remains separate evidence.
 
+### Combined runner and restricted SQL journey — 29 November
+
+`test_agent_single_call_journey_linux.py` adds the next composition target to the
+existing disposable peer/database sandbox. It executes all three actual `main()`
+entries after the permanent identity transition, with the real fixed SQL adapter,
+OID/name checks, separate private plans, original SQLite journal/lock pair and
+authenticated issue/observe IPC. The provider reads a generated dummy token and
+launches the actual bounded private-pipe HTTPS worker. Only that worker's final
+network exchange is replaced with a synthetic answer; its interpreter selection
+and receipt journal location are explicit fixture substitutions.
+
+The six scenarios cover success, wrong database identity, disabled SQL authority,
+lost issue acknowledgment, lost observation acknowledgment and invalid clinical
+output. They assert SQL phase/comparison count, retained full uncertainty,
+at most one fixture exchange, exact successful binding/response digest, unchanged
+human review/audit/outbox/analytics and refusal by a new custody process using the
+same plan. A lost receipt acknowledgment never becomes permission to repeat.
+
+The sandbox shares only a network-free loopback namespace with its disposable
+PostgreSQL service. It uses generated data and private files, capped resources,
+no host data mounts and invocation-owned cleanup. CI at the selected revision
+must pass before claiming acceptance. This does not supply a native cgroup
+allocator, actual TLS in this combined journey, independently retained off-host
+history, current owner consent, installed service policy or a production
+`PreparedHost`. Those integrations remain separate release requirements.
+
 Still needed: a reviewed installed host adapter, distinct credential delivery,
 effective read-only filesystem/egress/cgroup policy, independent retained-history
 restore quarantine/off-host retention, and explicitly approved provider testing.
