@@ -44,13 +44,14 @@ cannot prove that a later submission never ran.
 exclusive trusted operator. It takes existing directory descriptors, expected
 owner UIDs and the separately selected full pin. It discovers no paths, creates
 no directories, obtains no lease and is selected by no route, service or runner.
-The operator must admit protected ancestors, stop/exclude every journal writer,
-establish directory provenance and externally bound potentially blocked OS calls.
+The operator must admit protected ancestors, exclude nonparticipating journal
+writers, establish directory provenance and externally bound potentially blocked OS calls.
 Metadata checks do not replace those requirements or defend against hostile root,
 the kernel, a lying filesystem or later changes after capture.
 
 `capture_single_call_history` duplicates the admitted journal directory handle.
-Its sole entry must be `single-call.sqlite3`: sidecars, including empty rollback,
+Its exact entries must be `single-call.sqlite3` and the protected empty
+`single-call.lock` described below: SQLite sidecars, including empty rollback,
 WAL and SHM files, are refused. The directory must belong to the expected UID
 with mode 0700. The file must be a same-device, single-link regular file, owned
 by that UID with mode 0600, between 100 bytes and 256 KiB. Descriptor-relative
@@ -62,6 +63,49 @@ to five calls. Source atime may change; no bytes, modes or original names are
 written. All owned handles close on errors and cancellation; the caller's handle
 remains open. The copied image is validated by the original in-memory decoder
 and returned with its private record; neither field appears in the object's repr.
+
+### Cooperation with actual journal writers
+
+Fresh `SingleCallJournal.provision` creates both files exclusively, syncs the empty
+lock file and retains any partial creation on failure. Every journal transaction
+(status, issue and observation) and protected capture opens the existing lock
+through its original directory descriptor, verifies a same-device, single-link,
+empty regular file with the expected UID and mode 0600, and attempts one exclusive
+`flock(LOCK_EX | LOCK_NB)`. Contention fails immediately, before opening SQLite or
+reading journal bytes; there is no polling, fallback, retry or automatic repair.
+The lock is a distinct inode: on macOS, flock on the database itself conflicts
+with SQLite's own transaction locking. The separate file works without disabling
+SQLite's existing FULL synchronization, DELETE journal or transaction guards.
+
+Transactions retain their original lock description until SQLite has closed,
+including rollback/DELETE sidecar cleanup on exceptions and cancellation.
+Capture retains it through the bounded read and final namespace/identity checks.
+Both paths recheck the original lock's inode, owner, mode, links, size and change
+times against the named entry. Original journal and directory identities are
+also checked around SQLite use. Closing the lock descriptor releases ownership;
+there is no explicit unlock of a descriptor that may have been reused. Separate
+competing owners must open separate descriptions; never share/duplicate/inherit
+a locked description as proof of independent ownership.
+
+This changes the prepared journal layout. A journal without its original lock
+file is refused. No access path adds a lock to existing or restored history, and
+provisioning never adopts an existing directory. There is no upgrade command;
+any future migration needs a separately reviewed, quiescent operator procedure
+that retains original history and cannot recreate ready authority.
+
+A killed process releases its kernel lock. This does not resolve uncertain
+history: committed issue remains fully held, and a surviving rollback sidecar
+causes refusal before SQLite can replay or clean it. Preserve those originals
+for independent recovery review. A ready-looking copy still cannot establish
+absence of an unseen later issue. Immutable separately retained record reads do
+not acquire or invent a journal lock.
+
+This is cooperation among the current journal/capture implementations, not a
+host-wide lease or protection from another SQLite client, an old uncooperative
+binary, pathname replacement, hostile root/kernel or a lying/network filesystem.
+The trusted operator must exclude those writers, preserve protected ancestors
+and validate effective lock semantics on the admitted filesystem. The lock is
+local, not independently retained execution history, approval or dispatch authority.
 
 `store_single_call_history` first revalidates the canonical record against the
 explicit pin, then duplicates a fresh, empty, separately admitted 0700 directory.
@@ -144,7 +188,14 @@ storage, not power-loss or off-host durability acceptance. The joined path tests
 all nine ready/issued/observed baseline/current combinations, older real SQLite
 copies and refusal of invalid baseline evidence before current-source access.
 
-Still required: protected host/path admission and exclusion of actual writers,
+Separate-process lock tests exercise capture versus each real journal command,
+transactions paused before update, during update and after commit, SIGKILL with a
+hot rollback sidecar, lock replacement/links/FIFOs/content/permissions, failures
+and cancellation, and loss of the post-commit close acknowledgment. Cooperating
+contenders reach neither SQLite nor source reads, interrupted cleanup releases
+owned handles, and committed uncertainty never becomes permission to issue again.
+
+Still required: protected host/path admission and exclusion of nonparticipating writers,
 durable off-host retention, trusted latest-history selection and restoration,
 host/SQL quarantine enforcement and
 separately reviewed operator recovery. The [launch coordinator](agent-single-call-supervision.md)

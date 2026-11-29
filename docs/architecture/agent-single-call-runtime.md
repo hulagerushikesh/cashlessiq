@@ -35,6 +35,13 @@ not reconcile usage/cost. Lost acknowledgments remain uncertain without retries.
 The `ciq-single-call-receipt-v1` plan contains only the full reviewed pin. Receipt
 startup checks the fixed existing journal and ancestors at
 `/var/lib/cashlessiq-agent/single-call/retained/single-call.sqlite3`.
+Fresh trusted provisioning now also creates the protected empty `single-call.lock`
+in that directory. Every journal command and protected capture holds that
+original lock while accessing history. Missing locks, unexpected entries and
+pending SQLite sidecars are refused, not created or recovered by a runner.
+Existing history is never automatically upgraded. The [history recovery review](agent-single-call-recovery.md#cooperation-with-actual-journal-writers)
+records the cooperating-process contract and the separate host admission and
+independent retention requirements.
 Missing, invalid, issued or observed history prevents binding. Runtime never
 provisions, repairs, deletes, adopts, resets or substitutes history.
 

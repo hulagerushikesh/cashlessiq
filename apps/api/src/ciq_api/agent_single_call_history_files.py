@@ -1,8 +1,9 @@
 """Inactive private history capture under a trusted exclusive operator.
 
 Only an already admitted directory descriptor is accepted. Its ancestry, source
-freshness, absence of writers and host/filesystem integrity remain the caller's
-responsibility. No path discovery, locking protocol, runner or dispatch permit.
+freshness, exclusion of nonparticipating writers and host/filesystem integrity
+remain the caller's responsibility. Journal transactions share one nonblocking
+lock with capture. No path discovery, host lease, runner or dispatch permit.
 """
 
 import os

@@ -183,7 +183,7 @@ BEGIN SELECT RAISE(ABORT,'immutable_call'); END;
 
 
 class SingleCallJournal:
-    """One retained file, one call, one issue, one immutable observation.
+    """One retained journal/lock pair, one call, one immutable issue/observation.
 
     No reset, refund, regrant, automatic provisioning, transport or publication.
     An issued row is permanently uncertain for admission accounting, even after

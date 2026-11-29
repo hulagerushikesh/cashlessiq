@@ -7,6 +7,30 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
 
+### Journal writer and capture exclusion — 29 November
+
+The actual single-call journal transactions and protected capture now share one
+protected, nonblocking lock file. Contention fails before SQLite or journal reads;
+transactions retain ownership through SQLite close/rollback, and capture retains
+it through its final checks. Missing, changed or unsafe locks and pending SQLite
+sidecars are refused without repair. Fresh provisioning creates the journal/lock
+pair exclusively; existing history is never automatically upgraded or adopted.
+
+All 468 focused journal/lock/file/recovery/runner/peer/supervisor/role checks and
+113 packaging/integrity checks pass, as do repository Ruff and diff checks.
+Forty-one new checks include actual separate-process contention in both
+directions, SIGKILL before/during/after commit, hot-sidecar preservation, lock
+replacement and cancellation/close acknowledgment loss. The [recovery review](../architecture/agent-single-call-recovery.md#cooperation-with-actual-journal-writers)
+records the exact lock layout, compatibility change and evidence limits.
+
+This closes cooperation between the current journal and capture implementations.
+It does not exclude old binaries or other SQLite clients, establish protected
+host/path admission or supply the trusted adapter's host lease. Off-host latest
+history retention, enforced quarantine, complete host integration, governed
+source/provider acceptance and an approved build/deploy remain. The core workflow
+MVP remains built and the agent inactive. No owner action, Docker or paid service
+is needed for this batch.
+
 ### Protected history capture and storage — 29 November
 
 The inactive recovery path now captures a private journal through original,

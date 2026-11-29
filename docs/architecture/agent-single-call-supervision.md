@@ -87,8 +87,12 @@ the host adapter's enforcement of quarantine.
 Protected descriptor-based capture, exclusive fresh-directory record storage
 with file/directory fsync and independent-digest readback now join that comparison
 in an inactive file helper. It still requires externally established protected
-ancestry, exclusive custody/no writers, independent latest-record selection and
+ancestry, exclusive custody, exclusion of nonparticipating writers, independent latest-record selection and
 filesystem I/O bounds. No supervisor or runner selects the helper yet.
+The actual journal transactions and capture now cooperate through one original,
+protected, nonblocking lock file. This prevents those transactions from racing a
+capture; it does not provide the adapter's exclusive host lease. Missing locks
+or pending SQLite rollback files are refused without reconstruction or recovery.
 The old canned service examples are unchanged. They cannot simply select these
 new entries: among other differences, the reviewed peer guards require **empty**
 supplementary groups, while systemd normally initializes groups from the user
