@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from time import monotonic, sleep
 
+from scripts import package_agent_native as native
 from scripts.test_agent_single_call_cgroup import emergency_cleanup, guard, prepare_controllers
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,19 @@ def build(destination, extra=(), *, source=SOURCE):
     run("cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wconversion",
         "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fPIE", "-pie",
         "-Wl,-z,relro,-z,now", str(source), *extra, "-o", str(destination))
+
+
+def reviewed_binary():
+    """CI only: the upstream successful build supplies identity outside its artifact."""
+    files = native.verified_files(
+        ROOT / "output/agent-native", os.environ.get("CIQ_AGENT_NATIVE_REVISION"),
+        os.environ.get("CIQ_AGENT_NATIVE_MANIFEST_SHA256"),
+    )
+    # Failure-injection helper binaries below compile the same selected source.
+    # Never accept a different working-tree source for those comparisons.
+    if SOURCE.read_bytes() != files[native.SOURCE_FILE]:
+        raise ValueError("Native acceptance source differs from reviewed build")
+    return files[native.BINARY]
 
 
 def spawn(binary, group, role, *, environment=None, fd=None, arguments=None,
@@ -919,6 +933,7 @@ def gate_scenario(module, binary, mode, role="custody"):
 
 def main():
     guard()  # Same explicit disposable-root opt-in; no Mac/local path.
+    payload = reviewed_binary()  # Deny missing/mismatched artifact before any host mutation.
     prepare_network()
     prepare_controllers()
     from ciq_api import agent_single_call_cgroup as module
@@ -939,7 +954,11 @@ def main():
         prepare_runtime()
         prepare_layout()
         binary = RUNTIME / "launch"
-        build(binary)
+        with binary.open("xb") as stream:
+            stream.write(payload)
+        binary.chmod(0o500)
+        print("PASS: actual kernel acceptance uses reviewed Debian native ELF SHA-256 "
+              + native.release.review.sha256(payload))
         policy_source = RUNTIME / "policy-fixture.c"
         policy_source.write_text("#define main prepared_main\n" + SOURCE.read_text() + '''
 #undef main

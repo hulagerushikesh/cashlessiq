@@ -8,6 +8,8 @@ jobs:
   agent-debian-package:
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    outputs:
+      native_manifest_sha256: ${{ steps.native.outputs.sha256 }}
     container:
       image: python:3.11-slim-bookworm
       options: --memory=768m --memory-swap=768m --cpus=1 --pids-limit=128
@@ -26,10 +28,13 @@ jobs:
           version: '0.11.25'
           enable-cache: false
       - name: Offline runtime and locked static units on Debian 12 without activation
+        id: native
         timeout-minutes: 4
         env:
           CIQ_AGENT_DEBIAN_PACKAGE_TEST: '1'
-        run: python -m scripts.test_agent_debian_package
+        run: |
+          python -m scripts.test_agent_debian_package
+          python -c 'import hashlib; from pathlib import Path; print("sha256=" + hashlib.sha256(Path("output/agent-native/agent-native.json").read_bytes()).hexdigest())' >> "$GITHUB_OUTPUT"
       - name: Retain verified public offline wheels for review
         uses: actions/upload-artifact@v4
         with:
@@ -80,10 +85,15 @@ jobs:
       - name: Installed agent modules and private dummy plans under exact manual units
         run: sudo -n env PATH="$PATH" GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_AGENT_SERVICE_TEST=1 CIQ_AGENT_PACKAGE_TEST=1 /usr/bin/python3 -m scripts.test_agent_service_packages
   agent-service-supervision:
+    needs: agent-debian-package
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-native-${{ github.sha }}
+          path: output/agent-native/
       - name: Manual service policy with disposable systemd processes only
         run: sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_AGENT_SERVICE_TEST=1 /usr/bin/python3 scripts/test_agent_services.py
       - name: Distinct provider credential UID with dummy private files and no network
@@ -91,7 +101,10 @@ jobs:
       - name: Original cgroup cleanup including nested separate-session descendants
         run: sudo -n env PYTHONPATH=apps/api/src GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 /usr/bin/python3 -m scripts.test_agent_single_call_cgroup
       - name: Atomic cgroup allocation and fixed permanent-identity launch
-        run: sudo -n env PYTHONPATH=apps/api/src GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 unshare --net /usr/bin/python3 -m scripts.test_agent_single_call_launch
+        env:
+          CIQ_AGENT_NATIVE_MANIFEST_SHA256: ${{ needs.agent-debian-package.outputs.native_manifest_sha256 }}
+          CIQ_AGENT_NATIVE_REVISION: ${{ github.sha }}
+        run: sudo -n env PYTHONPATH=apps/api/src GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_NATIVE_MANIFEST_SHA256="$CIQ_AGENT_NATIVE_MANIFEST_SHA256" CIQ_AGENT_NATIVE_REVISION="$CIQ_AGENT_NATIVE_REVISION" unshare --net /usr/bin/python3 -m scripts.test_agent_single_call_launch
   agent-ledger:
     runs-on: ubuntu-latest
     timeout-minutes: 8
