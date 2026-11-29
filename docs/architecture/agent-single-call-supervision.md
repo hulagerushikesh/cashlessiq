@@ -75,30 +75,40 @@ its owned `/run` tree. Its successful result tests coordinator/runner compositio
 not actual PostgreSQL publication, real HTTPS, systemd or restored-host acceptance.
 Actual protected PostgreSQL publication remains separate evidence.
 
-### Combined runner and restricted SQL journey — 29 November
+### Combined runner, restricted SQL and fixture HTTPS journey — 29 November
 
 `test_agent_single_call_journey_linux.py` adds the next composition target to the
 existing disposable peer/database sandbox. It executes all three actual `main()`
 entries after the permanent identity transition, with the real fixed SQL adapter,
 OID/name checks, separate private plans, original SQLite journal/lock pair and
 authenticated issue/observe IPC. The provider reads a generated dummy token and
-launches the actual bounded private-pipe HTTPS worker. Only that worker's final
-network exchange is replaced with a synthetic answer; its interpreter selection
-and receipt journal location are explicit fixture substitutions.
+launches the actual bounded private-pipe HTTPS worker. The worker now uses its
+unchanged pinned TCP, TLS and HTTP implementation against a synthetic server on
+`1.1.1.1:443`, assigned only to loopback in the invocation-owned, unrouted network
+namespace. An ephemeral CA is trusted only by that test worker. Certificate and
+hostname verification remain mandatory; DNS functions are tripwires. Interpreter
+selection, receipt journal location and test trust root are explicit fixture
+substitutions. No exchange/connect/send/receive method is replaced.
 
-The six scenarios cover success, wrong database identity, disabled SQL authority,
-lost issue acknowledgment, lost observation acknowledgment and invalid clinical
-output. They assert SQL phase/comparison count, retained full uncertainty,
-at most one fixture exchange, exact successful binding/response digest, unchanged
-human review/audit/outbox/analytics and refusal by a new custody process using the
-same plan. A lost receipt acknowledgment never becomes permission to repeat.
+The ten scenarios cover success, wrong database identity, disabled SQL authority,
+lost issue acknowledgment, lost observation acknowledgment, invalid clinical
+output, wrong-host and untrusted certificates, truncated response and HTTP error.
+They assert SQL phase/comparison count, retained full uncertainty, actual server
+TCP/HTTP counts and SNI, exact request/token/body and successful binding/response
+digest, unchanged human review/audit/outbox/analytics and refusal by a new custody
+process using the same plan. Certificate failures reach TLS but send no HTTP
+request. Transport failures leave the issue uncertain without an observation or
+comparison. A lost receipt acknowledgment never becomes permission to repeat.
 
-The sandbox shares only a network-free loopback namespace with its disposable
-PostgreSQL service. It uses generated data and private files, capped resources,
-no host data mounts and invocation-owned cleanup. CI at the selected revision
-must pass before claiming acceptance. This does not supply a native cgroup
-allocator, actual TLS in this combined journey, independently retained off-host
-history, current owner consent, installed service policy or a production
+The sandbox shares only an unrouted loopback namespace with its disposable
+PostgreSQL service. One short-lived bootstrap with only `NET_ADMIN` adds the
+synthetic loopback address, then exits before test execution. Neither PostgreSQL
+nor the test/peer processes receive that capability. Tests check there are no
+external routes or interfaces before binding the server. It uses generated data
+and private files, capped resources, no host data mounts and invocation-owned
+cleanup. CI requires all 54 combined checks to pass. This does not supply a native
+cgroup allocator, independently retained off-host history, current owner consent,
+installed service policy or a production
 `PreparedHost`. Those integrations remain separate release requirements.
 
 Still needed: a reviewed installed host adapter, distinct credential delivery,
