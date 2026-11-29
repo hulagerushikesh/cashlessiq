@@ -123,7 +123,15 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
     END IF;
     pin_value := call_value.pin::jsonb;
-    IF (pin_value->>'protocol' = 'prepared-single-provider-call-v1'
+    -- Retain the original pin format, or require the destination-bearing v2.
+    -- Public-IP classification, TLS hostname association and matching kernel
+    -- policy are trusted host duties; SQL never resolves a destination.
+    IF (((pin_value->>'protocol' = 'prepared-single-provider-call-v1'
+          AND NOT pin_value ? 'address_ipv4')
+         OR (pin_value->>'protocol' = 'prepared-single-provider-call-v2'
+          AND jsonb_typeof(pin_value->'address_ipv4') = 'string'
+          AND pin_value->>'address_ipv4' ~ '^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$'
+          AND host((pin_value->>'address_ipv4')::inet) = pin_value->>'address_ipv4'))
         AND pin_value->>'database_id' = installation.database_id::text
         AND pin_value->>'epoch_id' = installation.epoch_id::text
         AND pin_value->>'operation_id' = p_operation::text

@@ -55,8 +55,21 @@ SIGNATURES = ("checkpoint(uuid)", "publication_context(uuid)", "publish(uuid,jso
 
 
 @pytest.fixture
-def single_call_material(scope):
-    return call_material(snapshot=scope.client.capture("REQ-FAKE-0"))
+def single_call_material(scope, request):
+    snapshot, config, pin, body = call_material(snapshot=scope.client.capture("REQ-FAKE-0"))
+    selected = getattr(request, "param", "legacy")
+    if selected != "legacy":
+        pin = pin.model_copy(update={"protocol": "prepared-single-provider-call-v2",
+                                    "address_ipv4": "1.1.1.1"})
+    if selected == "missing":
+        pin = pin.model_copy(update={"address_ipv4": None})
+    elif selected == "shadow":
+        pin = pin.model_copy(update={"protocol": "prepared-single-provider-call-v1"})
+    elif selected == "noncanonical":
+        pin = pin.model_copy(update={"address_ipv4": "1.01.1.1"})
+    elif selected == "ipv6":
+        pin = pin.model_copy(update={"address_ipv4": "2606:4700:4700::1111"})
+    return snapshot, config, pin, body
 
 
 @pytest.fixture
@@ -303,6 +316,7 @@ def test_actual_advisory_can_be_read_repeatedly_without_receipt_or_product_mutat
         assert rows(s) == ("published", 1)
 
 
+@pytest.mark.parametrize("single_call_material", ["legacy", "pinned"], indirect=True)
 def test_restricted_checkpoint_returns_exact_protected_material_once(ready):
     row = invoke(ready)
     projection, pin, _ = product._material(row, ready.pin.operation_id)
@@ -313,6 +327,7 @@ def test_restricted_checkpoint_returns_exact_protected_material_once(ready):
         invoke(ready)
 
 
+@pytest.mark.parametrize("single_call_material", ["legacy", "pinned"], indirect=True)
 def test_original_adapter_publishes_once_without_human_or_fake_ledger_changes(integrated):
     s, a = integrated
     with s.admin.connect() as db:
@@ -334,6 +349,14 @@ def test_original_adapter_publishes_once_without_human_or_fake_ledger_changes(in
     for action in (run.run, run.dispatch, run.publish, make(s, a).run):
         denied(action)
     assert len(a.state["calls"]) == 1
+
+
+@pytest.mark.parametrize("single_call_material", ["missing", "shadow", "noncanonical", "ipv6"],
+                         indirect=True)
+def test_protected_checkpoint_denies_malformed_or_downgraded_destination(ready):
+    with pytest.raises(DBAPIError):
+        invoke(ready)
+    assert rows(ready) == ("staged", 0)
 
 
 @pytest.mark.parametrize("change", ["revoke", "final", "revision", "review_version", "disable"])
