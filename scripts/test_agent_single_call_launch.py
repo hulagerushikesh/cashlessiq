@@ -131,7 +131,7 @@ try:
         def context():
             value = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             if mode != "tls-untrusted":
-                value.load_verify_locations(cafile="/opt/cashlessiq-agent/tls-cert.pem")
+                value.load_verify_locations(cafile="/opt/cashlessiq-agent/tls-ca.pem")
             return value
         transport._tls_context = context
 except BaseException:
@@ -402,12 +402,26 @@ def tls_scenario(module, binary, mode):
     process = None
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     cert, key = RUNTIME / "tls-cert.pem", RUNTIME / "tls-key.pem"
+    ca, ca_key = RUNTIME / "tls-ca.pem", RUNTIME / "tls-ca-key.pem"
+    csr, extensions = RUNTIME / "tls.csr", RUNTIME / "tls.ext"
     hostname = ("wrong.example" if mode == "tls-hostname"
                 else "reviewed-account.snowflakecomputing.com")
     try:
         run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-            "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "1",
-            "-subj", "/CN=Synthetic native TLS only", "-addext", "subjectAltName=DNS:" + hostname)
+            "-nodes", "-keyout", str(ca_key), "-out", str(ca), "-days", "1",
+            "-subj", "/CN=Synthetic native TLS CA", "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+        run("openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+            "-nodes", "-keyout", str(key), "-out", str(csr),
+            "-subj", "/CN=Synthetic native TLS server")
+        extensions.write_text("basicConstraints=critical,CA:FALSE\n"
+                              "keyUsage=critical,digitalSignature\n"
+                              "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\n"
+                              "authorityKeyIdentifier=keyid,issuer\nsubjectAltName=DNS:" + hostname)
+        run("openssl", "x509", "-req", "-in", str(csr), "-CA", str(ca), "-CAkey", str(ca_key),
+            "-set_serial", "1", "-days", "1", "-extfile", str(extensions), "-out", str(cert))
+        ca_key.chmod(0o600)
+        ca.chmod(0o644)
         key.chmod(0o600)
         cert.chmod(0o644)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -468,7 +482,7 @@ def tls_scenario(module, binary, mode):
         finally:
             listener.close()
             group.close()
-            for item in (key, cert):
+            for item in (key, cert, ca, ca_key, csr, extensions):
                 item.unlink(missing_ok=True)
 
 
