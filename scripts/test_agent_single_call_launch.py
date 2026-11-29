@@ -904,6 +904,100 @@ def owned_launch_scenario(module, binary, mode):
             group.close()
 
 
+
+def owned_role_scenario(module, mode):
+    from ciq_api.agent_single_call_role import ERROR as ROLE_ERROR
+    from ciq_api.agent_single_call_role import OwnedSingleCallRole
+    # The actual product composition owns all three original handles before
+    # this explicitly disposable fixture performs allocation. No product allocator
+    # or host admission is substituted by a successful Popen return.
+    owner = OwnedSingleCallRole("custody")
+    group = owner._group
+    path = Path(module.PARENT) / group.name
+    process = None
+    try:
+        owner.prepare()
+        invocation = owner.offer()
+        fixture_mode = (mode if mode in ("inherited", "diagnostic", "flood") else
+                        "marker" if mode == "complete" else "tree")
+        (RUNTIME / "expected").write_text(group.name + "\n" + fixture_mode + "\n")
+        confirmed = False
+        try:
+            process = subprocess.Popen(
+                invocation.argv, stdin=subprocess.DEVNULL,
+                stdout=invocation.stdout, stderr=invocation.stderr,
+                cwd="/", env=ENV, pass_fds=invocation.pass_fds, start_new_session=True,
+            )
+            confirmed = mode != "creation-ack-lost"
+        finally:
+            owner.allocation_finished(confirmed=confirmed)
+        deadline = monotonic() + 3
+        while not owner.receive():
+            assert monotonic() < deadline
+            sleep(0.005)
+        if mode == "creation-ack-lost":
+            try:
+                owner.authorize()
+            except ValueError as error:
+                assert str(error) == ROLE_ERROR
+            else:
+                raise AssertionError("Uncertain allocation authorized START")
+        else:
+            if mode == "start-ack-lost":
+                original = owner._launch.authorize
+                def lost(**kwargs):
+                    original(**kwargs)
+                    raise OSError("DUMMY lost START acknowledgment")
+                owner._launch.authorize = lost
+                try:
+                    owner.authorize()
+                except ValueError as error:
+                    assert str(error) == ROLE_ERROR
+                else:
+                    raise AssertionError("Lost START acknowledgment accepted")
+            else:
+                owner.authorize()
+            if mode == "waiter-killed":
+                sleep(0.05)
+                signal.pidfd_send_signal(owner._launch._pidfd, signal.SIGSTOP)
+                assert group.stop()
+                owner._launch.terminate()
+                while owner._launch.observe().running:
+                    assert monotonic() < deadline
+                    sleep(0.005)
+            elif mode in ("complete", "inherited", "diagnostic", "flood"):
+                while True:
+                    assert monotonic() < deadline
+                    try:
+                        observation = owner.observe()
+                    except ValueError as error:
+                        assert mode in ("diagnostic", "flood") and str(error) == ROLE_ERROR
+                        break
+                    if observation.completed:
+                        assert mode in ("complete", "inherited")
+                        break
+                    sleep(0.005)
+        assert owner.stop() and owner.stop() and group.quiescent()
+        assert owner.collected_status is not None
+        if mode in ("complete", "inherited"):
+            assert owner.collected_status.exit_code == 0
+        # Reaping occurred only through the original product pidfd. Prevent the
+        # fixture Popen destructor from attempting a second wait by numeric PID.
+        process.returncode = owner.collected_status.exit_code
+        try:
+            owner.authorize()
+        except ValueError as error:
+            assert str(error) == ROLE_ERROR
+        else:
+            raise AssertionError("Stopped role authorized another START")
+    finally:
+        try:
+            if group._created:
+                emergency_cleanup(path, process)
+        finally:
+            owner.close()
+
+
 def gate_scenario(module, binary, mode, role="custody"):
     group = module.OwnedSingleCallCgroup(role)
     path = Path(module.PARENT) / group.name
@@ -957,6 +1051,12 @@ def main():
         with binary.open("xb") as stream:
             stream.write(payload)
         binary.chmod(0o500)
+        # Exact fixed product invocation path, containing the same reviewed ELF.
+        native_path = RUNTIME / "native"
+        native_path.mkdir(mode=0o700)
+        with (native_path / "single-call-launch").open("xb") as stream:
+            stream.write(payload)
+        (native_path / "single-call-launch").chmod(0o500)
         print("PASS: actual kernel acceptance uses reviewed Debian native ELF SHA-256 "
               + native.release.review.sha256(payload))
         policy_source = RUNTIME / "policy-fixture.c"
@@ -1048,6 +1148,10 @@ long __wrap_syscall(long number, ...) {
         for mode in ("complete", "creation-ack-lost", "start-ack-lost", "waiter-killed"):
             owned_launch_scenario(module, binary, mode)
             print("PASS: original gate/pidfd/pipe composition " + mode + " and complete cleanup")
+        for mode in ("complete", "inherited", "creation-ack-lost", "start-ack-lost",
+                     "waiter-killed", "diagnostic", "flood"):
+            owned_role_scenario(module, mode)
+            print("PASS: composed original role lifecycle " + mode + " and complete cleanup")
         for mode in ("bad", "disconnect", "hold", "lost-ack"):
             gate_scenario(module, binary, mode)
             print("PASS: native pre-allocation gate " + mode + " and original cleanup")
