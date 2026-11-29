@@ -1,11 +1,38 @@
 # Product delivery — owner dashboard
 
-Updated 28 November 2026. This page summarizes the current product plan; the
+Updated 29 November 2026. This page summarizes the current product plan; the
 [progress index](progress.md) and phase checklists retain detailed evidence.
 Hackathon submission is finished and is not counted as product delivery.
 
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
+
+### Destination-bound provider integration — 29 November
+
+The inactive single-call path now binds one reviewed public IPv4 address into the
+full retained call pin. The private provider entry validates that complete pin
+before opening its credential and selects DNS-free HTTPS. The native root gate
+derives its one destination from the same pin and installs a kernel TCP/443 policy
+before provider Python starts. Protected SQL checkpoint/publication accepts the
+destination-bearing format; missing, malformed and downgraded destination pins
+are denied. Original retained v1 bytes stay compatible with their inactive path.
+
+Acceptance joins native launch, permanent identity, resource caps, read-only
+mounts, the actual isolated HTTPS worker and real pinned TLS in an unrouted CI
+namespace. Separate actual UID/private-plan/paired-receipt and restricted SQL
+checks cover the new format. The [launch review](../architecture/agent-single-call-launch.md#destination-bearing-call-pins-and-native-provider-policy--29-november)
+records the fixture substitutions and boundaries; current CI reports remain in
+the [product workflow](https://github.com/hulagerushikesh/cashlessiq/actions/workflows/product.yml).
+Local focused component and package checks pass. No provider, GCP VM or Mac Docker
+was started, and this source is not installed or deployed.
+
+Remaining for the agent-enabled milestone: complete trusted host admission and
+immutable native/runtime installation; provider ingress/Unix visibility; retained
+history recovery/quarantine; fresh governed source/provider identity/model/timing
+acceptance; then an approved build, migration/restore rehearsal and joint preview.
+The core private workflow MVP is already built. There is no supported overall
+percentage or fixed agent launch date. No owner action is needed for offline
+preparation; any paid build/VM/provider test still needs an exact spend/window.
 
 ### Prepared single-call containment and provider transport — 28 November
 

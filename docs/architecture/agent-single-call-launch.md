@@ -256,9 +256,9 @@ and a documentation-only external address are unreachable. A root fixture's
 public pathname Unix socket exchanges a fixed probe across the namespace boundary,
 while the same receipt's retained SQLite transaction succeeds. This establishes
 that receipt isolation preserves its required IPC/storage behavior. Custody and
-provider currently retain the host network namespace: custody-only loopback SQL
-and provider-only reviewed HTTPS containment still require separate completion.
-No claim of complete three-role egress isolation is made.
+provider retain the host network namespace with the separate original-cgroup
+socket policies below. Final host ingress/Unix-socket visibility and complete
+host admission still need acceptance.
 
 ## Custody IP socket policy
 
@@ -288,9 +288,9 @@ address, never an existing PostgreSQL instance. It requires the allowed exchange
 EPERM for wrong IP/port/external TCP, UDP and IPv6 socket creation, and denied
 bind/listen/accept. A separately linked failure control denies BPF and requires
 no role execution. Normal identity, memory/task/CPU, output and whole-group
-cleanup controls also run with this policy enabled. Provider still needs its
-own reviewed HTTPS destination/resolver policy and end-to-end host admission;
-this custody policy grants no provider/network/spend authority.
+cleanup controls also run with this policy enabled. Provider's separate reviewed
+destination policy is described below. Neither policy grants consent/spend
+authority or completes end-to-end host admission.
 
 Custody policy-lifetime controls additionally attach the exact fixed programs
 through a disposable fixture and require a subsequent launch to reject that
@@ -302,7 +302,7 @@ never uses runtime `terminate()` as a substitute for whole-group cleanup.
 
 ## Prepared provider transport without runtime DNS
 
-`PinnedSinglePostHTTPS` is a separate inactive transport variant for the next
+`PinnedSinglePostHTTPS` is a separate inactive transport variant for the prepared
 provider egress policy. Trusted construction supplies exactly one canonical public
 IPv4 address alongside the already reviewed Snowflake hostname and body digest.
 It opens one IPv4 TCP socket directly to that address on 443, with no DNS lookup,
@@ -314,7 +314,8 @@ response validation, consumed-attempt and no-redirect/retry behavior is shared.
 The class does not resolve or authorize an IP, prove a hostname-to-address mapping,
 install a kernel allowlist or update the provider plan. The future trusted host
 must bind a freshly reviewed address to the exact full pin and matching kernel
-policy. No deployed/manual runner currently selects this variant. Loopback-only
+policy. The prepared manual entry selects it only for full v2 call pins; no
+deployed route or installed service selects it. Loopback-only
 TLS controls exercise valid, wrong-host and untrusted certificates with DNS made
 an explicit test failure; public-address redirection exists only in the fixture.
 Nonpublic, multicast, IPv6, noncanonical and multiple-address inputs are rejected.
@@ -324,7 +325,65 @@ in its private stdin control message and construct `PinnedSinglePostHTTPS` in th
 child. The IP is absent from argv/environment/logs. A present invalid/null pin is
 a terminal control error; it cannot silently select DNS. Existing unpinned
 controls remain unchanged for their separate inactive acceptance path. Actual
-manual provider-plan admission must still require the pinned variant together
+host admission must still require the pinned variant together
 with its matching kernel policy; this optional internal field grants no consent.
 A real isolated dummy worker verifies the private control roundtrip and one-use
 behavior without any provider or network call.
+
+## Destination-bearing call pins and native provider policy — 29 November
+
+The `prepared-single-provider-call-v2` call pin requires one canonical public
+`address_ipv4`. The complete canonical pin includes that address, so the retained
+journal, receipt/provider IPC digest, protected SQL checkpoint/publication and
+candidate association all bind the same destination. Changing the IP cannot adopt
+existing history or reuse its allowance. Original v1 canonical bytes are unchanged;
+v1 refuses an IP field, and v2 refuses a missing/null/invalid IP. Neither version
+resolves a name or proves that an address belongs to the reviewed hostname.
+
+The private provider plan still has exactly `protocol` and `pin` at its top level.
+After authenticated complete custody IPC, the provider identity revalidates the
+entire canonical pin before opening the PAT. A v2 pin selects the pinned transport
+and carries the address only in the worker's private stdin control. A malformed or
+self-consistently hashed invalid pin cannot open the credential or select DNS.
+The old unpinned path remains separately inactive for legacy acceptance.
+
+Native provider START requires exactly the existing marker plus four network-order
+IPv4 bytes on the original root-host gate. `OwnedSingleCallLaunch.authorize` derives
+those bytes only from a revalidated full v2 pin. A lost/failed send consumes the
+attempt, with original pidfd cleanup retained. Provider refuses an old/short packet;
+receipt and custody refuse the address extension. No address appears in argv,
+environment, inherited application descriptors or a runtime resolver. The native
+gate trusts its authenticated root host's full-pin/public-address validation; its
+binary address is not an independent approval/hostname-association credential.
+
+Before provider Python or identity loss, the original fresh cgroup receives fixed
+socket-creation and connect programs. Only IPv4 TCP stream sockets and connects to
+that one address on 443 are admitted. UDP/DNS, IPv6, other addresses/ports and
+explicit IPv4 bind are denied. The required pathname Unix listener remains usable.
+These programs use the same original-attachment verification, existing-policy
+refusal and retained lifetime after waiter death as custody. No map update,
+detach/replace, DNS refresh, IP retry or unrestricted fallback exists.
+
+This is destination containment, **not complete provider ingress isolation**:
+explicit IPv4 bind is denied, but implicit listener autobind is not claimed to be
+blocked, because provider must retain Unix listen/accept. Final host ingress and
+unrelated Unix socket visibility remain explicit host duties. No already-connected
+network FD may be supplied. The installed runtime/native executable and privileged
+host remain trusted; full admission/immutable installation are still unfinished.
+
+Disposable native acceptance now runs inside a fresh network namespace with only
+loopback and a synthetic `1.1.1.1/32` alias, no external interface/default route.
+The exact native policy, fixed identity, read-only mounts and resource caps contain
+an actual `BoundedHTTPSProcess` worker and pinned TLS exchange to that local alias.
+No connect redirection or HTTP mock is used. Only the CI worker's CA configuration
+is replaced with an ephemeral CA; real certificate/hostname verification, SNI, Host,
+request bytes and dummy authorization headers are checked. Wrong-host/untrusted
+certificates must send no HTTP request, and a mismatched pinned IP must never reach
+the listener. There is no Snowflake connection or real credential. Separate
+three-runner UID/private-plan/paired-receipt controls exercise both full pin versions;
+protected PostgreSQL acceptance covers v2 publication and malformed/downgrade refusal.
+
+Remaining: the complete trusted host must join current consent/exclusive lease,
+private plan staging, runtime/native provenance, original ownership/EOF/quiescence,
+external bounds and recovery quarantine. This prepared path is not installed or
+activated, and does not replace an approved provider identity/model/timing/spend test.

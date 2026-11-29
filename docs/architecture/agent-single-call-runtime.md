@@ -53,6 +53,15 @@ token only after authenticated complete v2 custody framing. This entry does not
 open the token directly. The existing twelve-second exchange budget includes
 waiting for custody; there are no retries, alternate credentials or redirects.
 
+The destination-bearing `prepared-single-provider-call-v2` pin includes one public
+IPv4 address in the full retained/IPC/SQL digest. This selects DNS-free pinned
+HTTPS in the provider worker. Full canonical pin validation precedes PAT access.
+The prepared native provider gate requires the same address from the trusted root
+host and installs the original-cgroup TCP/443 allowlist before Python; missing or
+mismatched configuration cannot fall back to DNS. Original v1 pins retain their
+separate inactive compatibility path and cannot activate native provider without
+the new gate packet. See [native policy and TLS acceptance](agent-single-call-launch.md#destination-bearing-call-pins-and-native-provider-policy--29-november).
+
 Still required: a reviewed trusted supervisor must stage actual consent and
 disabled SQL assignments, independent retained history, separate credentials and
 matching full pins; validate actual provider/model and spend; create fresh IPC
@@ -62,8 +71,9 @@ Do not replace existing fake service units with these entries.
 
 Installed host acceptance must verify read-only runtime, private files, cleared
 groups, memory/CPU/task limits, no swap/core, whole-group cleanup, custody-only
-loopback PostgreSQL and provider-only reviewed HTTPS/DNS egress. No broad egress
-policy is installed here. External clock fencing and retained-history rollback,
+loopback PostgreSQL and provider-only reviewed HTTPS egress without runtime DNS.
+The prepared native socket policies still need complete host ingress/Unix visibility
+and trusted admission integration. External clock fencing and retained-history rollback,
 restore/quarantine and off-host retention remain necessary. SQLite alone is not
 off-host recovery proof.
 
