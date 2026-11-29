@@ -112,6 +112,7 @@ def snapshot(image, pin):
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 16_384)
         db.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, 16_384)
         db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA temp_store=MEMORY")
         db.execute("PRAGMA query_only=ON")
         require(schema(db) == schema(expected))
         require(db.execute("PRAGMA quick_check").fetchmany(2) == [("ok",)])

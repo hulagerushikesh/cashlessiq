@@ -3,7 +3,10 @@
 import hashlib
 import json
 import sqlite3
+import subprocess
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 import test_agent_single_call_journal as fixtures
@@ -201,3 +204,134 @@ def test_schema_injection_is_rejected_without_executing_schema_code(retained):
     with sqlite3.connect(retained.path) as db:
         db.execute("CREATE VIEW injected AS SELECT load_extension('PRIVATE path')")
     denied(lambda: capture(retained))
+
+
+@pytest.mark.parametrize("phase", ["ready", "issued", "observed"])
+def test_actual_process_exit_and_real_restored_backup_keep_full_allowance(retained, phase):
+    original_ready_image = retained.path.read_bytes()
+    # Fixture-only paths and dummy pins: no product runtime accepts these selectors.
+    code = f"""
+import os, sys
+sys.path.insert(0, {str(Path(recovery.__file__).resolve().parents[1])!r})
+from pathlib import Path
+from datetime import datetime
+from ciq_api.agent_single_call_journal import SingleCallJournal, ReviewedCallPin, ReportedTokenUsage
+from ciq_api.agent_single_call_recovery import retain_single_call_history
+pin = ReviewedCallPin.model_validate_json(sys.stdin.buffer.read())
+journal = SingleCallJournal(Path({str(retained.directory)!r}), pin)
+if {phase!r} != 'ready':
+    journal.issue(now=datetime.fromisoformat({NOW.isoformat()!r}))
+if {phase!r} == 'observed':
+    journal.observe(b'dummy response', provider_run_id='dummy provider',
+                    usage=ReportedTokenUsage(input_tokens=0, output_tokens=0))
+record = retain_single_call_history(journal.path.read_bytes(), pin)
+assert os.write(1, record) == len(record)
+os._exit(23)
+"""
+    child = subprocess.run((sys.executable, "-I", "-B", "-c", code),
+                           input=retained._pin.model_dump_json().encode(), capture_output=True,
+                           timeout=5, env={"LANG": "C.UTF-8"})
+    assert child.returncode == 23 and not child.stderr and child.stdout
+    # The parent retains evidence independently of the subsequently restored file.
+    assert_held(assess(retained, child.stdout), quarantine=phase == "ready")
+    retained.path.write_bytes(original_ready_image)
+    assert_held(assess(retained, child.stdout), quarantine=True)
+    # Even an observed response claiming zero tokens holds the full allowance.
+    assert retained.path.read_bytes() == original_ready_image
+
+
+def test_comparison_opens_only_memory_and_never_provisions_or_dispatches(retained, monkeypatch):
+    retained.issue(now=NOW)
+    image, baseline = retained.path.read_bytes(), capture(retained)
+    before = retained.path.stat()
+    connect = sqlite3.connect
+    opened = []
+
+    def only_memory(name, *args, **kwargs):
+        assert name == ":memory:"
+        opened.append(name)
+        return connect(name, *args, **kwargs)
+
+    def prohibited(*args, **kwargs):
+        pytest.fail("Recovery must never provision, mutate a journal or issue a call")
+
+    monkeypatch.setattr(recovery.sqlite3, "connect", only_memory)
+    for method in ("provision", "issue", "observe", "observe_digest", "_connection"):
+        monkeypatch.setattr(fixtures.journal.SingleCallJournal, method, prohibited)
+    assert_held(assess(retained, baseline, image=image))
+    assert opened == [":memory:", ":memory:"]
+    after = retained.path.stat()
+    assert (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) == (
+        after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns,
+    )
+
+
+@pytest.mark.parametrize("fault", ["empty", "oversize", "mutable", "noncanonical", "protocol",
+                                  "activation", "time", "phase", "usage", "response"])
+def test_unsafe_retained_evidence_is_rejected_even_with_its_matching_hash(retained, fault):
+    retained.issue(now=NOW)
+    retained.observe(RAW, provider_run_id="dummy", usage=USAGE)
+    raw = capture(retained)
+    value = json.loads(raw)
+    if fault == "empty":
+        raw = b""
+    elif fault == "oversize":
+        raw = b"x" * (recovery.MAX_RECORD + 1)
+    elif fault == "mutable":
+        raw = bytearray(raw)
+    elif fault == "noncanonical":
+        raw = json.dumps(value, indent=2).encode()
+    else:
+        field, changed = {
+            "protocol": ("protocol", "other-v1"), "activation": ("activation", "enabled"),
+            "time": ("issued_at", NOW.replace(tzinfo=None).isoformat()),
+            "phase": ("phase", "published"),
+            "usage": ("reported_usage", {"input_tokens": -1, "output_tokens": 0}),
+            "response": ("response_sha256", "PRIVATE"),
+        }[fault]
+        value[field] = changed
+        raw = recovery.canonical_json(value).encode() + b"\n"
+    denied(lambda: recovery.assess_single_call_history(
+        retained.path.read_bytes(), pin=retained._pin, retained=raw,
+        retained_sha256=hashlib.sha256(raw).hexdigest(),
+    ))
+
+
+@pytest.mark.parametrize("v2", [False, True])
+def test_pin_changes_cannot_adopt_an_independently_selected_record(retained, v2):
+    original = retained._pin
+    if v2:
+        retained._pin = fixtures.journal.ReviewedCallPin.model_validate({
+            **original.model_dump(), "protocol": "prepared-single-provider-call-v2",
+            "address_ipv4": "1.1.1.1",
+        })
+        # A distinct fresh fixture holds the v2 pin; do not rewrite original history.
+        retained = fixtures.journal.SingleCallJournal.provision(
+            retained.directory.parent / "v2", retained._pin,
+        )
+    retained.issue(now=NOW)
+    baseline = capture(retained)
+    changes = {"max_tokens": 257}
+    if v2:
+        changes["address_ipv4"] = "8.8.8.8"
+    other = fixtures.journal.ReviewedCallPin.model_validate({
+        **retained._pin.model_dump(), **changes,
+    })
+    denied(lambda: recovery.assess_single_call_history(
+        retained.path.read_bytes(), pin=other, retained=baseline,
+        retained_sha256=hashlib.sha256(baseline).hexdigest(),
+    ))
+
+
+def test_operator_cancellation_is_preserved_without_any_recovery_result(retained, monkeypatch):
+    retained.issue(now=NOW)
+    baseline = capture(retained)
+
+    def cancel(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(recovery, "snapshot", cancel)
+    with pytest.raises(KeyboardInterrupt):
+        capture(retained)
+    with pytest.raises(KeyboardInterrupt):
+        assess(retained, baseline)
