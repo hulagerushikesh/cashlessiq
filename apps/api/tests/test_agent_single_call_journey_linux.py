@@ -79,7 +79,7 @@ from pathlib import Path
 from ciq_api.agent_single_call_journal import ReviewedCallPin,SingleCallJournal
 pin=ReviewedCallPin.model_validate_json({pin.model_dump_json()!r})
 value=SingleCallJournal(Path({str(directory)!r}),pin).status()
-os.write(1,value.phase.encode()+b':'+str(value.uncertain_units).encode())
+os.write(1,(value.phase+':'+str(value.reserved_units)+':'+str(value.uncertain_units)).encode())
 """
         result = subprocess.run((sys.executable, "-I", "-B", "-c", code), cwd="/",
             stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
@@ -240,7 +240,9 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         assert host.started == list(supervisor.ROLES)
         expected_phase = "ready" if fault in ("database-identity", "disabled-sql") else (
             "issued" if fault == "issue-ack" else "observed")
-        assert retained_status() == f"{expected_phase}:20".encode()
+        expected_status = ("ready:20:0" if expected_phase == "ready"
+                           else f"{expected_phase}:0:20").encode()
+        assert retained_status() == expected_status
         called = fault not in ("database-identity", "disabled-sql", "issue-ack")
         assert calls.exists() is called
         if called:
@@ -267,7 +269,7 @@ SingleCallJournal.provision(Path({str(directory)!r}),
             env={"LANG": "C.UTF-8"}, extra_groups=[0, 777], start_new_session=True)
         assert repeated.returncode == 1 and repeated.stdout == b""
         assert repeated.stderr == b"single_call_custody_unavailable\n"
-        assert rows(s) == expected_sql and retained_status() == f"{expected_phase}:20".encode()
+        assert rows(s) == expected_sql and retained_status() == expected_status
         assert calls.exists() is called
     finally:
         for role in reversed(host.started):
