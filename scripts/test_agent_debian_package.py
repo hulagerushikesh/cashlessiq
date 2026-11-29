@@ -15,6 +15,7 @@ from scripts import install_agent_native as native_installer
 from scripts import package_agent_native as native
 from scripts import prepare_agent_host as host
 from scripts import test_agent_service_packages as packages
+from scripts import verify_agent_runtime as integrity
 
 ERROR = "Inactive Debian agent installation unconfirmed"
 
@@ -93,6 +94,49 @@ def native_refusal(binary):
             and refused.stderr == b"single_call_launch_unavailable\n")
 
 
+
+def integrity_rehearsal(output, revision, wheel_digest, native_digest):
+    """Fresh public record plus deliberate corruption of this owned CI runtime."""
+    output.mkdir()  # No adoption of an earlier baseline.
+    path = output / "agent-runtime.json"
+    values = (revision, wheel_digest, native_digest)
+    digest = integrity.create(path, *values)
+    integrity.verify(path, *values, digest)
+    module = packages.INSTALL / "venv/lib/python3.11/site-packages/fastapi/__init__.py"
+    original = module.read_bytes()
+    mode = module.stat().st_mode & 0o7777
+    injection = module.parent.parent / "ciq_unreviewed.pth"
+    require(not injection.exists() and not injection.is_symlink())
+    for fault in ("bytes", "mode", "injected-module"):
+        try:
+            if fault == "bytes":
+                module.write_bytes(original + b"\n# unreviewed CI mutation\n")
+            elif fault == "mode":
+                module.chmod(mode ^ 0o100)
+            else:
+                with injection.open("xb") as stream:
+                    stream.write(b"import ciq_unreviewed\n")
+            try:
+                integrity.verify(path, *values, digest)
+            except ValueError:
+                pass
+            else:
+                raise ValueError(ERROR)
+        finally:
+            # Only original fixture-owned public bytes; no operator repair API.
+            if fault == "bytes":
+                module.write_bytes(original)
+            elif fault == "mode":
+                module.chmod(mode)
+            elif injection.exists():
+                injection.unlink()
+        integrity.verify(path, *values, digest)
+    print("PASS: installed interpreter/dependencies/native inventory; byte/mode/injection "
+          "drift denied without runtime execution")
+    print(f"PASS: public installed runtime record exported; SHA-256 {digest}")
+    return path, digest
+
+
 def main():
     try:
         guard()  # Before downloads, builds, interpreter installation or writes.
@@ -132,7 +176,11 @@ def main():
             raise ValueError(ERROR)
         verify_inactive()
         print("PASS: reviewed native artifact installed root-only; repeat refused; no activation")
+        runtime_record, runtime_digest = integrity_rehearsal(
+            output.parent / "agent-runtime", revision, digest, native_digest)
         host.prepare(revision, digest)
+        integrity.verify(runtime_record, revision, digest, native_digest, runtime_digest)
+        print("PASS: runtime integrity preserved across separate inactive host preparation")
         host.identities()
         for role in installer.ROLES:
             unit = host.UNITS / f"ciq-agent-{role}.service"
@@ -176,7 +224,7 @@ def main():
             name = Path(frame.tb_frame.f_code.co_filename).name
             if name in {"test_agent_debian_package.py", "prepare_agent_host.py",
                         "install_agent_inactive.py", "install_agent_native.py",
-                        "package_agent_native.py"}:
+                        "package_agent_native.py", "verify_agent_runtime.py"}:
                 locations.append((name, frame.tb_lineno))
             frame = frame.tb_next
         for location in locations[-8:]:

@@ -10,6 +10,7 @@ jobs:
     timeout-minutes: 6
     outputs:
       native_manifest_sha256: ${{ steps.native.outputs.sha256 }}
+      runtime_record_sha256: ${{ steps.native.outputs.runtime_sha256 }}
     container:
       image: python:3.11-slim-bookworm
       options: --memory=768m --memory-swap=768m --cpus=1 --pids-limit=128
@@ -35,6 +36,14 @@ jobs:
         run: |
           python -m scripts.test_agent_debian_package
           python -c 'import hashlib; from pathlib import Path; print("sha256=" + hashlib.sha256(Path("output/agent-native/agent-native.json").read_bytes()).hexdigest())' >> "$GITHUB_OUTPUT"
+          python -c 'import hashlib; from pathlib import Path; print("runtime_sha256=" + hashlib.sha256(Path("output/agent-runtime/agent-runtime.json").read_bytes()).hexdigest())' >> "$GITHUB_OUTPUT"
+      - name: Retain verified public installed runtime record for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-runtime-${{ github.sha }}
+          path: output/agent-runtime/agent-runtime.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Retain verified public offline wheels for review
         uses: actions/upload-artifact@v4
         with:

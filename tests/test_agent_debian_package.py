@@ -145,3 +145,36 @@ def test_native_rehearsal_refuses_existing_directory_before_compile(monkeypatch,
     monkeypatch.setattr(runner.subprocess, "run", lambda *a, **kw: pytest.fail("compiled"))
     with pytest.raises(FileExistsError):
         runner.native_rehearsal(tmp_path, "a" * 40)
+
+
+def test_runtime_inventory_acceptance_requires_each_corruption_denial_and_restoration(
+    monkeypatch, tmp_path,
+):
+    root = tmp_path / "runtime"
+    module = root / "venv/lib/python3.11/site-packages/fastapi/__init__.py"
+    module.parent.mkdir(parents=True)
+    module.write_bytes(b"original dependency")
+    module.chmod(0o644)
+    monkeypatch.setattr(runner.packages, "INSTALL", root)
+    values = ("a" * 40, "b" * 64, "c" * 64)
+    output = tmp_path / "public"
+    def create(path, *args):
+        assert args == values
+        path.write_bytes(b"public inventory")
+        return "d" * 64
+    checks = []
+    def verify(path, *args):
+        assert path == output / "agent-runtime.json" and args == (*values, "d" * 64)
+        dirty = (module.read_bytes() != b"original dependency"
+                 or module.stat().st_mode & 0o7777 != 0o644
+                 or (module.parent.parent / "ciq_unreviewed.pth").exists())
+        checks.append(dirty)
+        if dirty:
+            raise ValueError("drift denied")
+    monkeypatch.setattr(runner.integrity, "create", create)
+    monkeypatch.setattr(runner.integrity, "verify", verify)
+    path, digest = runner.integrity_rehearsal(output, *values)
+    assert digest == "d" * 64 and path.read_bytes() == b"public inventory"
+    assert checks == [False, True, False, True, False, True, False]
+    assert module.read_bytes() == b"original dependency"
+    assert module.stat().st_mode & 0o7777 == 0o644
