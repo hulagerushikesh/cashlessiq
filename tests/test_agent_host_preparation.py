@@ -64,6 +64,17 @@ def test_fresh_unit_paths_pass_without_mutation(unit_parent):
     assert list(p.name for p in unit_parent.iterdir()) == ["unrelated.service"]
 
 
+@pytest.mark.parametrize("entry", ["ciq-agent-provider.service", "ciq-agent-provider.service.d",
+                                  "multi-user.target.wants/ciq-agent-provider.service"])
+def test_native_preparation_also_refuses_provider_unit_and_boot_entries(unit_parent, entry):
+    target = unit_parent / entry
+    target.parent.mkdir(exist_ok=True)
+    target.symlink_to("/missing-owner-state")
+    with pytest.raises(ValueError, match=host.ERROR):
+        host.fresh_units(roles=(*host.runtime.ROLES, "provider"))
+    assert target.is_symlink()
+
+
 @pytest.mark.parametrize("fault", [None, "loaded", "active", "pid", "job", "extra", "duplicate"])
 def test_manager_requires_missing_inactive_process_free_units(monkeypatch, fault):
     monkeypatch.setattr(Path, "read_text", lambda *_: "systemd\n")

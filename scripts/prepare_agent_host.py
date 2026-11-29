@@ -39,9 +39,9 @@ def absent(path):
     require(not path.exists() and not path.is_symlink())
 
 
-def fresh_units():
+def fresh_units(*, roles=runtime.ROLES):
     """Refuse existing units, hierarchical drop-ins and boot dependency entries."""
-    names = {f"ciq-agent-{role}.service" for role in runtime.ROLES}
+    names = {f"ciq-agent-{role}.service" for role in roles}
     drops = {"service.d", "ciq-.service.d", "ciq-agent-.service.d",
              *(name + ".d" for name in names)}
     for parent in UNIT_PATHS:
@@ -66,10 +66,10 @@ def fresh_units():
                     absent(child / name)
 
 
-def manager_inactive(missing=False):
+def manager_inactive(missing=False, *, roles=runtime.ROLES):
     if Path("/proc/1/comm").read_text().strip() != "systemd":
         return  # Offline image preparation has no running system manager.
-    for role in runtime.ROLES:
+    for role in roles:
         result = run("/usr/bin/systemctl", "show", f"ciq-agent-{role}.service",
                      "--property=LoadState,ActiveState,SubState,MainPID,ControlPID,Job",
                      allowed=(0, 4))
