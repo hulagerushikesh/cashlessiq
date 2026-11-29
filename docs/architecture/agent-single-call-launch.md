@@ -159,16 +159,67 @@ checks the ELF64 little-endian x86-64 PIE header and executes only the missing-
 argument refusal, which runs before any allocation or private runtime inspection.
 The CI receipt records the full revision and source/binary SHA-256s. This catches
 target compiler/header/linker/loader incompatibility without creating an agent
-process, cgroup, credential or service. The fresh build directory and binary are
-removed with the disposable fixture base; no executable is installed or exported.
+process, cgroup, credential or service. The original build directory is removed
+with the disposable fixture base. The inert release and inactive installation
+described below now retain and verify the public executable separately.
 
 This is target compatibility evidence, not a reproducible or signed native
 release. Compiler packages come from the disposable Debian build prerequisites;
 the complete compiler/linker/sysroot supply chain is not pinned or attested by
 this receipt. The eventual installed binary still needs independently reviewed
 build provenance and verification together with its immutable runtime and host
-policy. Ubuntu cgroup/identity/resource acceptance remains separate from Debian
-loader compatibility; the latter container does not exercise systemd or cgroups.
+policy. The Debian container does not exercise systemd or cgroups. The separate
+Ubuntu kernel fixture now consumes the retained Debian executable, with the
+upstream successful build's revision and manifest digest supplied outside the
+downloaded artifact.
+
+## Retained native release and inactive installation — 29 November
+
+`scripts/package_agent_native.py` exports exactly three inert files: the selected
+committed `single-call-launch.c`, the bounded ELF64 x86-64 PIE executable, and
+`agent-native.json`. The canonical manifest binds source and executable hashes,
+full Git revision, Debian target and fixed GCC/linker recipe. Verification requires
+an **independently selected manifest SHA-256**; a digest supplied by the incoming
+bundle itself is not authority. Altered binaries and self-consistent replacement
+manifests, wrong source/revision/recipe, extra files, symlinks, multiple hard links,
+FIFOs and oversized files are refused. Verification never executes incoming bytes.
+
+The Debian job exports only this fixed public directory for one day, alongside
+the separate public wheels and interpreter. Its successful build output supplies
+the manifest digest to the dependent kernel acceptance job. That job checks the
+selected revision, digest and exact source before changing networking, cgroup
+controllers or runtime paths. It copies that verified executable into its owned
+dummy runtime for the actual identity, mount, resource, cgroup, gate, cleanup and
+real pinned TLS scenarios. Failure-injection binaries remain separately compiled
+helpers from the exact same selected source; they are not release artifacts.
+
+`scripts/install_agent_native.py` installs the independently reviewed snapshot at
+`/opt/cashlessiq-agent/native` **before** host account/unit preparation. The fixed
+Debian/root guard and existing inactive runtime receipt must match the selected
+revision and wheel manifest. All original account/private-path/unit absence
+checks remain, including provider UID/GID 53004, generated units, hierarchical
+drop-ins, boot dependency entries and manager-held services. This command never
+runs the native executable or an installed Python module and creates no account,
+unit, private plan, journal, token, cgroup or launch authority.
+
+The destination is fresh root-owned storage. Native directory and executable are
+0500; source and manifest are 0400. Verified bytes are held in memory during the
+copy, read back, and synchronized. The manifest is written last. An existing or
+partial destination is retained and refused, including on a repeated install.
+Read-only verification checks exact ownership/modes/links and the original
+independent digest. The disposable Debian job additionally invokes only the
+installed executable's missing-argument denial, confirms repeat refusal, prepares
+the old inactive host identities/units, and removes its own fixture afterward.
+Those old units do not select the new launcher or single-call entries.
+
+These hashes and root-only modes provide artifact custody, not reproducible
+compilation, signed provenance, a read-only host filesystem or complete runtime
+attestation. Compiler/linker/sysroot packages still come from Debian CI. The
+runtime receipt anchors a revision without re-attesting every library byte. A
+trusted exclusive root operator, independently reviewed build provenance, complete
+host admission, external deadlines, retained-history recovery and credentialed
+provider acceptance remain required. No production installer, service, route or
+GCP deployment activates this path.
 
 ## Prepared controller gate and original waiter handle
 

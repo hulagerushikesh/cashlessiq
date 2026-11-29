@@ -7,6 +7,26 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
 
+### Retained native artifact and inactive installation — 29 November
+
+The single-call launcher now has a fixed public release bundle and offline
+verification against an independently selected build receipt. Its inactive
+installer binds to the existing runtime revision, snapshots verified bytes,
+checks account/unit collisions, installs root-only files and refuses partial or
+repeated installs. It never starts the binary, an agent, a service or a provider.
+Debian CI exports that exact binary for review; the dependent kernel/TLS fixture
+verifies the upstream build digest and uses the same executable for real Linux
+containment checks. The [native release review](../architecture/agent-single-call-launch.md#retained-native-release-and-inactive-installation--29-november)
+records the boundaries and remaining provenance requirements. Focused local
+packaging/install/host checks and repository Ruff pass; target acceptance is
+tracked by the product workflow at each commit.
+
+This completes artifact retention and inactive install preparation, not live
+agent admission. Complete host integration, installed runtime/build provenance,
+ingress/Unix visibility, retained-history recovery and governed provider/source
+acceptance remain before an approved deployment. The workflow MVP is already
+built; no paid resource or local Docker startup is needed for this preparation.
+
 ### Destination-bound provider integration — 29 November
 
 The inactive single-call path now binds one reviewed public IPv4 address into the
