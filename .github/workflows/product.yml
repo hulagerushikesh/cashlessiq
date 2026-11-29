@@ -214,7 +214,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.25'
-      - name: Restricted database commands with actual receipt peers and bounded fake child
+      - name: Restricted database commands, actual runner entries and pinned fixture HTTPS
         env:
           CIQ_AGENT_PEER_DATABASE_TEST: '1'
         run: uv run --project apps/api python scripts/test_agent_peer_database.py

@@ -1,8 +1,9 @@
-"""Disposable CI: three actual runner entries and actual restricted PostgreSQL.
+"""Disposable CI: three actual runner entries, restricted PostgreSQL and real TLS.
 
-Only installed interpreter selection, journal location and the remote HTTPS
-exchange are fixture substitutions. No provider, DNS, native allocator, installed
-service, real credential, owner data or host admission is exercised here.
+Interpreter selection, journal location and the worker's ephemeral CA are test
+substitutions. Actual pinned TCP/TLS/HTTP runs only against synthetic loopback in
+an unrouted namespace. No provider, native allocator, installed service, real
+credential, owner data or host admission is exercised here.
 """
 
 import os
@@ -25,11 +26,12 @@ import json
 import shutil
 import signal
 import subprocess
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from uuid import uuid4
 
 from single_call_fixtures import response_bytes
+from single_call_tls_fixture import SyntheticTLS
 from sqlalchemy import text
 from test_agent_controller_capture import controller_database as controller_database
 from test_agent_controller_capture import engine as engine
@@ -46,24 +48,31 @@ from ciq_api.agent_provider_peer import ENDPOINT
 from ciq_api.agent_single_call_peer import ENDPOINT as RECEIPT_ENDPOINT
 
 
+@pytest.fixture
+def tls_fixture(tmp_path):
+    with ExitStack() as stack:
+        yield lambda *args: stack.enter_context(SyntheticTLS(tmp_path, *args))
+
+
 @pytest.mark.parametrize("installed", ["fixed-schema"], indirect=True)
 @pytest.mark.parametrize("single_call_material", ["pinned"], indirect=True)
 @pytest.mark.parametrize("fault", [None, "database-identity", "disabled-sql", "issue-ack",
-                                    "observe-ack", "invalid-answer"])
+                                    "observe-ack", "invalid-answer", "tls-hostname",
+                                    "tls-untrusted", "truncated-response", "http-error"])
 def test_actual_runner_sql_journey_keeps_one_issue_and_human_state(
-    ready, single_call_material, fault,
+    ready, single_call_material, tls_fixture, fault,
 ):
     s = ready
     snapshot, _, pin, body = single_call_material
     roots, children = [], {}
     directory = RECEIPT_ENDPOINT.parents[1] / "storage/retained"
-    calls = ENDPOINT.parent / "exchanges"
     token = "DUMMY-NOT-A-CREDENTIAL-" + uuid4().hex
     reply = response_bytes(snapshot, pin.operation_id)
     if fault == "invalid-answer":
         value = json.loads(reply)
         value["content"][0]["text"] = "DUMMY invalid answer"
         reply = json.dumps(value).encode()
+    server = tls_fixture(pin, body, reply, token, fault)
 
     def private(path, raw, uid):
         with path.open("xb") as stream:
@@ -136,26 +145,9 @@ os.write(1,(value.phase+':'+str(value.reserved_units)+':'+str(value.uncertain_un
                 child.communicate(timeout=3)
             return self.quiescent(role)
 
-    # This is the actual isolated pipe worker. Only its final network primitive
-    # is synthetic; no token enters argv, environment, a diagnostic or test log.
-    worker = f"""
-import os,sys,hashlib
-from pathlib import Path
-from ciq_api.agent_https_worker import main
-from ciq_api.agent_https_transport import PinnedSinglePostHTTPS
-def exchange(self,body,*,timeout):
-    assert os.getresuid()==(53004,)*3 and not os.getgroups()
-    assert body=={body!r} and self._address_ipv4=={pin.address_ipv4!r}
-    assert self._host=={pin.hostname!r}
-    expected_token_sha={hashlib.sha256(token.encode()).hexdigest()!r}
-    assert hashlib.sha256(self._token.encode()).hexdigest()==expected_token_sha
-    with Path({str(calls)!r}).open('xb') as stream:
-        stream.write(b'one-exchange')  # Exclusive creation also fences fixture repeats.
-    return {reply!r}
-PinnedSinglePostHTTPS.exchange=exchange
-sys.argv=['prepared-worker-fixture']
-os._exit(main())
-"""
+    # Public fixture CA only in argv. The actual PAT remains in its private file
+    # and the worker's original private control pipe, never argv/environment.
+    worker = server.worker_code()
     provider = f"""
 from ciq_api import agent_single_call_provider_runner as runner
 from ciq_api import agent_provider_identity as identity,agent_https_process as process
@@ -238,15 +230,27 @@ SingleCallJournal.provision(Path({str(directory)!r}),
             "runner/SQL outcome mismatch (redacted): " + str(fault) + ": " + result.outcome
         )
         assert host.started == list(supervisor.ROLES)
-        expected_phase = "ready" if fault in ("database-identity", "disabled-sql") else (
-            "issued" if fault == "issue-ack" else "observed")
+        not_issued = fault in ("database-identity", "disabled-sql")
+        no_response = fault in ("issue-ack", "tls-hostname", "tls-untrusted",
+                                "truncated-response", "http-error")
+        expected_phase = "ready" if not_issued else "issued" if no_response else "observed"
         expected_status = ("ready:20:0" if expected_phase == "ready"
                            else f"{expected_phase}:0:20").encode()
         assert retained_status() == expected_status
-        called = fault not in ("database-identity", "disabled-sql", "issue-ack")
-        assert calls.exists() is called
-        if called:
-            assert calls.read_bytes() == b"one-exchange"
+        connected = not not_issued and fault != "issue-ack"
+        tls_failure = fault in ("tls-hostname", "tls-untrusted")
+        expected_connections = int(connected)
+        expected_requests = int(connected and not tls_failure)
+
+        def assert_tls_counts():
+            assert server.idle.wait(timeout=3), "synthetic TLS server did not settle"
+            assert server.connections == expected_connections
+            assert server.requests == expected_requests
+            assert server.names == [pin.hostname] * expected_connections
+            assert server.handshake_failures == int(tls_failure)
+            assert not server.errors, "synthetic TLS exchange failed (redacted)"
+
+        assert_tls_counts()
         expected_sql = ("published", 1) if fault is None else (
             ("staged", 0) if fault in ("database-identity", "disabled-sql")
             else ("checkpointed", 0))
@@ -270,7 +274,7 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         assert repeated.returncode == 1 and repeated.stdout == b""
         assert repeated.stderr == b"single_call_custody_unavailable\n"
         assert rows(s) == expected_sql and retained_status() == expected_status
-        assert calls.exists() is called
+        assert_tls_counts()  # A fresh custody invocation causes no second TCP/POST.
     finally:
         for role in reversed(host.started):
             host.stop(role)

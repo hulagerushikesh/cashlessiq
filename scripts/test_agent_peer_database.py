@@ -17,17 +17,17 @@ def inspect(identifier):
     return json.loads(docker("inspect", identifier).stdout)[0]
 
 
-def common():
+def common(caps=CAPS):
     return [
         "--read-only", "--cap-drop", "ALL",
-        *(value for cap in sorted(CAPS) for value in ("--cap-add", cap)),
+        *(value for cap in sorted(caps) for value in ("--cap-add", cap)),
         "--security-opt", "no-new-privileges", "--user", "0:0",
         "--memory", "512m", "--cpus", "1", "--pids-limit", "128",
         "--ulimit", "nofile=256:256",
     ]
 
 
-def isolated(config, network, tmpfs):
+def isolated(config, network, tmpfs, caps=CAPS):
     host = config["HostConfig"]
     assert host["NetworkMode"] == network and not host["PortBindings"]
     assert host["ReadonlyRootfs"] and not host["Privileged"]
@@ -37,7 +37,7 @@ def isolated(config, network, tmpfs):
     assert set(host["Tmpfs"]) == set(tmpfs)
     assert config["Config"]["User"] == "0:0"
     assert {c.removeprefix("CAP_") for c in host["CapDrop"]} == {"ALL"}
-    assert {c.removeprefix("CAP_") for c in host["CapAdd"]} == CAPS
+    assert {c.removeprefix("CAP_") for c in host["CapAdd"]} == caps
     assert "no-new-privileges" in host["SecurityOpt"]
     assert host["Memory"] == 512 * 1024 * 1024 and host["PidsLimit"] == 128
     assert host["NanoCpus"] == 1_000_000_000
@@ -77,6 +77,22 @@ def main():
             if time.monotonic() >= end:
                 raise RuntimeError("Disposable combined database readiness timed out")
             time.sleep(0.5)
+        # One short-lived bootstrap owns NET_ADMIN only inside the fresh,
+        # network-none PG namespace. Neither PostgreSQL nor the tests/peers gain
+        # it. The public-looking fixture address is loopback, never the Internet.
+        bootstrap = docker(
+            "create", "--name", name + "-loopback", *common({"NET_ADMIN"}),
+            "--network", "container:" + pg,
+            "--tmpfs", "/var/lib/postgresql/data:rw,nosuid,nodev,noexec,size=1m,mode=755",
+            image, "ip", "address", "add", "1.1.1.1/32", "dev", "lo",
+        ).stdout.decode().strip()
+        owned.append(bootstrap)
+        isolated(inspect(bootstrap), "container:" + pg,
+                 ("/var/lib/postgresql/data",), {"NET_ADMIN"})
+        docker("start", "-a", bootstrap, timeout=10)
+        bootstrap_state = inspect(bootstrap)["State"]
+        assert not bootstrap_state["Running"] and bootstrap_state["ExitCode"] == 0
+        assert not bootstrap_state["OOMKilled"] and not bootstrap_state["Error"]
         identifier = docker(
             "create", "--name", name, *common(), "--network", "container:" + pg,
             "--tmpfs", "/run:rw,nosuid,nodev,noexec,size=32m,mode=755",
@@ -106,11 +122,11 @@ def main():
         state = inspect(identifier)["State"]
         if (
             result.returncode or state["Running"] or state["ExitCode"] != 0
-            or state["OOMKilled"] or state["Error"] or passed != 50
+            or state["OOMKilled"] or state["Error"] or passed != 54
         ):
             raise RuntimeError("Combined peer acceptance failed")
         assert inspect(pg)["State"]["Running"] and not inspect(pg)["State"]["OOMKilled"]
-        print("PASS: restricted PostgreSQL, cross-UID runner journey and encrypted restore")
+        print("PASS: restricted PostgreSQL, cross-UID runner/TLS journey and encrypted restore")
     finally:
         failures = []
         for identifier in reversed(owned):
