@@ -7,6 +7,28 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
 
+### Protected history capture and storage — 29 November
+
+The inactive recovery path now captures a private journal through original,
+protected file handles, rejecting sidecars, links, namespace races and content or
+permission changes. A separate fresh-directory writer retains canonical evidence
+with exclusive creation, file/directory fsync and readback. Partial writes and
+uncertain syncs preserve evidence and refuse overwrite. A joined read-only check
+validates independently selected retained evidence before accessing current
+history; rollback, missing or unsafe current history quarantines the full
+allowance. Matching evidence still grants no dispatch, retry or refund.
+
+All 427 focused file/recovery/journal/runner/peer/supervisor/role checks and
+repository Ruff pass. Actual child exits after write and each fsync boundary are
+covered using synthetic temporary files. The [recovery review](../architecture/agent-single-call-recovery.md#protected-capture-and-retained-files)
+records the API, privacy, filesystem assumptions and evidence boundaries.
+
+This closes the file-operation component gap, not trusted host admission,
+exclusion of actual writers, off-host durability/latest-record selection or
+enforced quarantine. Those integrations, governed source/provider acceptance and
+an approved build/deploy remain. The core workflow MVP remains built and the
+agent remains inactive; no owner action, Docker or paid service is needed here.
+
 ### Retained history comparison — 29 November
 
 The inactive agent now has an offline recovery comparison against independently

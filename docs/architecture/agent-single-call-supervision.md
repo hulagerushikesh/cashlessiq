@@ -84,6 +84,11 @@ restored SQLite copies against independently selected retained evidence. Every
 result holds the full allowance and denies dispatch; ready or contradictory
 history quarantines. This does not supply off-host custody, a launch permit or
 the host adapter's enforcement of quarantine.
+Protected descriptor-based capture, exclusive fresh-directory record storage
+with file/directory fsync and independent-digest readback now join that comparison
+in an inactive file helper. It still requires externally established protected
+ancestry, exclusive custody/no writers, independent latest-record selection and
+filesystem I/O bounds. No supervisor or runner selects the helper yet.
 The old canned service examples are unchanged. They cannot simply select these
 new entries: among other differences, the reviewed peer guards require **empty**
 supplementary groups, while systemd normally initializes groups from the user
