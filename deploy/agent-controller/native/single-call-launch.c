@@ -193,8 +193,9 @@ static void attach_policy(int group, enum bpf_prog_type type, enum bpf_attach_ty
         || query.query.prog_cnt != 1 || id != info.id || query.query.attach_flags) deny();
 }
 
-static void custody_network(int group, const char *role) {
-    if (strcmp(role, "custody") != 0) return;
+static void network_policy(int group, const char *role, uint32_t provider_address) {
+    int custody = strcmp(role, "custody") == 0;
+    if (!custody && strcmp(role, "provider") != 0) return;
     const struct bpf_insn creation[] = {
         LOAD_CONTEXT(struct bpf_sock, family), NOT_EQUAL(AF_INET, 6),
         LOAD_CONTEXT(struct bpf_sock, type), NOT_EQUAL(SOCK_STREAM, 4),
@@ -203,14 +204,26 @@ static void custody_network(int group, const char *role) {
     };
     const struct bpf_insn connection[] = {
         LOAD_CONTEXT(struct bpf_sock_addr, user_family), NOT_EQUAL(AF_INET, 6),
-        LOAD_CONTEXT(struct bpf_sock_addr, user_ip4), NOT_EQUAL((int)htonl(INADDR_LOOPBACK), 4),
-        LOAD_CONTEXT(struct bpf_sock_addr, user_port), NOT_EQUAL((int)htons(5432), 2),
+        LOAD_CONTEXT(struct bpf_sock_addr, user_ip4),
+        NOT_EQUAL((int)(custody ? htonl(INADDR_LOOPBACK) : provider_address), 4),
+        LOAD_CONTEXT(struct bpf_sock_addr, user_port),
+        NOT_EQUAL((int)htons(custody ? 5432 : 443), 2),
         RETURN_VALUE(1), RETURN_NOW, RETURN_VALUE(0), RETURN_NOW,
     };
     attach_policy(group, BPF_PROG_TYPE_CGROUP_SOCK, BPF_CGROUP_INET_SOCK_CREATE,
                   creation, sizeof(creation) / sizeof(creation[0]));
     attach_policy(group, BPF_PROG_TYPE_CGROUP_SOCK_ADDR, BPF_CGROUP_INET4_CONNECT,
                   connection, sizeof(connection) / sizeof(connection[0]));
+    if (!custody) {
+        /* Provider's pathname Unix listener must remain available. Deny IPv4
+         * explicit bind independently; this is outbound destination containment,
+         * not a substitute for final host ingress/Unix-visibility policy.
+         */
+        const struct bpf_insn no_bind[] = {RETURN_VALUE(0), RETURN_NOW};
+        attach_policy(group, BPF_PROG_TYPE_CGROUP_SOCK_ADDR, BPF_CGROUP_INET4_BIND,
+                      no_bind, sizeof(no_bind) / sizeof(no_bind[0]));
+        return;
+    }
     /* Custody is a client only. Block inbound/listener paths, including implicit
      * autobind by listen(), with a permanent syscall filter inherited by children.
      * This native release targets only reviewed Linux x86-64; x32/other ABIs deny.
@@ -260,7 +273,7 @@ static int gate_valid(int gate) {
  * The host retains its socket before spawning us and never sends START until
  * receipt/validation of this handle. No start ACK is required to retain it.
  */
-static void handoff(int gate, int timer) {
+static uint32_t handoff(int gate, int timer, const char *role) {
     static char ready[] = "single_call_waiter_ready\n";
     static const char start[] = "single_call_start\n";
     int own = (int)syscall(SYS_pidfd_open, getpid(), 0U);
@@ -285,12 +298,24 @@ static void handoff(int gate, int timer) {
      */
     if (poll(descriptors, 2, 3000) != 1 || descriptors[0].revents != POLLIN
         || descriptors[1].revents) deny();
-    char packet[sizeof(start)];
+    int provider = strcmp(role, "provider") == 0;
+    char packet[sizeof(start) + sizeof(uint32_t)];
     struct iovec command = {.iov_base = packet, .iov_len = sizeof(packet)};
     struct msghdr received = {.msg_iov = &command, .msg_iovlen = 1};
     ssize_t count = recvmsg(gate, &received, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
-    if ((received.msg_flags & ~MSG_CMSG_CLOEXEC) || count != (ssize_t)(sizeof(start) - 1)
+    size_t expected = sizeof(start) - 1 + (provider ? sizeof(uint32_t) : 0);
+    if ((received.msg_flags & ~MSG_CMSG_CLOEXEC) || count != (ssize_t)expected
         || memcmp(packet, start, sizeof(start) - 1)) deny();
+    uint32_t address = 0;
+    if (provider) {
+        memcpy(&address, packet + sizeof(start) - 1, sizeof(address));
+        /* The trusted root host validates the full v2 pin and public-address
+         * classification before this one-shot packet. No DNS, hostname or
+         * clinical/IPC selector enters native policy. Reject empty/broadcast.
+         */
+        if (!address || address == UINT32_MAX) deny();
+    }
+    return address;
 }
 
 static int retire(int group) {
@@ -366,7 +391,7 @@ int main(int argc, char **argv, char **envp) {
     struct itimerspec expiry = {.it_value = origin};
     expiry.it_value.tv_sec += 3;
     if (timer < 0 || timerfd_settime(timer, TFD_TIMER_ABSTIME, &expiry, NULL)) deny();
-    handoff(4, timer);
+    uint32_t provider_address = handoff(4, timer, argv[1]);
     expiry.it_value = origin;
     expiry.it_value.tv_sec += 30;
     if (timerfd_settime(timer, TFD_TIMER_ABSTIME, &expiry, NULL)
@@ -390,7 +415,7 @@ int main(int argc, char **argv, char **envp) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) || getppid() != parent
             || setsid() < 0 || close(4) || close(timer)) deny();
         filesystem_policy(argv[1]);
-        custody_network(3, argv[1]);
+        network_policy(3, argv[1], provider_address);
         if (close(3)) deny();
         char *const command[] = {PYTHON, "-I", "-B", "-m",
                                 "ciq_api.agent_single_call_identity", argv[1], NULL};

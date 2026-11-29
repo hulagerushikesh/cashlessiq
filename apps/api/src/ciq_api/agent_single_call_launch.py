@@ -179,14 +179,26 @@ class OwnedSingleCallLaunch:
                 raise ValueError(ERROR) from None
             raise
 
-    def authorize(self):
+    def authorize(self, *, provider_pin=None):
         require(self._received and not self._authorized and not self._failed and not self._closed)
         self._authorized = True  # Consume before send, including lost ACK.
         try:
+            command = START
+            if provider_pin is not None:
+                from ciq_api.agent_single_call_journal import ReviewedCallPin
+                require(type(provider_pin) is ReviewedCallPin)
+                pin = ReviewedCallPin.model_validate(provider_pin.model_dump(mode="python"))
+                require(pin.protocol == "prepared-single-provider-call-v2")
+                # This is a root-host private gate, never a browser/clinical
+                # destination selector. Native provider refuses the old packet;
+                # other roles refuse this extension. Full consent/history and
+                # exact plan staging still belong to the trusted host adapter.
+                command += socket.inet_pton(socket.AF_INET, pin.address_ipv4)
             self._verify_socket(self._host)
             self._verify_pidfd()
             require(self.observe() == WaiterStatus(True, None))
-            require(self._host.send(START, socket.MSG_DONTWAIT | socket.MSG_NOSIGNAL) == len(START))
+            require(self._host.send(command, socket.MSG_DONTWAIT | socket.MSG_NOSIGNAL)
+                    == len(command))
         except BaseException as error:
             self._failed = True
             if isinstance(error, Exception):

@@ -35,7 +35,7 @@ def build(destination, extra=(), *, source=SOURCE):
 
 
 def spawn(binary, group, role, *, environment=None, fd=None, arguments=None,
-          writers=None, gate_action="start"):
+          writers=None, gate_action="start", provider_address="1.1.1.1"):
     selected = group._group if fd is None else fd
     host, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     host.settimeout(3)
@@ -64,11 +64,19 @@ def spawn(binary, group, role, *, environment=None, fd=None, arguments=None,
             assert os.waitid(os.P_PIDFD, process._waiter_fd,
                              os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
             if gate_action == "start":
-                assert host.send(b"single_call_start\n") == 18
+                packet = b"single_call_start\n"
+                if role == "provider":
+                    packet += socket.inet_pton(socket.AF_INET, provider_address)
+                assert host.send(packet) == len(packet)
             elif gate_action == "bad":
                 host.send(b"unreviewed_start\n")
             elif gate_action == "disconnect":
                 host.close()
+            elif gate_action in ("missing-address", "extra-address", "short-address"):
+                packet = b"single_call_start\n"
+                if gate_action != "missing-address":
+                    packet += b"\x01\x01\x01" if gate_action == "short-address" else b"\x01" * 4
+                host.send(packet)
             else:
                 assert gate_action == "hold"
         return process
@@ -132,7 +140,7 @@ mode = Path("/opt/cashlessiq-agent/expected").read_text().splitlines()[1]
 marker = {READY[role]!r}
 if mode == "network-waiter-loss":
     import socket
-    assert {uid} == 53002
+    assert {uid} in (53002, 53004)
     os.write(1, b"POLICY_READY\\n")
     deadline = time.monotonic() + 3
     while not Path("/opt/cashlessiq-agent/continue").exists():
@@ -149,9 +157,10 @@ if mode == "network-waiter-loss":
     os.write(1, b"POLICY_RETAINED\\n")
     time.sleep(12)
     os._exit(0)
-if mode == "network":
+if mode in ("network", "provider-network"):
     import socket
-    assert {uid} == 53002
+    provider = mode == "provider-network"
+    assert {uid} == (53004 if provider else 53002)
     for family, kind in ((socket.AF_INET, socket.SOCK_DGRAM),
                          (socket.AF_INET6, socket.SOCK_STREAM)):
         try:
@@ -161,7 +170,7 @@ if mode == "network":
         else:
             wrong.close()
             os._exit(119)
-    for destination in (("127.0.0.1", 5433), ("127.0.0.2", 5432), ("192.0.2.1", 443)):
+    for destination in (("127.0.0.1", 5433), ("127.0.0.2", 443), ("192.0.2.1", 443)):
         wrong = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         wrong.settimeout(0.2)
         try:
@@ -172,7 +181,10 @@ if mode == "network":
             os._exit(119)
         finally:
             wrong.close()
-    for method, args in (("bind", (("127.0.0.1", 0),)), ("listen", (1,)), ("accept", ())):
+    operations = [("bind", (("127.0.0.1", 0),))]
+    if not provider:
+        operations += [("listen", (1,)), ("accept", ())]
+    for method, args in operations:
         wrong = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             getattr(wrong, method)(*args)
@@ -184,10 +196,18 @@ if mode == "network":
             wrong.close()
     client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     client.settimeout(0.5)
-    client.connect(("127.0.0.1", 5432))
+    client.connect(("127.0.0.1", 443 if provider else 5432))
     client.sendall(b"PUBLIC SQL probe")
     assert client.recv(32) == b"PUBLIC SQL ack"
     client.close()
+    if provider:
+        # IPv4 bind denial must not break the required pathname Unix server.
+        endpoint = "/run/ciq-agent-provider/ipc/policy.sock"
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(endpoint)
+        listener.listen(1)
+        listener.close()
+        os.unlink(endpoint)
     os.write(1, marker)
     os._exit(0)
 if mode == "mounts":
@@ -323,9 +343,9 @@ def prepare_layout():
         os.chown(probe, uid, uid)
 
 
-def network_lifetime_scenario(module, binary, installer, mode):
+def network_lifetime_scenario(module, binary, installer, mode, role="custody"):
     import selectors
-    group = module.OwnedSingleCallCgroup("custody")
+    group = module.OwnedSingleCallCgroup(role)
     path = Path(module.PARENT) / group.name
     process = None
     release = RUNTIME / "continue"
@@ -339,11 +359,11 @@ def network_lifetime_scenario(module, binary, installer, mode):
         (RUNTIME / "expected").write_text(group.name + "\n" + (
             "network-waiter-loss" if mode == "waiter-death" else "marker") + "\n")
         if mode == "existing-policy":
-            result = subprocess.run((str(installer), str(group._group)), cwd="/", env=ENV,
+            result = subprocess.run((str(installer), str(group._group), role), cwd="/", env=ENV,
                                     stdin=subprocess.DEVNULL, capture_output=True,
                                     pass_fds=(group._group,), timeout=3)
             assert result.returncode == 0 and result.stdout == result.stderr == b""
-        process = spawn(binary, group, "custody")
+        process = spawn(binary, group, role)
         if mode == "existing-policy":
             raw, errors = process.communicate(timeout=3)
             assert process.returncode == 125 and not raw and errors == ERROR
@@ -368,9 +388,9 @@ def network_lifetime_scenario(module, binary, installer, mode):
                 release.unlink()
 
 
-def custody_network_scenario(module, binary):
+def network_scenario(module, binary, role="custody"):
     from ciq_api.agent_single_call_supervisor import READY
-    group = module.OwnedSingleCallCgroup("custody")
+    group = module.OwnedSingleCallCgroup(role)
     path = Path(module.PARENT) / group.name
     process = None
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -379,17 +399,20 @@ def custody_network_scenario(module, binary):
         listener.settimeout(3)
         # Disposable guarded runner only. Refuse an occupied port; no existing
         # PostgreSQL process is stopped, queried or adopted for this fixture.
-        listener.bind(("127.0.0.1", 5432))
+        listener.bind(("127.0.0.1", 443 if role == "provider" else 5432))
         listener.listen(1)
         group.prepare()
-        (RUNTIME / "expected").write_text(group.name + "\nnetwork\n")
-        process = spawn(binary, group, "custody")
+        (RUNTIME / "expected").write_text(group.name + "\n" + (
+            "provider-network" if role == "provider" else "network") + "\n")
+        # Test-only raw root gate pins a local dummy peer. The production Python
+        # gate rejects loopback and never discovers/resolves a destination.
+        process = spawn(binary, group, role, provider_address="127.0.0.1")
         peer, _ = listener.accept()
         peer.settimeout(1)
         assert peer.recv(32) == b"PUBLIC SQL probe"
         peer.sendall(b"PUBLIC SQL ack")
         output, errors = process.communicate(timeout=3)
-        assert process.returncode == 0 and output == READY["custody"] and not errors
+        assert process.returncode == 0 and output == READY[role] and not errors
         assert group.quiescent() and group.resource_limited()
     finally:
         try:
@@ -717,15 +740,15 @@ def owned_launch_scenario(module, binary, mode):
             group.close()
 
 
-def gate_scenario(module, binary, mode):
-    group = module.OwnedSingleCallCgroup("custody")
+def gate_scenario(module, binary, mode, role="custody"):
+    group = module.OwnedSingleCallCgroup(role)
     path = Path(module.PARENT) / group.name
     process = None
     try:
         group.prepare()
         (RUNTIME / "expected").write_text(group.name + "\ntree\n")
-        process = spawn(binary, group, "custody", gate_action=(
-            mode if mode in ("bad", "disconnect", "hold") else "start"))
+        invalid = ("bad", "disconnect", "hold", "missing-address", "extra-address", "short-address")
+        process = spawn(binary, group, role, gate_action=mode if mode in invalid else "start")
         if mode == "lost-ack":
             ready(process)
             # No start-return acknowledgment is consulted: the original handle
@@ -733,7 +756,7 @@ def gate_scenario(module, binary, mode):
             process._launch_gate.close()
         output, errors = process.communicate(timeout=5)
         assert process.returncode == 125 and errors == ERROR
-        if mode in ("bad", "disconnect", "hold"):
+        if mode in invalid:
             assert output == b""  # No role process before exact start authority.
         assert group.quiescent()
     finally:
@@ -770,18 +793,20 @@ def main():
         policy_source.write_text("#define main prepared_main\n" + SOURCE.read_text() + '''
 #undef main
 int main(int argc, char **argv) {
-    if (argc != 2) return 119;
-    custody_network(descriptor(argv[1]), "custody");
+    if (argc != 3) return 119;
+    network_policy(descriptor(argv[1]), argv[2], inet_addr("1.1.1.1"));
     return 0;
 }
 ''')
         policy_installer = RUNTIME / "policy-fixture"
         build(policy_installer, source=policy_source)
-        for mode in ("existing-policy", "waiter-death"):
-            network_lifetime_scenario(module, binary, policy_installer, mode)
-            print("PASS: original custody kernel policy " + mode + " control and cleanup")
-        custody_network_scenario(module, binary)
+        for role in ("custody", "provider"):
+            for mode in ("existing-policy", "waiter-death"):
+                network_lifetime_scenario(module, binary, policy_installer, mode, role)
+                print("PASS: original " + role + " kernel policy " + mode + " and cleanup")
+            network_scenario(module, binary, role)
         print("PASS: custody kernel policy permits TCP loopback SQL; denies inbound/UDP/IPv6")
+        print("PASS: provider kernel policy pins TCP IPv4 port 443; denies other IP/UDP/IPv6/bind")
         for role in ("receipt", "provider", "custody"):
             mount_scenario(module, binary, role)
             print("PASS: native read-only mount namespace and exact writable leaves for " + role)
@@ -845,6 +870,7 @@ long __wrap_syscall(long number, ...) {
         bpf_failure = RUNTIME / "launch-no-bpf"
         build(bpf_failure, (str(bpf_wrapper), "-Wl,--wrap=syscall"))
         mount_scenario(module, bpf_failure, "custody", "syscall")
+        mount_scenario(module, bpf_failure, "provider", "syscall")
         print("PASS: denied custody BPF policy prevents role exec without fallback")
         for mode in ("complete", "creation-ack-lost", "start-ack-lost", "waiter-killed"):
             owned_launch_scenario(module, binary, mode)
@@ -852,6 +878,10 @@ long __wrap_syscall(long number, ...) {
         for mode in ("bad", "disconnect", "hold", "lost-ack"):
             gate_scenario(module, binary, mode)
             print("PASS: native pre-allocation gate " + mode + " and original cleanup")
+        for role, mode in (("provider", "missing-address"), ("provider", "short-address"),
+                           ("custody", "extra-address"), ("receipt", "extra-address")):
+            gate_scenario(module, binary, mode, role)
+        print("PASS: role-specific provider address gate refuses missing/truncated/foreign pins")
         timer_wrapper = RUNTIME / "timer-wrapper.c"
         timer_wrapper.write_text('''
 #define _GNU_SOURCE

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from single_call_fixtures import call_material
 
 from ciq_api import agent_single_call_launch as m
 
@@ -100,6 +101,38 @@ def test_receive_is_nonblocking_and_start_requires_original_live_handle(monkeypa
         with pytest.raises(ValueError, match=m.ERROR):
             f.launch.reap()
         f.killed.assert_not_called()
+
+
+def test_provider_gate_serializes_only_validated_destination_from_full_pin(monkeypatch):
+    pin = call_material()[2].model_copy(update={
+        "protocol": "prepared-single-provider-call-v2", "address_ipv4": "1.1.1.1",
+    })
+    with prepared(monkeypatch) as f:
+        assert f.launch.receive()
+        command = m.START + b"\x01" * 4
+        f.host.send.return_value = len(command)
+        f.launch.authorize(provider_pin=pin)
+        f.host.send.assert_called_once_with(command, socket.MSG_DONTWAIT | socket.MSG_NOSIGNAL)
+        assert pin.canonical().encode() not in command
+
+
+@pytest.mark.parametrize("fault", ["legacy", "missing", "loopback", "unsafe", "selector"])
+def test_invalid_provider_authorization_is_consumed_before_gate_send(monkeypatch, fault):
+    pin = call_material()[2]
+    if fault != "legacy":
+        pin = pin.model_copy(update={"protocol": "prepared-single-provider-call-v2",
+                                    "address_ipv4": {"missing": None, "loopback": "127.0.0.1",
+                                                     "unsafe": "01.1.1.1"}.get(fault, "1.1.1.1")})
+    if fault == "selector":
+        pin = {"address_ipv4": "1.1.1.1"}
+    with prepared(monkeypatch) as f:
+        assert f.launch.receive()
+        with pytest.raises(ValueError, match=m.ERROR):
+            f.launch.authorize(provider_pin=pin)
+        with pytest.raises(ValueError, match=m.ERROR):
+            f.launch.authorize()
+        f.host.send.assert_not_called()
+        assert f.launch.observe().running  # Original cleanup handle survives.
 
 
 @pytest.mark.parametrize("mode", ["packet", "eof", "truncated", "unknown", "rights", "creds",
