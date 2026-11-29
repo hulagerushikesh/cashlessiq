@@ -11,6 +11,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from scripts import install_agent_inactive as installer
+from scripts import install_agent_native as native_installer
+from scripts import package_agent_native as native
 from scripts import prepare_agent_host as host
 from scripts import test_agent_service_packages as packages
 
@@ -56,17 +58,14 @@ def verify_inactive():
 
 def native_rehearsal(base, revision):
     """Guarded caller's fresh Debian CI base only; never install or allocate."""
-    source_name = "deploy/agent-controller/native/single-call-launch.c"
-    raw = packages.release.review.committed_files(revision)[source_name]
+    raw = packages.release.review.committed_files(revision)[native.SOURCE]
     directory = base / "native"
     directory.mkdir(mode=0o700)  # Never reuse or adopt an incoming build directory.
     source, binary = directory / "launch.c", directory / "launch"
     with source.open("xb") as stream:
         stream.write(raw)
     result = subprocess.run(
-        ["/usr/bin/gcc-12", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-         "-Wconversion", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2",
-         "-fPIE", "-pie", "-Wl,-z,relro,-z,now", str(source), "-o", str(binary)],
+        [native.COMPILER, *native.FLAGS, str(source), "-o", str(binary)],
         cwd=directory, env={"PATH": "/usr/bin:/bin", "LANG": "C"},
         capture_output=True, timeout=20,
     )
@@ -77,16 +76,21 @@ def native_rehearsal(base, revision):
     require(not binary.is_symlink() and binary.stat().st_mode & 0o7022 == 0)
     # No arguments reaches the bootstrap's first deny, BEFORE clone, runtime,
     # cgroup, credential or identity inspection. This tests the target loader.
-    refused = subprocess.run([str(binary)], cwd="/", env={"LANG": "C.UTF-8"},
-                             capture_output=True, timeout=3)
-    require(refused.returncode == 125 and refused.stdout == b""
-            and refused.stderr == b"single_call_launch_unavailable\n")
+    native_refusal(binary)
     print(f"PASS: Debian 12 native bootstrap; revision {revision}; "
           f"source SHA-256 {hashlib.sha256(raw).hexdigest()}; "
           f"ELF SHA-256 {hashlib.sha256(payload).hexdigest()}")
     print("PASS: target native loader refuses missing arguments before any allocation")
-    # The binary stays in this disposable base and is removed with it. A build
-    # receipt is not an independently trusted release or installation authority.
+    # Retained only through a separately verified inert release below. A build
+    # receipt is not proof of compiler/linker provenance or activation authority.
+    return binary
+
+
+def native_refusal(binary):
+    refused = subprocess.run([str(binary)], cwd="/", env={"LANG": "C.UTF-8"},
+                             capture_output=True, timeout=3)
+    require(refused.returncode == 125 and refused.stdout == b""
+            and refused.stderr == b"single_call_launch_unavailable\n")
 
 
 def main():
@@ -96,7 +100,7 @@ def main():
         base.mkdir(mode=0o755)
         packages.INSTALL.mkdir(mode=0o755)
         release_directory, revision, digest = packages.install(base)
-        native_rehearsal(base, revision)
+        native_binary = native_rehearsal(base, revision)
         verify_inactive()
         print("PASS: Debian 12/glibc 2.36 artifacts installed without agent identities or units")
         # Export only the already verified public wheel release, never the
@@ -110,10 +114,24 @@ def main():
         shutil.copytree(base / "python-bundle", python_output)
         packages.python_bundle.verify(python_output, revision)
         print("PASS: pinned public interpreter archive exported without local paths")
+        native_output = output.parent / "agent-native"
+        native_digest = native.create(native_output, revision, native_binary)
+        print(f"PASS: inert public native release exported; manifest SHA-256 {native_digest}")
         shutil.rmtree(packages.INSTALL)
         installer.install(output, python_output, revision, digest)
         verify_inactive()
         print("PASS: inactive host installer consumed only offline verified artifacts")
+        native_installer.install(native_output, revision, digest, native_digest)
+        native_installer.verify(revision, digest, native_digest)
+        native_refusal(packages.INSTALL / "native" / native.BINARY)
+        try:
+            native_installer.install(native_output, revision, digest, native_digest)
+        except FileExistsError:
+            pass
+        else:
+            raise ValueError(ERROR)
+        verify_inactive()
+        print("PASS: reviewed native artifact installed root-only; repeat refused; no activation")
         host.prepare(revision, digest)
         host.identities()
         for role in installer.ROLES:
@@ -157,7 +175,8 @@ def main():
         while frame is not None:
             name = Path(frame.tb_frame.f_code.co_filename).name
             if name in {"test_agent_debian_package.py", "prepare_agent_host.py",
-                        "install_agent_inactive.py"}:
+                        "install_agent_inactive.py", "install_agent_native.py",
+                        "package_agent_native.py"}:
                 locations.append((name, frame.tb_lineno))
             frame = frame.tb_next
         for location in locations[-8:]:
