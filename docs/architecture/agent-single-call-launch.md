@@ -500,3 +500,68 @@ must prevent changes between validation and use. The baseline does not authorize
 activation, spend, a service route or a provider attempt. Complete `PreparedHost`
 integration, ingress/Unix visibility and retained-history rollback/recovery remain
 open alongside governed source/provider acceptance.
+
+## Composed original role ownership — 29 November
+
+`OwnedSingleCallRole` joins the original cgroup, private waiter gate and bounded
+output owners. The trusted host retains the complete object before preparation
+or possible allocation. Preparation reserves the fresh role-limited group and
+creates both private output pipes and the original gate. A one-use handoff gives
+only the fixed installed native executable, role and original group/gate FD
+arguments, the exact two inherited control FDs and the separate output writers.
+The cgroup now offers its original descriptor once, only with fresh exact resource
+policy, empty population and non-inheritable descriptor evidence.
+
+**There is still no product allocator or complete `PreparedHost` adapter.** The
+trusted caller must supply null stdin, clean `LANG=C.UTF-8` environment, `cwd=/`,
+close every other descriptor, externally bound allocation and retain this owner
+across any ambiguous result. The handoff object is private in-process state; it
+is not an IPC command, service selector or authorization ticket. The class does
+not accept executable paths, capacities, cleanup deadlines or replacement process
+identities. No HTTP route, worker, unit or installer selects it.
+
+The caller reports allocation completion in `finally`. Both host-side handoffs
+are released even if one close fails or cancellation occurs. Only an explicit
+boolean, successfully acknowledged allocation can proceed to START; every
+uncertain return permanently denies authorization while preserving original
+pidfd recovery for cleanup. A recovered waiter does not turn a lost allocation
+acknowledgment into launch permission. Provider construction revalidates the full
+v2 destination-bearing pin and derives the native address gate from that pin;
+receipt and custody refuse a provider pin. Matching private-plan staging,
+hostname/address approval and current consent remain host duties.
+
+Observation keeps the original waiter status, validated cumulative output/EOF and
+fresh original-group population separate. A zero exit or a ready marker alone is
+not completion. Completion requires a zero waiter exit, both original pipe EOFs
+and a quiet original group with unchanged resource policy. Observation faults
+are terminal and redacted, but do not prevent cleanup. A cleanup status is never
+publication proof, especially after output validation has failed.
+
+Cleanup first attempts original waiter-handle recovery, disconnects the gate and
+retires the original whole application group. Only confirmed group retirement
+permits SIGKILL of a still-running original root waiter. It boundedly observes
+and collects that waiter through its original pidfd. There is no PID/name lookup,
+replacement process, second launch or retry of an uncertain reaping operation.
+Missing ownership or unconfirmed retirement returns failure for host quarantine.
+Repeated cleanup only rechecks an already confirmed empty group; it cannot repeat
+a failed kill or collection. Cancellation still attempts owned cleanup before
+propagating. Descriptor closure is separate from process retirement and never
+removes group names, private plans, journals or retained evidence.
+
+The Linux kernel fixture now runs this actual composition against the retained
+Debian ELF at the exact fixed native path. The **fixture alone** uses `Popen` for
+allocation and retains emergency cleanup independent of product success. Controls
+cover normal completion, inherited-pipe descendants, lost creation and START
+acknowledgments, root-waiter SIGKILL, private diagnostic output and flooding. The
+original product pidfd performs collection; the fixture must not perform a second
+wait by PID after successful product collection. The native identity, mount,
+resource and network controls still apply. Dummy role work is substituted: this
+is not a complete three-runner/SQL/TLS/consent acceptance attempt.
+
+The complete host still needs current consent/exclusive lease, exact matching
+private plans, independently verified immutable runtime and OS/build provenance,
+external bounds around allocator/loader/filesystem calls, ingress/Unix visibility,
+and retained-history recovery/quarantine. Local clock checks cannot preempt a
+blocked allocator or syscall. Existing static service examples remain separate
+and must not be redirected to this composition. No Docker, paid cloud or provider
+startup is required for this engineering preparation.

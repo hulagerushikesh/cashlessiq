@@ -7,6 +7,25 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
 
+### Composed role ownership — 29 November
+
+The prepared single-call path now joins original cgroup, waiter gate and bounded
+output ownership into one role lifecycle. Handoffs are consumed once; uncertain
+allocation/START acknowledgments cannot authorize another launch. Completion
+requires original zero exit, both output EOFs and an empty original group.
+Cleanup retires that group before collecting its original root waiter and keeps
+uncertain outcomes closed. All 216 focused role/component/supervisor checks and
+repository Ruff pass. The [role ownership review](../architecture/agent-single-call-launch.md#composed-original-role-ownership--29-november)
+records the exact sequence and limits; disposable Linux CI now tests the actual
+composition using the retained Debian executable.
+
+This joins lifecycle ownership, not admission or activation. There is still no
+product allocator or complete trusted host adapter. Current consent/exclusive
+lease, private plans, immutable runtime/OS provenance, external process bounds,
+ingress/Unix visibility and history recovery remain. After governed source/provider
+acceptance, an approved build/deploy and joint preview follow. The workflow MVP
+remains built; no paid service or local Docker startup is needed for this batch.
+
 ### Installed runtime integrity — 29 November
 
 The inactive installation now has a separately retained integrity record covering
