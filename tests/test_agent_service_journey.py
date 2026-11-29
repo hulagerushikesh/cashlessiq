@@ -22,6 +22,21 @@ def test_acceptance_requires_three_actual_passes_and_success_not_quiet_summary(r
             runner.acceptance(result, passed)
 
 
+@pytest.mark.parametrize("line,expected", [
+    ("..FAIL: journey call at test_agent_service_journey.py:123",
+     "FAIL: journey call at test_agent_service_journey.py:123"),
+    ("FAIL: journey setup at agent_service_plans.py:8",
+     "FAIL: journey setup at agent_service_plans.py:8"),
+    ("PASS: owned journey resources removed", "PASS: owned journey resources removed"),
+    ("FAIL: journey call at /private/account.py:123", None),
+    ("FAIL: journey call at test_agent_service_journey.py:1 PRIVATE", None),
+    ("FAIL: journey arbitrary private information", None),
+    ("PASS: " + "x" * 300, None),
+])
+def test_public_source_diagnostics_survive_without_private_exception_text(line, expected):
+    assert runner.public_report(line) == expected
+
+
 @pytest.mark.parametrize("fault", ["journey", "controller", "database"])
 def test_journey_opt_in_and_exact_database_precede_host_access(monkeypatch, fault):
     for key, value, bad in (

@@ -296,6 +296,16 @@ def acceptance(result, passed):
         raise RuntimeError("Disposable exact-service journey failed; private diagnostics withheld")
 
 
+def public_report(line):
+    """Only fixed phase/source coordinates or already-public PASS markers."""
+    line = line.lstrip(".")
+    if re.fullmatch(r"FAIL: journey (?:setup|call|teardown) at [a-z_]+\.py:[1-9][0-9]{0,4}", line):
+        return line
+    if line.startswith("PASS: ") and re.fullmatch(r"[A-Za-z0-9 ,:/.-]{1,256}", line):
+        return line
+    return None
+
+
 def main():
     guard()
     signal.signal(signal.SIGTERM, lambda *_: policy.sys.exit("Interrupted service journey"))
@@ -332,11 +342,9 @@ def main():
         ], plugins=[diagnostics])
     # No assertion values, private invocation logs, SQL or arbitrary errors escape.
     for line in output.getvalue().splitlines():
-        line = line.lstrip(".")  # pytest progress dots may precede trusted markers.
-        if line.startswith(("PASS: ", "FAIL: journey ")) and re.fullmatch(
-            r"[A-Za-z0-9 ,:/.-]+", line,
-        ):
-            print(line, flush=True)
+        report = public_report(line)
+        if report is not None:
+            print(report, flush=True)
     acceptance(result, diagnostics.passed)
     print("PASS: three actual HTTP-to-service journeys and confirmed cleanup")
 
