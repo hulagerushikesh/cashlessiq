@@ -432,6 +432,10 @@ def tls_scenario(module, binary, mode):
         sni = []
         context.set_servername_callback(lambda _socket, name, _context: sni.append(name))
         listener.settimeout(0.5 if mode == "tls-policy-mismatch" else 3)
+        # Several sequential certificate controls share the one fixed HTTPS
+        # destination inside this invocation-owned namespace. Permit TIME_WAIT
+        # reuse, never SO_REUSEPORT or adoption of an existing listener.
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         # This public-looking IP exists ONLY on loopback in a fresh, unrouted
         # namespace. No TCP redirection/mock: actual pinned connect/TLS runs.
         listener.bind(("1.1.1.1", 443))
