@@ -104,6 +104,23 @@ def prepare_runtime():
     for module in ("agent_https_transport", "agent_https_process", "agent_https_worker"):
         shutil.copyfile(ROOT / "apps/api/src/ciq_api" / (module + ".py"),
                         package / (module + ".py"))
+    worker = package / "agent_https_worker.py"
+    worker.write_text('''
+# CI-only trust root and DNS tripwire. The actual worker follows unchanged.
+import socket, ssl
+from pathlib import Path
+from ciq_api import agent_https_transport as transport
+def no_dns(*args, **kwargs):
+    raise AssertionError("dummy TLS must not resolve")
+socket.getaddrinfo = no_dns
+def context():
+    value = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    mode = Path("/opt/cashlessiq-agent/expected").read_text().splitlines()[1]
+    if mode != "tls-untrusted":
+        value.load_verify_locations(cafile="/opt/cashlessiq-agent/tls-ca.pem")
+    return value
+transport._tls_context = context
+''' + worker.read_text())
     # Verify membership during interpreter initialization, before role entry.
     # The real identity launcher then permanently drops UID/GID and fixed-execs
     # each dummy role. Any failed assertion is fatal, including sitecustomize.
@@ -120,20 +137,6 @@ try:
                ("/", "/tmp", "/opt/cashlessiq-agent", "/sys/fs/cgroup"))
     assert all(int(fd) < 3 or not Path("/proc/self/fd/" + fd).exists()
                for fd in os.listdir("/proc/self/fd"))
-    mode = Path("/opt/cashlessiq-agent/expected").read_text().splitlines()[1]
-    if mode.startswith("tls-"):
-        # CI-only trust root and DNS tripwire, never installed production policy.
-        import socket, ssl
-        from ciq_api import agent_https_transport as transport
-        def no_dns(*args, **kwargs):
-            raise AssertionError("dummy TLS must not resolve")
-        socket.getaddrinfo = no_dns
-        def context():
-            value = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            if mode != "tls-untrusted":
-                value.load_verify_locations(cafile="/opt/cashlessiq-agent/tls-ca.pem")
-            return value
-        transport._tls_context = context
 except BaseException:
     os._exit(118)
 ''')
