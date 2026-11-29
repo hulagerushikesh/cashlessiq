@@ -48,6 +48,40 @@ def reopen(retained, pin):
     return journal.SingleCallJournal(retained.directory, pin)
 
 
+def test_v2_destination_is_retained_and_changes_cannot_adopt_history(tmp_path, pin):
+    pin = journal.ReviewedCallPin.model_validate({**pin.model_dump(),
+        "protocol": "prepared-single-provider-call-v2", "address_ipv4": "1.1.1.1"})
+    retained = journal.SingleCallJournal.provision(tmp_path / "pinned", pin)
+    assert json.loads(pin.canonical())["address_ipv4"] == "1.1.1.1"
+    retained.issue(now=NOW)
+    for address in ("8.8.8.8", None):
+        changed = pin.model_copy(update={"address_ipv4": address})
+        denied(lambda changed=changed: reopen(retained, changed).status())
+    legacy = pin.model_copy(update={"protocol": "prepared-single-provider-call-v1",
+                                    "address_ipv4": None})
+    denied(lambda: reopen(retained, legacy).status())
+    assert reopen(retained, pin).status().uncertain_units == 20
+
+
+@pytest.mark.parametrize("protocol,address", [
+    ("prepared-single-provider-call-v1", "1.1.1.1"),
+    ("prepared-single-provider-call-v2", None),
+    ("prepared-single-provider-call-v2", "127.0.0.1"),
+    ("prepared-single-provider-call-v2", "192.0.2.1"),
+    ("prepared-single-provider-call-v2", "01.1.1.1"),
+    ("prepared-single-provider-call-v2", "2606:4700:4700::1111"),
+    ("prepared-single-provider-call-v2", True),
+])
+def test_invalid_destination_never_provisions(tmp_path, pin, protocol, address):
+    changed = pin.model_copy(update={"protocol": protocol, "address_ipv4": address})
+    denied(lambda: journal.SingleCallJournal.provision(tmp_path / "absent", changed))
+    assert not (tmp_path / "absent").exists()
+
+
+def test_original_pin_keeps_original_canonical_bytes(pin):
+    assert "address_ipv4" not in json.loads(pin.canonical())
+
+
 def test_one_issue_one_observation_and_all_units_remain_held(retained, pin):
     ready = retained.status()
     assert ready.phase == "ready" and ready.reserved_units == 20 and ready.uncertain_units == 0

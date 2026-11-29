@@ -2,18 +2,21 @@
 
 import hashlib
 import json
+import socket
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
+from single_call_fixtures import call_material
 
 from ciq_api import agent_provider_identity as identity
 
 BODY = b'{"synthetic":"PRIVATE captured request"}'
 TOKEN = b"DUMMY-private-provider-token"
 HOST = "reviewed-account.snowflakecomputing.com"
-PIN = {"hostname": HOST, "request_sha256": hashlib.sha256(BODY).hexdigest(),
-       "provider_identity_sha256": "f" * 64}
+PIN = json.loads(call_material()[2].model_copy(update={
+    "request_sha256": hashlib.sha256(BODY).hexdigest(),
+}).canonical())
 PIN_DIGEST = hashlib.sha256(json.dumps(PIN, sort_keys=True,
                                       separators=(",", ":")).encode()).hexdigest()
 
@@ -188,6 +191,38 @@ def test_reviewed_plan_pins_full_scope_and_cannot_switch_to_original_mode(harnes
     with pytest.raises(ValueError, match=f"^{identity.ERROR}$"):
         attempt.exchange(BODY, timeout=2)
     assert harness["reads"] == ["plan", "token"] and len(harness["exchanges"]) == 1
+
+
+def test_reviewed_destination_is_passed_only_inside_private_transport(harness, monkeypatch):
+    pin = {**PIN, "protocol": "prepared-single-provider-call-v2", "address_ipv4": "1.1.1.1"}
+    harness["plan"] = {"protocol": "ciq-private-provider-v2", "pin": pin}
+    digest = hashlib.sha256(json.dumps(pin, sort_keys=True,
+                                      separators=(",", ":")).encode()).hexdigest()
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_: pytest.fail("unexpected DNS"))
+    # The real constructor validates the selected pinned control; exchange is
+    # replaced by the fixture, so this does not contact any public destination.
+    assert identity.PrivateProviderAttempt().exchange_reviewed(BODY, timeout=2, pin_sha256=digest)
+    assert harness["reads"] == ["plan", "token"]
+    assert harness["constructs"] == [
+        {"python", "hostname", "token", "request_sha256", "body", "address_ipv4"},
+    ]
+
+
+@pytest.mark.parametrize("changes", [
+    {"protocol": "prepared-single-provider-call-v2"},
+    {"protocol": "prepared-single-provider-call-v2", "address_ipv4": None},
+    {"protocol": "prepared-single-provider-call-v2", "address_ipv4": "127.0.0.1"},
+    {"address_ipv4": "1.1.1.1"}, {"reserved_units": 0},
+    {"ends_at": "2026-01-01T00:00:00+00:00"},
+])
+def test_self_consistent_but_invalid_full_pin_never_reads_token(harness, changes):
+    pin = {**PIN, **changes}
+    harness["plan"] = {"protocol": "ciq-private-provider-v2", "pin": pin}
+    digest = hashlib.sha256(json.dumps(pin, sort_keys=True,
+                                      separators=(",", ":")).encode()).hexdigest()
+    with pytest.raises(ValueError, match=f"^{identity.ERROR}$"):
+        identity.PrivateProviderAttempt().exchange_reviewed(BODY, timeout=2, pin_sha256=digest)
+    assert harness["reads"] == ["plan"] and not harness["constructs"]
 
 
 @pytest.mark.parametrize("fault", ["wrong-pin", "v1-plan", "v1-entry", "extra", "body",

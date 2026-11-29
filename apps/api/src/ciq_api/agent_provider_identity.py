@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from ciq_api.agent_https_process import MAX_PROCESS_SECONDS, BoundedHTTPSProcess
-from ciq_api.agent_https_transport import MAX_REQUEST_BYTES, SinglePostHTTPS
+from ciq_api.agent_https_transport import MAX_REQUEST_BYTES, PinnedSinglePostHTTPS, SinglePostHTTPS
 from ciq_api.agent_private_file import private_object, read_private
 
 PROVIDER_UID = 53004
@@ -99,13 +99,24 @@ class PrivateProviderAttempt:
                 canonical = json.dumps(pinned, sort_keys=True, separators=(",", ":"),
                                        allow_nan=False).encode("utf-8")
                 _require(hashlib.sha256(canonical).hexdigest() == pin_sha256)
+                # Revalidate the entire canonical pin before PAT access. The
+                # local import avoids making legacy v1 construction depend on
+                # the retained-journal module's initialization.
+                from ciq_api.agent_single_call_journal import ReviewedCallPin
+                call_pin = ReviewedCallPin.model_validate_json(canonical)
+                _require(json.loads(call_pin.canonical()) == pinned)
                 plan = {"hostname": pinned["hostname"],
                         "request_sha256": pinned["request_sha256"]}
+                if call_pin.address_ipv4 is not None:
+                    plan["address_ipv4"] = call_pin.address_ipv4
             digest = hashlib.sha256(body).hexdigest()
             _require(digest == plan["request_sha256"])
             # Validate all nonsecret configuration before reading the identity.
             # This probe creates no connection and is never used for exchange.
-            SinglePostHTTPS(hostname=plan["hostname"], token="probe", request_sha256=digest)
+            selected = ({"address_ipv4": plan["address_ipv4"]}
+                        if "address_ipv4" in plan else {})
+            factory = PinnedSinglePostHTTPS if selected else SinglePostHTTPS
+            factory(hostname=plan["hostname"], token="probe", request_sha256=digest, **selected)
             _require(time.monotonic() < end)
             token = read_private(IDENTITY, 8192).decode("ascii")
             # No whitespace normalization, environment/admin CLI fallback or
@@ -113,6 +124,7 @@ class PrivateProviderAttempt:
             transport = BoundedHTTPSProcess(
                 python=PYTHON, hostname=plan["hostname"], token=token,
                 request_sha256=digest, body=body,
+                **selected,
             )
             token = None
             remaining = end - time.monotonic()

@@ -22,7 +22,7 @@ from pydantic import AwareDatetime, Field, model_validator
 
 from ciq_api.agent_contracts import Digest, ImmutableContract, canonical_json
 from ciq_api.agent_https_process import MAX_PROCESS_SECONDS
-from ciq_api.agent_https_transport import MAX_RESPONSE_BYTES, SinglePostHTTPS
+from ciq_api.agent_https_transport import MAX_RESPONSE_BYTES, PinnedSinglePostHTTPS, SinglePostHTTPS
 
 ERROR = "single_call_journal_unavailable"
 _COUNT = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
@@ -46,7 +46,9 @@ class ReviewedCallPin(ImmutableContract):
     Units are conservative admission counters, not currency or a billing cap.
     """
 
-    protocol: Literal["prepared-single-provider-call-v1"] = "prepared-single-provider-call-v1"
+    protocol: Literal["prepared-single-provider-call-v1", "prepared-single-provider-call-v2"] = (
+        "prepared-single-provider-call-v1"
+    )
     grant_id: UUID
     database_id: UUID
     epoch_id: UUID
@@ -59,6 +61,7 @@ class ReviewedCallPin(ImmutableContract):
     source_sha256: Digest
     provider_identity_sha256: Digest
     hostname: str
+    address_ipv4: str | None = Field(default=None, strict=True)
     starts_at: AwareDatetime = Field(strict=True)
     ends_at: AwareDatetime = Field(strict=True)
     reserved_units: Annotated[int, Field(strict=True, ge=1, le=1_000_000)]
@@ -71,10 +74,20 @@ class ReviewedCallPin(ImmutableContract):
     def coherent(self):
         _require(timedelta(0) < self.ends_at - self.starts_at <= timedelta(hours=4))
         SinglePostHTTPS(hostname=self.hostname, token="probe", request_sha256=self.request_sha256)
+        if self.protocol == "prepared-single-provider-call-v2":
+            PinnedSinglePostHTTPS(hostname=self.hostname, token="probe",
+                                  request_sha256=self.request_sha256,
+                                  address_ipv4=self.address_ipv4)
+        else:
+            _require(self.address_ipv4 is None)
         return self
 
     def canonical(self):
         value = self.model_dump(mode="json")
+        # Preserve original v1 retained bytes. A v2 destination is mandatory,
+        # included in the full pin digest and cannot be removed or changed.
+        if self.address_ipv4 is None:
+            value.pop("address_ipv4")
         value.update(starts_at=_instant(self.starts_at), ends_at=_instant(self.ends_at))
         return canonical_json(value)
 
