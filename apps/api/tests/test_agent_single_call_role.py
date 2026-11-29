@@ -220,3 +220,65 @@ def test_completion_poll_refuses_late_or_nonfinite_clock_even_after_true_predica
     monkeypatch.setattr(m, "monotonic", lambda: next(samples))
     with pytest.raises(ValueError, match=m.ERROR):
         m.OwnedSingleCallRole._poll(lambda: True)
+
+
+@pytest.mark.parametrize("confirmed", [None, 0, 1, "yes"])
+def test_invalid_allocation_ack_releases_handoffs_but_cannot_start(owners, confirmed):
+    role = m.OwnedSingleCallRole("custody")
+    role.prepare()
+    role.offer()
+    with pytest.raises(ValueError, match=m.ERROR):
+        role.allocation_finished(confirmed=confirmed)
+    owners.launch.release_descriptor.assert_called_once()
+    owners.output.release_writers.assert_called_once()
+    with pytest.raises(ValueError):
+        role.authorize()
+    assert role.stop()
+
+
+@pytest.mark.parametrize("owner_name", ["group", "launch", "output"])
+def test_all_descriptor_owners_are_closed_despite_one_close_failure(owners, owner_name):
+    role, _ = offered(owners)
+    getattr(owners, owner_name).close.side_effect = OSError("PRIVATE close failure")
+    with pytest.raises(OSError):
+        role.close()
+    for owner in (owners.group, owners.launch, owners.output):
+        owner.close.assert_called_once()
+    with pytest.raises(ValueError):
+        role.authorize()
+
+
+@pytest.mark.parametrize("fault", ["output", "policy", "waiter"])
+def test_observation_error_is_redacted_terminal_and_does_not_block_cleanup(owners, fault):
+    role, _ = offered(owners)
+    role.authorize()
+    if fault == "output":
+        owners.output.observe.side_effect = ValueError("PRIVATE diagnostic")
+    elif fault == "policy":
+        owners.group.resource_limited.return_value = False
+    else:
+        owners.launch.observe.side_effect = OSError("PRIVATE waiter failure")
+    with pytest.raises(ValueError, match="^" + m.ERROR + "$"):
+        role.observe()
+    owners.launch.observe.side_effect = None
+    with pytest.raises(ValueError):
+        role.observe()
+    assert role.stop()
+
+
+def test_unfinished_allocator_handoff_is_closed_as_uncertain_before_cleanup(owners):
+    role = m.OwnedSingleCallRole("custody")
+    role.prepare()
+    role.offer()
+    assert role.stop()
+    owners.launch.release_descriptor.assert_called_once()
+    owners.output.release_writers.assert_called_once()
+    owners.launch.authorize.assert_not_called()
+
+
+def test_frozen_clock_still_limits_cleanup_poll_iterations(monkeypatch):
+    monkeypatch.setattr(m, "monotonic", lambda: 1.0)
+    monkeypatch.setattr(m, "sleep", lambda _: None)
+    ready = Mock(return_value=False)
+    assert not m.OwnedSingleCallRole._poll(ready)
+    assert ready.call_count == 51
