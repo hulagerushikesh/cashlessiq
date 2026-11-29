@@ -14,6 +14,7 @@ from ciq_api.agent_single_call_journal import ReviewedCallPin
 
 ERROR = "single_call_history_files_unavailable"
 JOURNAL = "single-call.sqlite3"
+RECORD = "single-call-history.json"
 
 
 def require(value):
@@ -50,28 +51,18 @@ class CapturedHistory:
     record: bytes = field(repr=False)
 
 
-def capture_single_call_history(directory_fd: int, *, owner_uid: int,
-                                pin: ReviewedCallPin) -> CapturedHistory:
-    """Read one protected, quiescent journal using original no-follow handles.
-
-    The caller must exclude all writers for this entire operation, admit the
-    directory's protected ancestry and externally bound potentially blocked OS
-    calls. No flock is invented: the journal's existing writers do not use one.
-    Namespace/metadata rechecks detect intervening changes but do not establish
-    a lease or defend against a hostile kernel/root owner. The original caller
-    descriptor remains open; all owned descriptors are closed.
-    """
+def _read_private_file(directory_fd, owner_uid, name, minimum, maximum):
+    """Only fixed internal callers select a filename or bound."""
     directory = source = None
     try:
-        pin = recovery.reviewed_pin(pin)
         directory, before = directory_copy(directory_fd, owner_uid)
-        require(os.listdir(directory) == [JOURNAL])
-        named = os.stat(JOURNAL, dir_fd=directory, follow_symlinks=False)
+        require(os.listdir(directory) == [name])
+        named = os.stat(name, dir_fd=directory, follow_symlinks=False)
         require(stat.S_ISREG(named.st_mode) and named.st_uid == owner_uid
                 and named.st_dev == before.st_dev and named.st_nlink == 1
                 and stat.S_IMODE(named.st_mode) == 0o600
-                and 100 <= named.st_size <= recovery.MAX_IMAGE)
-        source = os.open(JOURNAL, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                and minimum <= named.st_size <= maximum)
+        source = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
                          dir_fd=directory)
         require(identity(os.fstat(source)) == identity(named))
         chunks, offset = [], 0
@@ -87,19 +78,109 @@ def capture_single_call_history(directory_fd: int, *, owner_uid: int,
         else:
             raise ValueError(ERROR)
         require(offset == named.st_size and identity(os.fstat(source)) == identity(named))
-        image = b"".join(chunks)
-        record = recovery.retain_single_call_history(image, pin)
-        require(identity(os.stat(JOURNAL, dir_fd=directory, follow_symlinks=False))
-                == identity(named) and os.listdir(directory) == [JOURNAL]
+        require(identity(os.stat(name, dir_fd=directory, follow_symlinks=False))
+                == identity(named) and os.listdir(directory) == [name]
                 and identity(os.fstat(directory)) == identity(before)
                 and identity(os.fstat(source)) == identity(named))
-        return CapturedHistory(image, record)
-    except Exception:
-        raise ValueError(ERROR) from None
+        return b"".join(chunks)
     finally:
         try:
             if source is not None:
                 os.close(source)
+        finally:
+            if directory is not None:
+                os.close(directory)
+
+
+def capture_single_call_history(directory_fd: int, *, owner_uid: int,
+                                pin: ReviewedCallPin) -> CapturedHistory:
+    """Read one protected, quiescent journal using original no-follow handles.
+
+    The caller must exclude all writers for this entire operation, admit the
+    directory's protected ancestry and externally bound potentially blocked OS
+    calls. No flock is invented: the journal's existing writers do not use one.
+    Namespace/metadata rechecks detect intervening changes but do not establish
+    a lease or defend against a hostile kernel/root owner. The original caller
+    descriptor remains open; all owned descriptors are closed. Freshness after
+    capture still requires the caller's continuing exclusive custody.
+    """
+    try:
+        pin = recovery.reviewed_pin(pin)
+        image = _read_private_file(directory_fd, owner_uid, JOURNAL, 100, recovery.MAX_IMAGE)
+        return CapturedHistory(image, recovery.retain_single_call_history(image, pin))
+    except Exception:
+        raise ValueError(ERROR) from None
+
+
+def read_single_call_history(directory_fd: int, *, owner_uid: int, pin: ReviewedCallPin,
+                             retained_sha256: str) -> bytes:
+    """Read existing private evidence selected by an independent trusted digest.
+
+    This does not select the latest record, restore a journal or permit dispatch.
+    A directory alongside the product database is not independent retention.
+    """
+    try:
+        pin = recovery.reviewed_pin(pin)
+        require(recovery.is_digest(retained_sha256))
+        raw = _read_private_file(directory_fd, owner_uid, RECORD, 1, recovery.MAX_RECORD)
+        recovery.retained_history(raw, retained_sha256, pin)
+        return raw
+    except Exception:
+        raise ValueError(ERROR) from None
+
+
+def store_single_call_history(raw: bytes, directory_fd: int, *, owner_uid: int,
+                              pin: ReviewedCallPin) -> str:
+    """Create one fixed private record in a fresh separately admitted directory.
+
+    File and directory fsync plus readback precede success. Failures retain all
+    created bytes for review; nothing is removed, replaced, adopted or retried.
+    The returned content digest is not an independently selected baseline or
+    proof of off-host custody/latestness. The operator must establish both.
+    The caller must own an exclusive lease and externally bound filesystem I/O.
+    """
+    directory = destination = None
+    try:
+        pin = recovery.reviewed_pin(pin)
+        require(type(raw) is bytes and 0 < len(raw) <= recovery.MAX_RECORD)
+        digest = recovery.digest(raw)
+        # Self-hashing here checks canonical structure only, never provenance.
+        recovery.retained_history(raw, digest, pin)
+        require(type(owner_uid) is int and owner_uid == os.geteuid())
+        directory, before = directory_copy(directory_fd, owner_uid)
+        require(os.listdir(directory) == [])
+        destination = os.open(RECORD, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                              | os.O_NONBLOCK | os.O_CLOEXEC, 0o600, dir_fd=directory)
+        created = os.fstat(destination)
+        require(stat.S_ISREG(created.st_mode) and created.st_uid == owner_uid
+                and created.st_dev == before.st_dev and created.st_nlink == 1
+                and created.st_size == 0 and stat.S_IMODE(created.st_mode) == 0o600)
+        require(os.write(destination, raw) == len(raw))
+        os.fsync(destination)
+        written = os.fstat(destination)
+        require(written.st_size == len(raw) and identity(written)[:6] == identity(created)[:6]
+                and os.pread(destination, recovery.MAX_RECORD + 1, 0) == raw)
+        require(os.listdir(directory) == [RECORD]
+                and identity(os.stat(RECORD, dir_fd=directory, follow_symlinks=False))
+                == identity(written))
+        os.fsync(directory)
+        # The new entry changes directory timestamps/size, but never its owner,
+        # permissions, device or original inode. Directory link counts can
+        # include regular entries on APFS, so creation may change that count.
+        current_directory = os.fstat(directory)
+        require(identity(current_directory)[:5] == identity(before)[:5]
+                and current_directory.st_nlink > 0
+                and os.listdir(directory) == [RECORD]
+                and identity(os.fstat(destination)) == identity(written)
+                and identity(os.stat(RECORD, dir_fd=directory, follow_symlinks=False))
+                == identity(written))
+        return digest
+    except Exception:
+        raise ValueError(ERROR) from None
+    finally:
+        try:
+            if destination is not None:
+                os.close(destination)
         finally:
             if directory is not None:
                 os.close(directory)

@@ -2,6 +2,8 @@
 
 import os
 import stat
+import subprocess
+import sys
 
 import pytest
 import test_agent_single_call_journal as fixtures
@@ -167,3 +169,313 @@ def test_invalid_handle_arguments_never_open_a_source(pin, monkeypatch, descript
 
     monkeypatch.setattr(os, "open", no_open)
     denied(lambda: files.capture_single_call_history(descriptor, owner_uid=uid, pin=pin))
+
+
+@pytest.fixture
+def destination(tmp_path):
+    path = tmp_path / "separate-private-retention"
+    path.mkdir(mode=0o700)
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        yield path, descriptor
+    finally:
+        os.close(descriptor)
+
+
+def store(raw, descriptor, pin):
+    return files.store_single_call_history(raw, descriptor, owner_uid=os.getuid(), pin=pin)
+
+
+def read(descriptor, pin, digest):
+    return files.read_single_call_history(descriptor, owner_uid=os.getuid(), pin=pin,
+                                          retained_sha256=digest)
+
+
+@pytest.mark.parametrize("phase", ["ready", "issued", "observed"])
+def test_retained_round_trip_then_older_journal_restore_never_reissues(retained, directory,
+                                                                    destination, phase):
+    original = retained.path.read_bytes()
+    if phase != "ready":
+        retained.issue(now=NOW)
+    if phase == "observed":
+        retained.observe(RAW, provider_run_id="private", usage=USAGE)
+    captured = capture(directory, retained)
+    path, fd = destination
+    # In this fixture the parent independently retains the expected digest.
+    # A real operator needs external custody/latest selection, not this variable.
+    expected = recovery.digest(captured.record)
+    assert store(captured.record, fd, retained._pin) == expected
+    record_path = path / files.RECORD
+    assert stat.S_IMODE(record_path.stat().st_mode) == 0o600
+    assert read(fd, retained._pin, expected) == captured.record
+    result = recovery.assess_single_call_history(
+        original, pin=retained._pin, retained=read(fd, retained._pin, expected),
+        retained_sha256=expected,
+    )
+    assert result.outcome == "quarantined" and not result.dispatch_allowed
+    assert result.uncertain_units == retained._pin.reserved_units
+    before = record_path.read_bytes(), files.identity(record_path.stat())
+    denied(lambda: store(captured.record, fd, retained._pin))
+    assert (record_path.read_bytes(), files.identity(record_path.stat())) == before
+
+
+@pytest.mark.parametrize("fault", ["invalid", "mutable", "oversize", "wrong-pin", "wrong-owner",
+                                  "directory-mode", "nonempty", "symlink"])
+def test_invalid_record_or_destination_never_creates_or_overwrites(retained, directory,
+                                                                 destination, fault):
+    raw = capture(directory, retained).record
+    path, fd = destination
+    pin, uid = retained._pin, os.getuid()
+    if fault == "invalid":
+        raw = b'{"dispatch_allowed":true}'
+    elif fault == "mutable":
+        raw = bytearray(raw)
+    elif fault == "oversize":
+        raw = b"x" * (recovery.MAX_RECORD + 1)
+    elif fault == "wrong-pin":
+        pin = pin.model_copy(update={"reserved_units": 21})
+    elif fault == "wrong-owner":
+        uid += 1
+    elif fault == "directory-mode":
+        path.chmod(0o750)
+    elif fault == "nonempty":
+        (path / "unrelated").write_bytes(b"private")
+    elif fault == "symlink":
+        (path / files.RECORD).symlink_to(retained.path)
+    before = sorted(p.name for p in path.iterdir())
+    denied(lambda: files.store_single_call_history(raw, fd, owner_uid=uid, pin=pin))
+    assert sorted(p.name for p in path.iterdir()) == before
+
+
+@pytest.mark.parametrize("fault", ["write", "short-write", "file-sync", "directory-sync",
+                                  "readback", "replace", "extra-entry", "cancellation"])
+def test_partial_write_or_uncertain_sync_is_retained_without_success_or_retry(
+        retained, directory, destination, monkeypatch, fault):
+    raw = capture(directory, retained).record
+    path, fd = destination
+    original_write, original_sync, original_read = os.write, os.fsync, os.pread
+    synced, closed, owned = [], [], []
+    original_open, original_dup, original_close = os.open, os.dup, os.close
+
+    def opening(*args, **kwargs):
+        result = original_open(*args, **kwargs)
+        owned.append(result)
+        return result
+
+    def duplicate(*args):
+        result = original_dup(*args)
+        owned.append(result)
+        return result
+
+    def close(number):
+        closed.append(number)
+        original_close(number)
+
+    def write(number, data):
+        if fault == "write":
+            raise OSError("private write failed")
+        return original_write(number, data[:7] if fault == "short-write" else data)
+
+    def sync(number):
+        synced.append(number)
+        is_directory = stat.S_ISDIR(os.fstat(number).st_mode)
+        if ((fault == "file-sync" and not is_directory)
+                or (fault == "directory-sync" and is_directory)):
+            raise OSError("private sync failed")
+        if fault == "cancellation":
+            raise KeyboardInterrupt
+        original_sync(number)
+        if is_directory and fault == "replace":
+            (path / files.RECORD).unlink()
+            (path / files.RECORD).write_bytes(raw)
+            (path / files.RECORD).chmod(0o600)
+        if is_directory and fault == "extra-entry":
+            (path / "extra").touch()
+
+    def pread(*args):
+        return b"wrong" if fault == "readback" else original_read(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", opening)
+        patch.setattr(os, "dup", duplicate)
+        patch.setattr(os, "close", close)
+        patch.setattr(os, "write", write)
+        patch.setattr(os, "fsync", sync)
+        patch.setattr(os, "pread", pread)
+        if fault == "cancellation":
+            with pytest.raises(KeyboardInterrupt):
+                store(raw, fd, retained._pin)
+        else:
+            denied(lambda: store(raw, fd, retained._pin))
+    assert sorted(owned) == sorted(closed) and len(owned) >= 2
+    assert (path / files.RECORD).exists()
+    before = (path / files.RECORD).read_bytes()
+    denied(lambda: store(raw, fd, retained._pin))
+    assert (path / files.RECORD).read_bytes() == before
+
+
+@pytest.mark.parametrize("fault", ["wrong-digest", "missing-digest", "changed", "symlink",
+                                  "hardlink", "mode", "extra", "missing", "wrong-pin"])
+def test_retained_read_requires_independent_selection_and_original_private_file(
+        retained, directory, destination, tmp_path, fault):
+    raw = capture(directory, retained).record
+    path, fd = destination
+    expected = recovery.digest(raw)
+    store(raw, fd, retained._pin)
+    target = path / files.RECORD
+    pin = retained._pin
+    if fault == "wrong-digest":
+        expected = "0" * 64
+    elif fault == "missing-digest":
+        expected = None
+    elif fault == "changed":
+        target.write_bytes(raw + b"\n")
+    elif fault == "symlink":
+        target.unlink()
+        target.symlink_to(retained.path)
+    elif fault == "hardlink":
+        os.link(target, tmp_path / "retention-alias")
+    elif fault == "mode":
+        target.chmod(0o644)
+    elif fault == "extra":
+        (path / "adjacent-self-selected-digest").write_text(expected)
+    elif fault == "missing":
+        target.unlink()
+    elif fault == "wrong-pin":
+        pin = pin.model_copy(update={"max_tokens": 257})
+    before = sorted(p.name for p in path.iterdir())
+    denied(lambda: read(fd, pin, expected))
+    assert sorted(p.name for p in path.iterdir()) == before
+
+
+@pytest.mark.parametrize("crash_after", ["write", "file-sync", "directory-sync"])
+def test_actual_abrupt_writer_exit_cannot_overwrite_or_authorize_retry(
+        retained, directory, destination, crash_after):
+    retained.issue(now=NOW)
+    raw = capture(directory, retained).record
+    expected = recovery.digest(raw)
+    path, fd = destination
+    program = '''
+import os, stat, sys
+from ciq_api import agent_single_call_history_files as files
+from ciq_api.agent_single_call_journal import ReviewedCallPin
+write, sync = os.write, os.fsync
+def interrupted_write(number, data):
+    result = write(number, data)
+    if sys.argv[3] == "write": os._exit(27)
+    return result
+def interrupted_sync(number):
+    sync(number)
+    stage = "directory-sync" if stat.S_ISDIR(os.fstat(number).st_mode) else "file-sync"
+    if sys.argv[3] == stage: os._exit(27)
+os.write, os.fsync = interrupted_write, interrupted_sync
+directory = os.open(sys.argv[1], os.O_RDONLY | os.O_DIRECTORY)
+files.store_single_call_history(sys.stdin.buffer.read(), directory, owner_uid=os.getuid(),
+    pin=ReviewedCallPin.model_validate_json(sys.argv[2]))
+raise SystemExit(99)
+'''
+    child = subprocess.run([sys.executable, "-c", program, str(path),
+                            retained._pin.model_dump_json(), crash_after], input=raw,
+                           capture_output=True, timeout=5)
+    assert child.returncode == 27 and child.stdout == child.stderr == b""
+    assert read(fd, retained._pin, expected) == raw
+    denied(lambda: store(raw, fd, retained._pin))
+    result = recovery.assess_single_call_history(
+        retained.path.read_bytes(), pin=retained._pin,
+        retained=read(fd, retained._pin, expected), retained_sha256=expected,
+    )
+    assert result.outcome == "held" and result.activation == "disabled"
+    assert not result.dispatch_allowed and result.uncertain_units == 20
+
+
+def test_storage_syncs_file_before_directory_and_verifies_readback(retained, directory,
+                                                                 destination, monkeypatch):
+    raw = capture(directory, retained).record
+    _, fd = destination
+    original_sync, original_pread = os.fsync, os.pread
+    events = []
+
+    def sync(number):
+        events.append("directory-sync" if stat.S_ISDIR(os.fstat(number).st_mode)
+                      else "file-sync")
+        original_sync(number)
+
+    def pread(*args):
+        events.append("readback")
+        return original_pread(*args)
+
+    monkeypatch.setattr(os, "fsync", sync)
+    monkeypatch.setattr(os, "pread", pread)
+    assert store(raw, fd, retained._pin) == recovery.digest(raw)
+    assert events == ["file-sync", "readback", "directory-sync"]
+
+
+@pytest.mark.parametrize("fault", ["replacement", "symlink", "fifo"])
+def test_source_replaced_between_named_stat_and_open_is_refused(
+        retained, directory, monkeypatch, fault):
+    original_stat = os.stat
+    changed = False
+
+    def stat_then_replace(name, *args, **kwargs):
+        nonlocal changed
+        result = original_stat(name, *args, **kwargs)
+        if name == files.JOURNAL and kwargs.get("dir_fd") is not None and not changed:
+            changed = True
+            data = retained.path.read_bytes()
+            retained.path.unlink()
+            if fault == "replacement":
+                retained.path.write_bytes(data)
+                retained.path.chmod(0o600)
+            elif fault == "symlink":
+                retained.path.symlink_to("nonexistent-private-target")
+            else:
+                os.mkfifo(retained.path, 0o600)
+        return result
+
+    monkeypatch.setattr(os, "stat", stat_then_replace)
+    denied(lambda: capture(directory, retained))
+    assert changed
+
+
+@pytest.mark.parametrize("collision", ["file", "symlink"])
+def test_exclusive_create_refuses_namespace_race_without_overwrite(
+        retained, directory, destination, monkeypatch, collision):
+    raw = capture(directory, retained).record
+    path, fd = destination
+    original_open = os.open
+
+    def race(name, flags, *args, **kwargs):
+        if name == files.RECORD:
+            if collision == "file":
+                (path / files.RECORD).write_bytes(b"original private evidence")
+            else:
+                (path / files.RECORD).symlink_to(retained.path)
+        return original_open(name, flags, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", race)
+        denied(lambda: store(raw, fd, retained._pin))
+    if collision == "file":
+        assert (path / files.RECORD).read_bytes() == b"original private evidence"
+    else:
+        assert (path / files.RECORD).is_symlink()
+
+
+@pytest.mark.parametrize("operation", ["capture", "read", "store"])
+def test_unsafe_pin_is_revalidated_before_any_directory_access(retained, directory,
+                                                             destination, monkeypatch, operation):
+    raw = capture(directory, retained).record
+    _, fd = destination
+    unsafe = retained._pin.model_copy(update={"reserved_units": True})
+
+    def no_directory(*args):
+        pytest.fail("unsafe pin must be refused before directory access")
+
+    monkeypatch.setattr(files, "directory_copy", no_directory)
+    if operation == "capture":
+        denied(lambda: files.capture_single_call_history(directory, owner_uid=os.getuid(),
+                                                         pin=unsafe))
+    elif operation == "read":
+        denied(lambda: read(fd, unsafe, recovery.digest(raw)))
+    else:
+        denied(lambda: store(raw, fd, unsafe))
