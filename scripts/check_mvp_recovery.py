@@ -24,6 +24,27 @@ from scripts.verify_mvp_backup import verify_package
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = (ROOT / "scripts/mvp_recovery_probe.py").read_text()
 FRESH_PROJECT = "cashlessiq-recovery-ci"
+STAGES = frozenset({
+    "owned-containers", "snapshot-backup", "isolated-restore", "package-verification",
+    "preview-restart", "encrypted-transfer", "fresh-volume",
+})
+
+
+class RecoveryStageError(RuntimeError):
+    """Fixed public stage only; never command arguments, keys or database output."""
+
+
+@contextmanager
+def recovery_stage(name):
+    if type(name) is not str or name not in STAGES:
+        raise ValueError("Unknown recovery stage")
+    print(f"MVP recovery stage: {name}", flush=True)
+    try:
+        yield
+    except RecoveryStageError:
+        raise
+    except Exception:
+        raise RecoveryStageError(f"MVP recovery failed at stage: {name}") from None
 
 
 def command(args, **kwargs):
@@ -525,11 +546,14 @@ def main():
         raise ValueError("Encrypted CI transfer requires a fresh-volume recovery")
     if args.restart_preview_ci or args.fresh_volume_preview_ci:
         require_restart_permission(args.stack)
-    ids = owned_containers(args.stack)
+    with recovery_stage("owned-containers"):
+        ids = owned_containers(args.stack)
     directory = ROOT / "output/mvp-recovery" / uuid4().hex
     directory.mkdir(parents=True, mode=0o700)
-    path, frame = backup(ids, directory)
-    restore(ids, path, frame["manifest"])
+    with recovery_stage("snapshot-backup"):
+        path, frame = backup(ids, directory)
+    with recovery_stage("isolated-restore"):
+        restore(ids, path, frame["manifest"])
     with path.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     with (directory / "verified.json").open("x") as output:
@@ -543,24 +567,34 @@ def main():
             output,
             indent=2,
         )
-    verify_package(directory)
+    with recovery_stage("package-verification"):
+        verify_package(directory)
     print(f"Current MVP backup restored and matched {len(frame['manifest'])} tables.")
     print(f"Private backup retained: {path}")
     if args.restart_preview_ci:
-        restart_preview()
+        with recovery_stage("preview-restart"):
+            restart_preview()
     if args.fresh_volume_preview_ci:
         transfer = (
             recovered_transfer_dump(directory, frame["manifest"])
             if args.encrypted_transfer_preview_ci
             else nullcontext(path)
         )
-        with transfer as restore_path:
+        with (
+            recovery_stage("encrypted-transfer"),
+            transfer as restore_path,
+            recovery_stage("fresh-volume"),
+        ):
             fresh_volume_preview(restore_path, frame["manifest"])
 
 
 if __name__ == "__main__":
     try:
         main()
+    except RecoveryStageError as error:
+        print(str(error))
+        print("MVP recovery rehearsal failed; source database was not restored or replaced.")
+        raise SystemExit(1) from None
     except (RuntimeError, ValueError):
         print("MVP recovery rehearsal failed; source database was not restored or replaced.")
         raise SystemExit(1) from None

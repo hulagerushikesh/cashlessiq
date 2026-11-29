@@ -10,6 +10,34 @@ from scripts import check_mvp_recovery as recovery
 from scripts.verify_mvp_backup import verify_package
 
 
+def test_stage_failure_keeps_only_fixed_stage_and_preserves_innermost_failure(capsys):
+    with (
+        pytest.raises(recovery.RecoveryStageError) as caught,
+        recovery.recovery_stage("encrypted-transfer"),
+        recovery.recovery_stage("fresh-volume"),
+    ):
+        raise RuntimeError("PRIVATE command/password/database output")
+    assert str(caught.value) == "MVP recovery failed at stage: fresh-volume"
+    assert caught.value.__suppress_context__
+    assert "PRIVATE" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("stage", ["PRIVATE", True, None, ["preview-restart"]])
+def test_unknown_stage_is_refused_before_work_or_public_output(stage, capsys):
+    reached = []
+    with (
+        pytest.raises(ValueError, match=r"^Unknown recovery stage$"),
+        recovery.recovery_stage(stage),
+    ):
+        reached.append(True)
+    assert reached == [] and capsys.readouterr().out == ""
+
+
+def test_stage_cancellation_propagates_without_becoming_failure():
+    with pytest.raises(KeyboardInterrupt), recovery.recovery_stage("preview-restart"):
+        raise KeyboardInterrupt
+
+
 def test_restart_is_disallowed_outside_disposable_preview_ci(monkeypatch):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     with pytest.raises(ValueError, match="disposable GitHub CI"):
