@@ -294,3 +294,23 @@ def test_limit_setup_fault_is_terminal_and_never_rewrites(kernel, monkeypatch, f
         group.prepare()
     assert kernel.control_writes == attempts and not kernel.written
     group.close()  # Retain failed namespace; no allocation or destructive rollback.
+
+
+@pytest.mark.parametrize("fault", [None, "inheritance", "policy", "population", "stopped"])
+def test_original_empty_group_descriptor_is_offered_once(kernel, monkeypatch, fault):
+    group = m.OwnedSingleCallCgroup("custody")
+    group.prepare()
+    monkeypatch.setattr(m.os, "get_inheritable", lambda _: fault == "inheritance")
+    if fault == "policy":
+        kernel.controls["memory.max"] = b"max\n"
+    elif fault == "population":
+        kernel.events = b"populated 1\n"
+    elif fault == "stopped":
+        assert group.stop()
+    if fault:
+        with pytest.raises(ValueError):
+            group.take_descriptor()
+    else:
+        assert group.take_descriptor() == 20
+    with pytest.raises(ValueError):
+        group.take_descriptor()

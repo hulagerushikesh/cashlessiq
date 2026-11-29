@@ -78,6 +78,7 @@ class OwnedSingleCallCgroup:
         self._identity = self._parent_identity = None
         self._used = self._ready = self._stopping = self._clean = False
         self._created = False
+        self._offered = False
 
     @property
     def name(self):
@@ -151,6 +152,14 @@ class OwnedSingleCallCgroup:
             if not isinstance(error, Exception):
                 raise
             raise ValueError(ERROR) from None
+
+    def take_descriptor(self):
+        """One original empty-group handoff; not allocation or admission authority."""
+        require(not self._offered and not self._stopping)
+        self._offered = True  # Never offer again after an uncertain return.
+        require(self.resource_limited() and self.quiescent()
+                and not os.get_inheritable(self._group))
+        return self._group
 
     def resource_limited(self):
         """Fresh exact policy readback; never repair changed limits or grant launch."""
