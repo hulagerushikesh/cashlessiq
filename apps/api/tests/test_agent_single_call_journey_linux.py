@@ -1,0 +1,276 @@
+"""Disposable CI: three actual runner entries and actual restricted PostgreSQL.
+
+Only installed interpreter selection, journal location and the remote HTTPS
+exchange are fixture substitutions. No provider, DNS, native allocator, installed
+service, real credential, owner data or host admission is exercised here.
+"""
+
+import os
+import sys
+
+import pytest
+
+if not (
+    sys.platform == "linux" and os.getuid() == 0
+    and os.environ.get("GITHUB_ACTIONS") == "true"
+    and os.environ.get("GITHUB_REPOSITORY") == "hulagerushikesh/cashlessiq"
+    and os.environ.get("CIQ_AGENT_CONTROLLER_TEST") == "1"
+    and os.environ.get("CIQ_AGENT_RECEIPT_PEER_TEST") == "1"
+    and os.environ.get("CIQ_AGENT_PEER_DATABASE_TEST") == "1"
+):
+    pytest.skip("Runner/SQL journey requires the disposable combined job", allow_module_level=True)
+
+import hashlib
+import json
+import shutil
+import signal
+import subprocess
+from contextlib import suppress
+from pathlib import Path
+from uuid import uuid4
+
+from single_call_fixtures import response_bytes
+from sqlalchemy import text
+from test_agent_controller_capture import controller_database as controller_database
+from test_agent_controller_capture import engine as engine
+from test_agent_controller_capture import scope as scope
+from test_agent_controller_capture import setup as setup
+from test_agent_single_call_product_linux import installed as installed
+from test_agent_single_call_product_linux import ready as ready
+from test_agent_single_call_product_linux import rows
+from test_agent_single_call_product_linux import single_call_material as single_call_material
+
+from ciq_api import agent_single_call_supervisor as supervisor
+from ciq_api.agent_provider_identity import IDENTITY, PLAN
+from ciq_api.agent_provider_peer import ENDPOINT
+from ciq_api.agent_single_call_peer import ENDPOINT as RECEIPT_ENDPOINT
+
+
+@pytest.mark.parametrize("installed", ["fixed-schema"], indirect=True)
+@pytest.mark.parametrize("single_call_material", ["pinned"], indirect=True)
+@pytest.mark.parametrize("fault", [None, "database-identity", "disabled-sql", "issue-ack",
+                                    "observe-ack", "invalid-answer"])
+def test_actual_runner_sql_journey_keeps_one_issue_and_human_state(
+    ready, single_call_material, fault,
+):
+    s = ready
+    snapshot, _, pin, body = single_call_material
+    roots, children = [], {}
+    directory = RECEIPT_ENDPOINT.parents[1] / "storage/retained"
+    calls = ENDPOINT.parent / "exchanges"
+    token = "DUMMY-NOT-A-CREDENTIAL-" + uuid4().hex
+    reply = response_bytes(snapshot, pin.operation_id)
+    if fault == "invalid-answer":
+        value = json.loads(reply)
+        value["content"][0]["text"] = "DUMMY invalid answer"
+        reply = json.dumps(value).encode()
+
+    def private(path, raw, uid):
+        with path.open("xb") as stream:
+            stream.write(raw)
+        path.chmod(0o600)
+        os.chown(path, uid, uid)
+
+    def retained_status():
+        # Separate receipt-UID reader, after all actual runners have stopped.
+        code = f"""
+import os
+from pathlib import Path
+from ciq_api.agent_single_call_journal import ReviewedCallPin,SingleCallJournal
+pin=ReviewedCallPin.model_validate_json({pin.model_dump_json()!r})
+value=SingleCallJournal(Path({str(directory)!r}),pin).status()
+os.write(1,value.phase.encode()+b':'+str(value.uncertain_units).encode())
+"""
+        result = subprocess.run((sys.executable, "-I", "-B", "-c", code), cwd="/",
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
+            env={"LANG": "C.UTF-8"}, user=53003, group=53003, extra_groups=[])
+        assert result.returncode == 0 and not result.stderr, "journal reader failed (redacted)"
+        return result.stdout
+
+    class Host:
+        """Fixture allocation only; not the production PreparedHost adapter."""
+
+        def __init__(self):
+            self.ids, self.output, self.started = {}, {}, []
+
+        def check(self):
+            return True  # Synthetic fixture authority, never owner consent.
+
+        def quiescent(self, role):
+            child = children.get(role)
+            if child is None:
+                return True
+            try:
+                os.killpg(child.pid, 0)
+            except ProcessLookupError:
+                return child.poll() is not None
+            return False
+
+        def start(self, role):
+            self.started.append(role)
+            child = subprocess.Popen((sys.executable, "-I", "-B", "-c", codes[role]),
+                cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                env={"LANG": "C.UTF-8"}, extra_groups=[0, 777], start_new_session=True)
+            children[role] = child
+            self.ids[role], self.output[role] = uuid4().hex, [b"", b""]
+            for stream in (child.stdout, child.stderr):
+                os.set_blocking(stream.fileno(), False)
+            return self.ids[role]
+
+        def observe(self, role):
+            child = children[role]
+            code = child.poll()
+            for index, stream in enumerate((child.stdout, child.stderr)):
+                try:
+                    raw = os.read(stream.fileno(), 129)
+                except BlockingIOError:
+                    raw = b""
+                self.output[role][index] += raw
+            return supervisor.Observation(self.ids[role], code is None, code, *self.output[role])
+
+        def stop(self, role):
+            child = children.get(role)
+            if child is not None:
+                with suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGKILL)
+                child.communicate(timeout=3)
+            return self.quiescent(role)
+
+    # This is the actual isolated pipe worker. Only its final network primitive
+    # is synthetic; no token enters argv, environment, a diagnostic or test log.
+    worker = f"""
+import os,sys,hashlib
+from pathlib import Path
+from ciq_api.agent_https_worker import main
+from ciq_api.agent_https_transport import PinnedSinglePostHTTPS
+def exchange(self,body,*,timeout):
+    assert os.getresuid()==(53004,)*3 and not os.getgroups()
+    assert body=={body!r} and self._address_ipv4=={pin.address_ipv4!r}
+    assert self._host=={pin.hostname!r}
+    expected_token_sha={hashlib.sha256(token.encode()).hexdigest()!r}
+    assert hashlib.sha256(self._token.encode()).hexdigest()==expected_token_sha
+    with Path({str(calls)!r}).open('xb') as stream:
+        stream.write(b'one-exchange')  # Exclusive creation also fences fixture repeats.
+    return {reply!r}
+PinnedSinglePostHTTPS.exchange=exchange
+sys.argv=['prepared-worker-fixture']
+os._exit(main())
+"""
+    provider = f"""
+from ciq_api import agent_single_call_provider_runner as runner
+from ciq_api import agent_provider_identity as identity,agent_https_process as process
+identity.PYTHON=sys.executable  # Fixture interpreter; process supervision unchanged.
+original=process.subprocess.Popen
+def spawn(argv,**kwargs):
+    assert argv==(sys.executable,'-I','-B','-m','ciq_api.agent_https_worker')
+    return original((sys.executable,'-I','-B','-c',{worker!r}),**kwargs)
+process.subprocess.Popen=spawn
+sys.exit(runner.main())
+"""
+    receipt = f"""
+from pathlib import Path
+from ciq_api import agent_single_call_receipt_runner as runner,agent_single_call_peer as peer
+runner.JOURNAL=Path({str(directory)!r})  # Invocation-owned fixture, not host storage.
+original=peer._send
+responses=0
+def send(connection,marker,value,end):
+    global responses
+    if marker==peer._RESPONSE:
+        responses+=1
+        if responses=={1 if fault == 'issue-ack' else 2 if fault == 'observe-ack' else 0}:
+            raise OSError('DUMMY lost retained ACK')
+    return original(connection,marker,value,end)
+peer._send=send
+sys.exit(runner.main())
+"""
+    custody = "from ciq_api.agent_single_call_runner import main\nsys.exit(main())\n"
+    codes = {role: "import os,sys\nsys.argv=['prepared-runner-fixture']\n"
+             "from ciq_api.agent_single_call_identity import prepare_identity\n"
+             + f"prepare_identity({role!r})\n" + code
+             for role, code in {"receipt": receipt, "provider": provider,
+                                "custody": custody}.items()}
+    host = Host()
+    try:
+        for root in (RECEIPT_ENDPOINT.parents[1], ENDPOINT.parents[1],
+                     Path("/run/ciq-agent-custody")):
+            root.mkdir(mode=0o755)  # Never adopt an existing path.
+            roots.append(root)
+        for endpoint, uid in ((RECEIPT_ENDPOINT, 53003), (ENDPOINT, 53004)):
+            endpoint.parent.mkdir(mode=0o755)
+            os.chown(endpoint.parent, uid, uid)
+        directory.parent.mkdir(mode=0o700)
+        os.chown(directory.parent, 53003, 53003)
+        provision = subprocess.run((sys.executable, "-I", "-B", "-c", f"""
+from pathlib import Path
+from ciq_api.agent_single_call_journal import SingleCallJournal,ReviewedCallPin
+SingleCallJournal.provision(Path({str(directory)!r}),
+    ReviewedCallPin.model_validate_json({pin.model_dump_json()!r}))
+"""), cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
+            env={"LANG": "C.UTF-8"}, user=53003, group=53003, extra_groups=[])
+        assert provision.returncode == 0 and not provision.stdout and not provision.stderr, (
+            "fresh synthetic journal provisioning failed (redacted)"
+        )
+        private(IDENTITY, token.encode(), 53004)
+        private(PLAN, json.dumps({"protocol": "ciq-private-provider-v2",
+                                 "pin": json.loads(pin.canonical())}).encode(), 53004)
+        private(RECEIPT_ENDPOINT.parents[1] / "receipt.json", json.dumps({
+            "protocol": "ciq-single-call-receipt-v1", "pin": json.loads(pin.canonical()),
+        }).encode(), 53003)
+        with s.admin.connect() as db:
+            database_oid = db.scalar(text(
+                "SELECT oid FROM pg_database WHERE datname=current_database()"))
+            login_oid = db.scalar(text("SELECT oid FROM pg_roles WHERE rolname=:name"),
+                                  {"name": s.login})
+            tables = ("mvp_event", "review_audit", "review_outbox", "analytics_event")
+            before = [db.scalar(text(f'SELECT count(*) FROM "{table}"')) for table in tables]
+        private(Path("/run/ciq-agent-custody/single-call.json"), json.dumps({
+            "protocol": "ciq-single-call-custody-v1", "database": s.admin.url.database,
+            "database_oid": database_oid + (fault == "database-identity"),
+            "login": s.login, "login_oid": login_oid, "password": s.runtime.url.password,
+            "pin": json.loads(pin.canonical()),
+        }).encode(), 53002)
+        if fault == "disabled-sql":
+            with s.admin.begin() as db:
+                db.execute(text(f'UPDATE "{s.schema}".authorization SET enabled=false'))
+        result = supervisor.SingleCallSupervisor(host).run()
+        assert result.cleanup_confirmed and all(host.quiescent(role) for role in supervisor.ROLES)
+        assert result.outcome == ("published" if fault is None else "unavailable"), (
+            "runner/SQL outcome mismatch (redacted): " + str(fault) + ": " + result.outcome
+        )
+        assert host.started == list(supervisor.ROLES)
+        expected_phase = "ready" if fault in ("database-identity", "disabled-sql") else (
+            "issued" if fault == "issue-ack" else "observed")
+        assert retained_status() == f"{expected_phase}:20".encode()
+        called = fault not in ("database-identity", "disabled-sql", "issue-ack")
+        assert calls.exists() is called
+        if called:
+            assert calls.read_bytes() == b"one-exchange"
+        expected_sql = ("published", 1) if fault is None else (
+            ("staged", 0) if fault in ("database-identity", "disabled-sql")
+            else ("checkpointed", 0))
+        assert rows(s) == expected_sql
+        with s.admin.connect() as db:
+            after = [db.scalar(text(f'SELECT count(*) FROM "{table}"')) for table in tables]
+            assert after == before
+            assert db.scalar(text(
+                "SELECT version FROM review_case WHERE request_id='REQ-FAKE-0'")) == 0
+            assert db.scalar(text("SELECT count(*) FROM agent_operation")) == 0
+            if fault is None:
+                saved = db.execute(text(
+                    f'SELECT candidate,observation FROM "{s.schema}".comparison')).one()
+                assert saved.candidate["binding"] == snapshot.binding.model_dump(mode="json")
+                assert saved.observation["response_sha256"] == hashlib.sha256(reply).hexdigest()
+        # A new custody process with the same private plan cannot reconstruct
+        # dispatch authority, including after either receipt acknowledgment loss.
+        repeated = subprocess.run((sys.executable, "-I", "-B", "-c", codes["custody"]),
+            cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
+            env={"LANG": "C.UTF-8"}, extra_groups=[0, 777], start_new_session=True)
+        assert repeated.returncode == 1 and repeated.stdout == b""
+        assert repeated.stderr == b"single_call_custody_unavailable\n"
+        assert rows(s) == expected_sql and retained_status() == f"{expected_phase}:20".encode()
+        assert calls.exists() is called
+    finally:
+        for role in reversed(host.started):
+            host.stop(role)
+        for root in reversed(roots):
+            shutil.rmtree(root)

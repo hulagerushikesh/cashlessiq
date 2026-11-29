@@ -73,13 +73,17 @@ def single_call_material(scope, request):
 
 
 @pytest.fixture
-def installed(scope, single_call_material):
+def installed(scope, single_call_material, request):
     s = scope
     snapshot, config, pin, _ = single_call_material
     suffix, password = uuid4().hex[:24], uuid4().hex
     owner, login, schema = (
         "ciq_call_owner_" + suffix, "ciq_call_login_" + suffix, "ciq_agent_single_call_" + suffix,
     )
+    if getattr(request, "param", None) == "fixed-schema":
+        # Fresh disposable database only; exercise the actual manual runner's
+        # fixed schema without replacing its SQL adapter or run_once function.
+        schema = "ciq_agent_single_call"
     runtime = None
     try:
         with s.admin.begin() as db:

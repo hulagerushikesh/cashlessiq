@@ -106,11 +106,11 @@ def main():
         state = inspect(identifier)["State"]
         if (
             result.returncode or state["Running"] or state["ExitCode"] != 0
-            or state["OOMKilled"] or state["Error"] or passed != 44
+            or state["OOMKilled"] or state["Error"] or passed != 50
         ):
             raise RuntimeError("Combined peer acceptance failed")
         assert inspect(pg)["State"]["Running"] and not inspect(pg)["State"]["OOMKilled"]
-        print("PASS: restricted PostgreSQL, separate receipt peer, child and encrypted restore")
+        print("PASS: restricted PostgreSQL, cross-UID runner journey and encrypted restore")
     finally:
         failures = []
         for identifier in reversed(owned):
