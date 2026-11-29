@@ -479,3 +479,98 @@ def test_unsafe_pin_is_revalidated_before_any_directory_access(retained, directo
         denied(lambda: read(fd, unsafe, recovery.digest(raw)))
     else:
         denied(lambda: store(raw, fd, unsafe))
+
+
+def assess_files(source, baseline, retained, digest):
+    return files.assess_single_call_files(source, baseline, journal_owner_uid=os.getuid(),
+                                          retained_owner_uid=os.getuid(), pin=retained._pin,
+                                          retained_sha256=digest)
+
+
+@pytest.mark.parametrize("baseline_phase", ["ready", "issued", "observed"])
+@pytest.mark.parametrize("current_phase", ["ready", "issued", "observed"])
+def test_joined_file_recovery_uses_independent_record_and_quarantines_rollback(
+        retained, directory, destination, baseline_phase, current_phase):
+    images = {"ready": retained.path.read_bytes()}
+    retained.issue(now=NOW)
+    images["issued"] = retained.path.read_bytes()
+    retained.observe(RAW, provider_run_id="dummy", usage=USAGE)
+    images["observed"] = retained.path.read_bytes()
+    retained.path.write_bytes(images[baseline_phase])
+    raw = capture(directory, retained).record
+    path, baseline = destination
+    expected = recovery.digest(raw)
+    store(raw, baseline, retained._pin)
+    retained.path.write_bytes(images[current_phase])
+    before = [(file.read_bytes(), files.identity(file.stat()))
+              for file in (retained.path, path / files.RECORD)]
+    result = assess_files(directory, baseline, retained, expected)
+    matching = baseline_phase == "issued" and current_phase in ("issued", "observed")
+    matching |= baseline_phase == current_phase == "observed"
+    assert result.outcome == ("held" if matching else "quarantined")
+    assert result.uncertain_units == 20 and not result.dispatch_allowed
+    assert result.activation == "disabled"
+    assert [(file.read_bytes(), files.identity(file.stat()))
+            for file in (retained.path, path / files.RECORD)] == before
+
+
+@pytest.mark.parametrize("fault", ["missing", "corrupt", "sidecar", "permissions"])
+def test_joined_recovery_quarantines_unavailable_source_without_repair(
+        retained, directory, destination, fault):
+    retained.issue(now=NOW)
+    raw = capture(directory, retained).record
+    _, baseline = destination
+    expected = recovery.digest(raw)
+    store(raw, baseline, retained._pin)
+    if fault == "missing":
+        retained.path.unlink()
+    elif fault == "corrupt":
+        retained.path.write_bytes(b"private corrupt history")
+    elif fault == "sidecar":
+        (retained.directory / (files.JOURNAL + "-wal")).touch()
+    else:
+        retained.path.chmod(0o644)
+    before = sorted(p.name for p in retained.directory.iterdir())
+    result = assess_files(directory, baseline, retained, expected)
+    assert result.outcome == "quarantined" and result.uncertain_units == 20
+    assert not result.dispatch_allowed
+    assert sorted(p.name for p in retained.directory.iterdir()) == before
+
+
+@pytest.mark.parametrize("fault", ["missing", "changed", "digest", "pin"])
+def test_joined_recovery_checks_retained_evidence_before_any_current_history_access(
+        retained, directory, destination, monkeypatch, fault):
+    raw = capture(directory, retained).record
+    path, baseline = destination
+    expected = recovery.digest(raw)
+    store(raw, baseline, retained._pin)
+    if fault == "missing":
+        (path / files.RECORD).unlink()
+    elif fault == "changed":
+        (path / files.RECORD).write_bytes(raw + b"\n")
+    elif fault == "digest":
+        expected = "0" * 64
+    else:
+        retained._pin = retained._pin.model_copy(update={"reserved_units": 21})
+
+    def no_current(*args, **kwargs):
+        pytest.fail("invalid baseline must be refused before source access")
+
+    monkeypatch.setattr(files, "capture_single_call_history", no_current)
+    denied(lambda: assess_files(directory, baseline, retained, expected))
+
+
+def test_joined_recovery_preserves_cancellation_and_does_not_replace_evidence(
+        retained, directory, destination, monkeypatch):
+    raw = capture(directory, retained).record
+    path, baseline = destination
+    expected = recovery.digest(raw)
+    store(raw, baseline, retained._pin)
+
+    def cancelled(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(files, "capture_single_call_history", cancelled)
+    with pytest.raises(KeyboardInterrupt):
+        assess_files(directory, baseline, retained, expected)
+    assert (path / files.RECORD).read_bytes() == raw

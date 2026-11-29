@@ -184,3 +184,30 @@ def store_single_call_history(raw: bytes, directory_fd: int, *, owner_uid: int,
         finally:
             if directory is not None:
                 os.close(directory)
+
+
+def assess_single_call_files(journal_directory_fd: int, retained_directory_fd: int, *,
+                             journal_owner_uid: int, retained_owner_uid: int,
+                             pin: ReviewedCallPin,
+                             retained_sha256: str) -> recovery.RecoveryAssessment:
+    """Compare separately selected private evidence before reading current history.
+
+    Invalid retained custody fails with no assessment. Unavailable, changing or
+    unsafe current history quarantines the full allowance without repairing it.
+    Both directories require trusted admission and exclusive custody throughout;
+    this helper acquires neither lease nor off-host/latest-history proof. No
+    returned assessment can authorize dispatch, refund, retry or publication.
+    """
+    try:
+        pin = recovery.reviewed_pin(pin)
+        retained = read_single_call_history(retained_directory_fd, owner_uid=retained_owner_uid,
+                                           pin=pin, retained_sha256=retained_sha256)
+        try:
+            current = capture_single_call_history(journal_directory_fd,
+                                                  owner_uid=journal_owner_uid, pin=pin).image
+        except Exception:
+            current = None
+        return recovery.assess_single_call_history(current, pin=pin, retained=retained,
+                                                   retained_sha256=retained_sha256)
+    except Exception:
+        raise ValueError(ERROR) from None
