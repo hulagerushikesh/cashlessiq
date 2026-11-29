@@ -139,7 +139,10 @@ def test_receipt_uses_existing_history_and_only_ready_can_bind(values, monkeypat
 
 
 @pytest.mark.parametrize("fault", [None, "protocol", "extra", "pin", "noncanonical"])
-def test_provider_binds_full_private_pin_before_any_identity_io(values, monkeypatch, fault):
+@pytest.mark.parametrize("pinned", [False, True])
+def test_provider_binds_full_private_pin_before_any_identity_io(values, monkeypatch, fault, pinned):
+    if pinned:
+        values["pin"].update(protocol="prepared-single-provider-call-v2", address_ipv4="1.1.1.1")
     plan = {"protocol": "ciq-private-provider-v2", "pin": values["pin"]}
     if fault == "protocol":
         plan["protocol"] = "ciq-private-provider-v1"

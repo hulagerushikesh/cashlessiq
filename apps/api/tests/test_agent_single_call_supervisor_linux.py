@@ -35,7 +35,7 @@ from ciq_api.agent_provider_identity import IDENTITY, PLAN
 from ciq_api.agent_provider_peer import ENDPOINT
 
 
-@pytest.mark.parametrize("peers", ["assembly"], indirect=True)
+@pytest.mark.parametrize("peers", ["assembly", "assembly-pinned"], indirect=True)
 @pytest.mark.parametrize("fault", [None, "provider-plan", "custody", "issue-ack"])
 def test_original_three_runner_sequence_retains_uncertainty_and_stops_all(peers, fault):
     s = peers
@@ -135,6 +135,7 @@ identity.PYTHON=sys.executable
 def exchange(self, *, timeout):
     transport,body=decode_control(self._control)
     assert body=={body!r} and transport._token=={token!r}
+    assert getattr(transport,'_address_ipv4',None)=={pin.address_ipv4!r}
     time.sleep(2.1)  # Longer than a receipt frame budget.
     return {reply!r}
 identity.BoundedHTTPSProcess.exchange=exchange  # No HTTPS process/network.

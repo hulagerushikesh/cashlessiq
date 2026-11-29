@@ -42,9 +42,15 @@ def peers(request):
     peer.ENDPOINT.parent.mkdir(mode=0o755)
     os.chown(peer.ENDPOINT.parent, 53003, 53003)
     material = None
-    if getattr(request, "param", None) == "assembly":
+    selected = getattr(request, "param", None)
+    if selected in ("assembly", "assembly-pinned"):
         from single_call_fixtures import call_material
         material = call_material()
+        if selected == "assembly-pinned":
+            snapshot, config, original, body = material
+            pin = original.model_copy(update={"protocol": "prepared-single-provider-call-v2",
+                                              "address_ipv4": "1.1.1.1"})
+            material = snapshot, config, pin, body
     pin = reviewed_pin() if material is None else material[2]
     # Only this fresh test parent may be written by the receipt UID.
     parent = root / "storage"

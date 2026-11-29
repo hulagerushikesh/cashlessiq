@@ -186,7 +186,8 @@ class PinnedSinglePostHTTPS(SinglePostHTTPS):
     A trusted host must independently bind the one canonical public IPv4 address
     to the reviewed hostname/full pin and matching kernel network policy before
     construction. This class never resolves, discovers, persists or refreshes it.
-    No deployed route or current manual runner selects this variant yet.
+    Only a prepared manual entry with a full v2 pin selects this variant.
+    No deployed route or installed service selects it.
     """
 
     __slots__ = ("_address_ipv4",)

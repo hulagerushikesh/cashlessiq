@@ -4,6 +4,7 @@ import os
 import shutil
 import signal
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -100,6 +101,9 @@ def prepare_runtime():
     (package / "__init__.py").touch(mode=0o644)
     shutil.copyfile(ROOT / "apps/api/src/ciq_api/agent_single_call_identity.py",
                     package / "agent_single_call_identity.py")
+    for module in ("agent_https_transport", "agent_https_process", "agent_https_worker"):
+        shutil.copyfile(ROOT / "apps/api/src/ciq_api" / (module + ".py"),
+                        package / (module + ".py"))
     # Verify membership during interpreter initialization, before role entry.
     # The real identity launcher then permanently drops UID/GID and fixed-execs
     # each dummy role. Any failed assertion is fatal, including sitecustomize.
@@ -116,6 +120,20 @@ try:
                ("/", "/tmp", "/opt/cashlessiq-agent", "/sys/fs/cgroup"))
     assert all(int(fd) < 3 or not Path("/proc/self/fd/" + fd).exists()
                for fd in os.listdir("/proc/self/fd"))
+    mode = Path("/opt/cashlessiq-agent/expected").read_text().splitlines()[1]
+    if mode.startswith("tls-"):
+        # CI-only trust root and DNS tripwire, never installed production policy.
+        import socket, ssl
+        from ciq_api import agent_https_transport as transport
+        def no_dns(*args, **kwargs):
+            raise AssertionError("dummy TLS must not resolve")
+        socket.getaddrinfo = no_dns
+        def context():
+            value = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            if mode != "tls-untrusted":
+                value.load_verify_locations(cafile="/opt/cashlessiq-agent/tls-cert.pem")
+            return value
+        transport._tls_context = context
 except BaseException:
     os._exit(118)
 ''')
@@ -138,6 +156,29 @@ assert not set(os.environ) - {{"LANG", "LC_CTYPE"}}
 assert Path("/proc/self/status").read_text().split("NoNewPrivs:")[1].splitlines()[0].strip()=="1"
 mode = Path("/opt/cashlessiq-agent/expected").read_text().splitlines()[1]
 marker = {READY[role]!r}
+if mode.startswith("tls-"):
+    assert {uid} == 53004
+    import hashlib
+    from ciq_api.agent_https_process import BoundedHTTPSProcess, ERROR
+    body = b'{{"synthetic":"native TLS probe"}}'
+    attempt = BoundedHTTPSProcess(python="/opt/cashlessiq-agent/venv/bin/python",
+        hostname="reviewed-account.snowflakecomputing.com", token="DUMMY-native-TLS",
+        request_sha256=hashlib.sha256(body).hexdigest(), body=body,
+        address_ipv4="1.1.1.2" if mode == "tls-policy-mismatch" else "1.1.1.1")
+    try:
+        assert attempt.exchange(timeout=2) == b'{{"synthetic":"native TLS reply"}}'
+        assert mode == "tls-valid"
+    except ValueError as error:
+        assert str(error) == ERROR and mode != "tls-valid"
+    else:
+        try:
+            attempt.exchange(timeout=2)
+        except ValueError as error:
+            assert str(error) == ERROR
+        else:
+            os._exit(119)
+    os.write(1, marker)
+    os._exit(0)
 if mode == "network-waiter-loss":
     import socket
     assert {uid} in (53002, 53004)
@@ -341,6 +382,94 @@ def prepare_layout():
         probe = RUNTIME / ("probe-" + str(uid))
         probe.mkdir(mode=0o700)
         os.chown(probe, uid, uid)
+
+
+def prepare_network():
+    # The job must enter a NEW namespace before this module. Refuse the original
+    # host view or any inherited interface/route rather than modifying it.
+    assert os.readlink("/proc/self/ns/net") != os.readlink("/proc/1/ns/net")
+    assert socket.if_nameindex() == [(1, "lo")]
+    assert not run("ip", "-4", "route", "show").stdout.strip()
+    assert not run("ip", "-6", "route", "show").stdout.strip()
+    run("ip", "link", "set", "lo", "up")
+    run("ip", "address", "add", "1.1.1.1/32", "dev", "lo")
+
+
+def tls_scenario(module, binary, mode):
+    from ciq_api.agent_single_call_supervisor import READY
+    group = module.OwnedSingleCallCgroup("provider")
+    path = Path(module.PARENT) / group.name
+    process = None
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    cert, key = RUNTIME / "tls-cert.pem", RUNTIME / "tls-key.pem"
+    hostname = ("wrong.example" if mode == "tls-hostname"
+                else "reviewed-account.snowflakecomputing.com")
+    try:
+        run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+            "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "1",
+            "-subj", "/CN=Synthetic native TLS only", "-addext", "subjectAltName=DNS:" + hostname)
+        key.chmod(0o600)
+        cert.chmod(0o644)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        sni = []
+        context.set_servername_callback(lambda _socket, name, _context: sni.append(name))
+        listener.settimeout(0.5 if mode == "tls-policy-mismatch" else 3)
+        # This public-looking IP exists ONLY on loopback in a fresh, unrouted
+        # namespace. No TCP redirection/mock: actual pinned connect/TLS runs.
+        listener.bind(("1.1.1.1", 443))
+        listener.listen(1)
+        group.prepare()
+        (RUNTIME / "expected").write_text(group.name + "\n" + mode + "\n")
+        process = spawn(binary, group, "provider")
+        request = b""
+        if mode == "tls-policy-mismatch":
+            try:
+                peer, _ = listener.accept()
+            except TimeoutError:
+                pass
+            else:
+                peer.close()
+                raise AssertionError("kernel mismatch reached dummy server")
+        else:
+            peer, _ = listener.accept()
+            with peer:
+                peer.settimeout(2)
+                try:
+                    with context.wrap_socket(peer, server_side=True) as secured:
+                        while b"\r\n\r\n" not in request:
+                            chunk = secured.recv(4096)
+                            assert chunk and len(request) + len(chunk) <= 8192
+                            request += chunk
+                        headers, body = request.split(b"\r\n\r\n", 1)
+                        expected = b'{"synthetic":"native TLS probe"}'
+                        while len(body) < len(expected):
+                            chunk = secured.recv(4096)
+                            assert chunk and len(body) + len(chunk) <= 8192
+                            body += chunk
+                        assert mode == "tls-valid" and body == expected
+                        assert headers.startswith(b"POST /api/v2/cortex/agent:run HTTP/1.1\r\n")
+                        assert b"\r\nHost: reviewed-account.snowflakecomputing.com\r\n" in headers
+                        assert b"\r\nAuthorization: Bearer DUMMY-native-TLS\r\n" in headers
+                        reply = b'{"synthetic":"native TLS reply"}'
+                        secured.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                        + b"Content-Length: " + str(len(reply)).encode()
+                                        + b"\r\nConnection: close\r\n\r\n" + reply)
+                except ssl.SSLError:
+                    assert mode in ("tls-hostname", "tls-untrusted") and not request
+            assert sni == ["reviewed-account.snowflakecomputing.com"]
+        output, errors = process.communicate(timeout=3)
+        assert process.returncode == 0 and output == READY["provider"] and not errors
+        assert group.quiescent() and group.resource_limited()
+    finally:
+        try:
+            if group._created:
+                emergency_cleanup(path, process)
+        finally:
+            listener.close()
+            group.close()
+            for item in (key, cert):
+                item.unlink(missing_ok=True)
 
 
 def network_lifetime_scenario(module, binary, installer, mode, role="custody"):
@@ -769,6 +898,7 @@ def gate_scenario(module, binary, mode, role="custody"):
 
 def main():
     guard()  # Same explicit disposable-root opt-in; no Mac/local path.
+    prepare_network()
     prepare_controllers()
     from ciq_api import agent_single_call_cgroup as module
     for uid in (53003, 53004):
@@ -807,6 +937,9 @@ int main(int argc, char **argv) {
             network_scenario(module, binary, role)
         print("PASS: custody kernel policy permits TCP loopback SQL; denies inbound/UDP/IPv6")
         print("PASS: provider kernel policy pins TCP IPv4 port 443; denies other IP/UDP/IPv6/bind")
+        for mode in ("tls-valid", "tls-hostname", "tls-untrusted", "tls-policy-mismatch"):
+            tls_scenario(module, binary, mode)
+            print("PASS: native provider/isolated worker/pinned TLS " + mode + " and cleanup")
         for role in ("receipt", "provider", "custody"):
             mount_scenario(module, binary, role)
             print("PASS: native read-only mount namespace and exact writable leaves for " + role)
