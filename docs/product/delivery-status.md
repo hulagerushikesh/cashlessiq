@@ -7,6 +7,26 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [25 November engineering overview](engineering-overview-2026-11-25.md).
 
+### Installed runtime integrity — 29 November
+
+The inactive installation now has a separately retained integrity record covering
+all installed interpreter, dependency and native files, their modes and internal
+links. Read-only verification requires the independently selected baseline digest
+and rechecks the actual tree without executing its Python. Byte changes, injected
+modules, missing files, ownership/mode changes and unsafe links are refused without
+repair or activation. Separate host unit/receipt contents remain outside this
+record and still need host admission checks. The [runtime integrity review](../architecture/agent-single-call-launch.md#installed-runtime-integrity-record--29-november)
+records the scope, fixture and limits.
+
+Focused offline checks pass; disposable Debian acceptance now retains the public
+record and requires deliberate byte/mode/import injection to be rejected. Current
+CI evidence is tracked by the product workflow. This closes the installed-byte
+comparison gap, not build provenance, filesystem immutability or complete trusted
+host integration. The private workflow MVP is built; the agent remains inactive.
+Retained-history recovery and governed provider/source acceptance still follow,
+then an approved build/deploy and joint preview. No owner action is needed for
+this preparation; Docker and paid services stay off.
+
 ### Retained native artifact and inactive installation — 29 November
 
 The single-call launcher now has a fixed public release bundle and offline

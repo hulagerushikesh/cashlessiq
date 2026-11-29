@@ -438,3 +438,65 @@ Remaining: the complete trusted host must join current consent/exclusive lease,
 private plan staging, runtime/native provenance, original ownership/EOF/quiescence,
 external bounds and recovery quarantine. This prepared path is not installed or
 activated, and does not replace an approved provider identity/model/timing/spend test.
+
+## Installed runtime integrity record — 29 November
+
+`scripts/verify_agent_runtime.py` adds a nonexecuting integrity check for an
+already installed, inactive runtime and native release. A trusted exclusive root
+operator first supplies the independently selected Git revision, wheel manifest
+digest and native manifest digest. The target guard and original installation
+receipt are checked, and the installed native release is verified against those
+inputs. Creation additionally requires the account/unit/private-state inactivity
+checks both before and after inventory. No runtime import, interpreter invocation,
+service start, credential read or provider call occurs.
+
+The public canonical record covers exactly `python`, `venv`, `native` and
+`agent-install.json` under `/opt/cashlessiq-agent`. Every regular file contributes
+its relative path, size, mode and SHA-256; directories contribute their paths and
+modes; symlinks contribute their exact target. Fixed scope prevents incoming JSON
+from selecting host paths. Files must have one link and root UID/GID; nonlinks
+must have no special privilege or group/world write bits. Descriptor-relative
+no-follow traversal checks original identities before/after reads, refuses special
+files and cross-device entries, and bounds entry count, depth, file/total bytes
+and record size. Link resolution uses the recorded inventory, rejects missing,
+cyclic or escaping targets, and never follows an untrusted link through the host.
+The resulting record is a fresh external file; aliases into the installed tree,
+existing files and partial destinations cannot be adopted or overwritten.
+
+Verification requires a **separately retained, independently selected SHA-256**
+for that record before any runtime scan. It rederives the complete canonical
+record from installed bytes and the original release inputs, then requires exact
+equality. Reading the baseline hash from the supplied record's own directory is
+not independent selection. Recapturing changed bytes cannot replace the earlier
+reviewed digest. Identical files restored at new inodes can verify, but file bytes,
+mode, inventory and link targets must match. Failed verification never repairs,
+reinstalls, deletes or executes the installed runtime.
+
+Separate inactive host preparation may add root-owned `agent-host.json` and the
+`.host-units` directory. Their names/types/protection are checked, but their
+contents are **outside this runtime record** and still require separate host
+receipt/unit validation. Every other new root sibling is refused. This scope
+allows checking the original runtime after account/unit preparation without
+pretending those host artifacts were attested by the earlier runtime baseline.
+
+Debian CI captures and exports only `agent-runtime.json`, publishes its digest in
+the independent successful job receipt, and checks the actual installed tree.
+It deliberately changes a dependency's bytes, changes its executable mode and
+adds an importable `.pth` file: every altered tree must be refused, and original
+fixture-owned bytes are restored and verified after each control. The same record
+must still verify after separate inactive host preparation. Local tests also cover
+interpreter/native/receipt changes, ownership, unsafe links, FIFO substitution,
+directory replacement, extra/missing entries, untrusted replacement records and
+bounded failures. CI exports are retained for one day, like the other preparation
+artifacts; a reviewed deployment must retain its own independent receipts.
+
+This is **installed-tree integrity against a reviewed snapshot**, not proof that
+the build was trustworthy or reproducible. It does not attest the compiler/linker,
+OS loader/shared libraries outside the selected tree, kernel, mount topology,
+ACLs/xattrs, operator tooling, plans, credentials or retained receipt history.
+Root-only permissions and a successful scan do not make a filesystem immutable;
+an exclusive trusted operator is required during the scan, and later host admission
+must prevent changes between validation and use. The baseline does not authorize
+activation, spend, a service route or a provider attempt. Complete `PreparedHost`
+integration, ingress/Unix visibility and retained-history rollback/recovery remain
+open alongside governed source/provider acceptance.
