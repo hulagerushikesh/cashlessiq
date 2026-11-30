@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
@@ -20,12 +21,13 @@ from uuid import uuid4
 from scripts.test_agent_receipt_peer import docker, summary
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_launch import prepare_network, reviewed_binary
+from scripts.test_agent_single_call_runtime import mount, protect_fixture_opt, unmount
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = Path("/opt/cashlessiq-agent")
 PRIVATE = (Path("/run/ciq-agent-single-call"), Path("/run/ciq-agent-provider"),
            Path("/run/ciq-agent-custody"), Path("/run/ciq-agent-host"),
-           Path("/var/lib/cashlessiq-agent"))
+           Path("/var/lib/cashlessiq-agent"), Path("/run/ciq-native-fixture"))
 EXPECTED = "postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres"
 
 
@@ -51,12 +53,22 @@ def interrupted(_signum, _frame):
 
 
 def inside(payload):
+    assert os.readlink("/proc/self/ns/mnt") != os.environ["CIQ_NATIVE_PARENT_MOUNT_NS"]
     prepare_network()  # Refuses original host view, external interfaces/routes.
     prepare_controllers()
     sys.path.insert(0, str(ROOT / "apps/api/tests"))
     import pytest
     from single_call_native_fixture import prepare_runtime
-    try:
+    with ExitStack() as cleanup:
+        protect_fixture_opt(cleanup)
+        RUNTIME.mkdir(mode=0o755)
+        cleanup.callback(RUNTIME.rmdir)
+        mount("-t", "tmpfs", "-o", "size=512m,mode=755,nosuid,nodev",
+              "ciq-native-runtime", RUNTIME)
+        cleanup.callback(unmount, RUNTIME)
+        fixture = Path("/run/ciq-native-fixture")
+        fixture.mkdir(mode=0o755)
+        cleanup.callback(shutil.rmtree, fixture)
         prepare_runtime(ROOT, payload)
         # pytest's own output/failures are retained only in captured disposable
         # CI logs. The parent emits fixed summaries, never private plans/SQL.
@@ -64,13 +76,11 @@ def inside(payload):
                             "apps/api/tests/test_agent_single_call_journey_linux.py"])
         if code:
             raise SystemExit(1)
-        assert not any(path.exists() or path.is_symlink() for path in PRIVATE)
+        assert not any(path.exists() or path.is_symlink() for path in PRIVATE if path != fixture)
         assert not list(Path("/sys/fs/cgroup/system.slice").glob("ciq-single-call-*-*"))
         print("PASS: native three-role SQL/history/TLS journey and original-handle cleanup")
-    finally:
-        shutil.rmtree(RUNTIME)
-        assert not RUNTIME.exists()
-        print("PASS: invocation-owned public fixture runtime removed")
+    assert not RUNTIME.exists() and not fixture.exists()
+    print("PASS: invocation-owned public fixture runtime removed")
 
 
 def main():
@@ -122,9 +132,12 @@ def main():
         state = json.loads(docker("inspect", identifier).stdout)[0]["State"]
         assert state["Running"] and not state["OOMKilled"] and state["Pid"] > 0
         child = subprocess.Popen(("nsenter", "--net=/proc/" + str(state["Pid"]) + "/ns/net",
+                                  "unshare", "--mount", "--propagation", "private",
                                   sys.executable, "-m", "scripts.test_agent_native_journey",
                                   "--inside"), cwd=ROOT, stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 env={**os.environ, "CIQ_NATIVE_PARENT_MOUNT_NS":
+                                      os.readlink("/proc/self/ns/mnt")})
         try:
             output, _ = child.communicate(timeout=180)
         except subprocess.TimeoutExpired:
@@ -137,7 +150,7 @@ def main():
             if line.startswith("PASS: native three-role") or line == (
                 "PASS: invocation-owned public fixture runtime removed"):
                 print(line)
-        if child.returncode or passed != 20:
+        if child.returncode or passed != 24:
             raise RuntimeError("Native joined journey acceptance failed")
     finally:
         if child is not None and child.poll() is None:

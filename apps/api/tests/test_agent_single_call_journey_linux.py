@@ -51,7 +51,8 @@ from ciq_api.agent_single_call_peer import ENDPOINT as RECEIPT_ENDPOINT
 
 HOST_FAULTS = ["authority-recovery", "authority-denied", "authority-receipt",
                "authority-provider", "authority-custody", "allocation-ack",
-               "inputs-replaced", "inputs-allocation", "lease-replaced", "lease-unlocked"]
+               "inputs-replaced", "inputs-allocation", "lease-replaced", "lease-unlocked",
+               "runtime-writable", "recovery-receipt", "recovery-provider", "recovery-custody"]
 NATIVE = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
 
 
@@ -74,7 +75,7 @@ def test_actual_runner_sql_journey_keeps_one_issue_and_human_state(
     snapshot, _, pin, body = single_call_material
     roots, children = [], {}
     native = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
-    journal_python = "/opt/cashlessiq-agent/tools/bin/python" if native else sys.executable
+    journal_python = "/opt/cashlessiq-agent/python/tools/bin/python" if native else sys.executable
     directory = (Path("/var/lib/cashlessiq-agent/single-call/retained") if native
                  else RECEIPT_ENDPOINT.parents[1] / "storage/retained")
     token = "DUMMY-NOT-A-CREDENTIAL-" + uuid4().hex
@@ -264,10 +265,17 @@ SingleCallJournal.provision(Path({str(directory)!r}),
             with s.admin.begin() as db:
                 db.execute(text(f'UPDATE "{s.schema}".authorization SET enabled=false'))
         coordinator = supervisor.SingleCallSupervisor(host)
-        result = coordinator.run()
+        result = (host.run_session() if native and host.session is not None else coordinator.run())
+        failure_site = (host.session.failure_site if native and host.session is not None
+                        else coordinator.failure_site)
         diagnostic = ((host.diagnostic() if native else "runner order")
-                      + ":coordinator:" + str(coordinator.failure_site))
-        assert result.cleanup_confirmed and all(host.quiescent(role) for role in supervisor.ROLES)
+                      + ":coordinator:" + str(failure_site))
+        assert result.cleanup_confirmed
+        if native and host.session is not None:
+            assert host.session._closed and all(owner._closed and owner._clean
+                                                for owner in host._owners.values())
+        else:
+            assert all(host.quiescent(role) for role in supervisor.ROLES)
         assert result.outcome == ("published" if fault is None else "unavailable"), (
             "runner/SQL outcome mismatch (redacted): " + str(fault) + ": " + result.outcome
             + (": " + diagnostic if native else "")
@@ -275,10 +283,11 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         if fault in HOST_FAULTS:
             expected_started = ([] if fault in ("authority-recovery", "authority-denied",
                                                "inputs-replaced", "lease-replaced")
-                                else ["receipt"] if fault == "authority-receipt"
+                                else ["receipt"] if fault in (
+                                    "authority-receipt", "recovery-receipt")
                                 else ["receipt", "provider"] if fault in (
                                     "authority-provider", "allocation-ack", "inputs-allocation",
-                                    "lease-unlocked")
+                                    "lease-unlocked", "runtime-writable", "recovery-provider")
                                 else list(supervisor.ROLES))
             assert host.started == expected_started
             assert retained_status() == b"ready:20:0" and rows(s) == ("staged", 0)
@@ -358,8 +367,9 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         assert_tls_counts()  # A fresh custody invocation causes no second TCP/POST.
     finally:
         try:
-            for role in reversed(host.started):
-                host.stop(role)
+            if not native or host.session is None or not host.session._closed:
+                for role in reversed(host.started):
+                    host.stop(role)
         finally:
             try:
                 if native:

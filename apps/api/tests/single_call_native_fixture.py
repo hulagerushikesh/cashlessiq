@@ -7,6 +7,7 @@ The reviewed ELF and original role owners are unchanged.
 """
 
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -16,14 +17,16 @@ from pathlib import Path
 
 from pydantic import SecretStr
 from scripts.test_agent_single_call_cgroup import emergency_cleanup
+from scripts.test_agent_single_call_runtime import mount
 
+from ciq_api import agent_runtime_inventory as inventory
 from ciq_api.agent_single_call_host import PreparedSingleCallHost
-from ciq_api.agent_single_call_inputs import DeliveredSingleCallInputs
 from ciq_api.agent_single_call_lease import OwnedSingleCallHostLease
 from ciq_api.agent_single_call_runner import SingleCallPlan
+from ciq_api.agent_single_call_session import OwnedSingleCallSession
 
 RUNTIME = Path("/opt/cashlessiq-agent")
-EXPECTED = RUNTIME / "expected.json"
+EXPECTED = Path("/run/ciq-native-fixture/expected.json")
 
 
 def library():
@@ -32,23 +35,25 @@ def library():
 
 def prepare_runtime(root, payload):
     """Guarded caller only; fresh public fixture runtime, no real credentials."""
-    RUNTIME.mkdir(mode=0o755)  # Refuse reuse/adoption.
+    # The guarded harness owns a fresh dedicated tmpfs and private mount namespace.
+    assert RUNTIME.is_dir() and not list(RUNTIME.iterdir())
     # Never require a role UID to traverse the runner user's private checkout or
     # interpreter cache. Copy only public CI runtime/dependencies into owned /opt;
     # no permissions on the runner user's source/cache are changed.
     shutil.copytree(sys.base_prefix, RUNTIME / "python",
                     ignore=shutil.ignore_patterns("__pycache__", "site-packages"))
     dependency = next(Path(sys.prefix).glob("lib/python*/site-packages"))
-    shutil.copytree(dependency, RUNTIME / "dependencies",
+    dependencies = RUNTIME / "python/dependencies"
+    shutil.copytree(dependency, dependencies,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pth"))
-    shutil.copytree(root / "apps/api/src/ciq_api", RUNTIME / "dependencies/ciq_api",
+    shutil.copytree(root / "apps/api/src/ciq_api", dependencies / "ciq_api",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     python = RUNTIME / "python" / Path(sys._base_executable).relative_to(sys.base_prefix)
-    for name in ("venv", "tools"):
+    for name in ("venv", "python/tools"):
         subprocess.run((str(python), "-m", "venv", "--without-pip", str(RUNTIME / name)),
                        check=True, capture_output=True, timeout=15)
         lib = next((RUNTIME / name / "lib").glob("python*/site-packages"))
-        (lib / "dependencies.pth").write_text(str(RUNTIME / "dependencies") + "\n")
+        (lib / "dependencies.pth").write_text(str(dependencies) + "\n")
     lib = library()
     shutil.copytree(root / "apps/api/src/ciq_api", lib / "ciq_api",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -64,7 +69,7 @@ stage=0
 try:
     import json
     from pathlib import Path
-    expected=json.loads(Path('/opt/cashlessiq-agent/expected.json').read_text())
+    expected=json.loads(Path('/run/ciq-native-fixture/expected.json').read_text())
     stage=1
     group=Path('/proc/self/cgroup').read_text().strip()
     role=next(role for role,name in expected['groups'].items()
@@ -102,9 +107,13 @@ except BaseException:
     with (native / "single-call-launch").open("xb") as stream:
         stream.write(payload)
     (native / "single-call-launch").chmod(0o500)
+    (RUNTIME / "agent-install.json").write_text('{"activation":"disabled","fixture":true}\n')
 
 
 def stage_runtime_hooks(server, fault):
+    # Only between fully retired test sessions. This is synthetic fixture setup,
+    # never a production provisioning/remount operation or a repair after denial.
+    mount("-o", "remount,rw,nosuid,nodev", RUNTIME)
     package = library() / "ciq_api"
     source = Path(__file__).resolve().parents[1] / "src/ciq_api"
     # Fixed entry/module selectors and original main() remain unchanged. Only
@@ -128,6 +137,23 @@ peer._send=send
 '''
     (package / "agent_single_call_receipt_runner.py").write_text(
         receipt + (source / "agent_single_call_receipt_runner.py").read_text())
+    mount("-o", "remount,ro,nosuid,nodev", RUNTIME)
+
+
+def runtime_review():
+    """Public fixture scan, NOT independently authenticated release provenance."""
+    descriptor = os.open(RUNTIME, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        entries = inventory.inventory(descriptor, RUNTIME)
+    finally:
+        os.close(descriptor)
+    values = {"revision": os.environ["CIQ_AGENT_NATIVE_REVISION"],
+              "native_manifest_sha256": os.environ["CIQ_AGENT_NATIVE_MANIFEST_SHA256"],
+              "wheel_manifest_sha256": "b" * 64}
+    raw = json.dumps({"schema": "agent-installed-runtime-v1", **values,
+                      "activation": "disabled", "scope": sorted(inventory.ROOTS),
+                      "entries": entries}, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+    return {**values, "record": raw, "record_sha256": hashlib.sha256(raw).hexdigest()}
 
 
 class FixtureAuthority:
@@ -164,6 +190,10 @@ class FixtureAllocator:
         )
         if self.fault == "authority-" + role:
             host.authority.mode = "denied"  # Allocated waiter must never receive START.
+        if self.fault == "recovery-" + role:
+            host.authority.mode = "recovery"  # Matching local runtime cannot override recovery.
+        if self.fault == "runtime-writable" and role == "provider":
+            mount("-o", "remount,rw,nosuid,nodev", RUNTIME)
         if self.fault == "inputs-allocation" and role == "provider":
             Path("/run/ciq-agent-provider/plan.json").chmod(0o640)
         if self.fault == "lease-unlocked" and role == "provider":
@@ -182,12 +212,18 @@ class NativeHost(PreparedSingleCallHost):
         self.authority = FixtureAuthority(pin, fault)
         self.inputs, self.owns_inputs = inputs, False
         self.lease, self.owns_lease = lease, False
+        self.session = None
         super().__init__(pin, inputs or self.authority, FixtureAllocator(self, fault))
 
     def deliver_inputs(self, custody, token):
         assert self.inputs is None and self.lease is None and not self.started
-        self.lease = OwnedSingleCallHostLease.acquire(self._pin, self.authority)
-        self.owns_lease = True
+        self.session = OwnedSingleCallSession.prepare(
+            self._pin, self.authority, FixtureAllocator(self, self.fault),
+            custody=SingleCallPlan.model_validate_json(json.dumps(custody)),
+            token=SecretStr(token), **runtime_review())
+        _runtime, self.lease, self.inputs, prepared = self.session._owned
+        self._owners = prepared._owners  # Diagnostic/emergency cleanup only, not launch ownership.
+        self._authority = self.inputs
         # Even another otherwise fresh coordinator cannot acquire this gate.
         try:
             competing = OwnedSingleCallHostLease.acquire(self._pin, self.authority)
@@ -197,11 +233,14 @@ class NativeHost(PreparedSingleCallHost):
             competing.close()
             raise AssertionError("competing original host lease accepted")
         assert self.lease.admit(self._pin) == "fresh"
-        self.inputs = DeliveredSingleCallInputs.deliver(
-            self._pin, SingleCallPlan.model_validate_json(json.dumps(custody)),
-            SecretStr(token), self.lease)
-        self.owns_inputs = True
-        self._authority = self.inputs
+
+    @property
+    def fault(self):
+        return self._allocator.fault
+
+    def run_session(self):
+        assert self.session is not None
+        return self.session.run()
 
     @property
     def started(self):
@@ -215,6 +254,8 @@ class NativeHost(PreparedSingleCallHost):
                         for role, owner in self._owners.items())
 
     def stop(self, role):
+        if self.session is not None and self.session._closed:
+            raise AssertionError("closed original handles cannot provide a new stop confirmation")
         clean = super().stop(role)
         owner = self._owners.get(role)
         if owner is not None and owner.collected_status is not None and role in self.processes:
@@ -225,7 +266,13 @@ class NativeHost(PreparedSingleCallHost):
 
     def close(self):
         try:
-            assert super().close(), "shared host original cleanup unconfirmed"
+            if self.session is None:
+                assert super().close(), "shared host original cleanup unconfirmed"
+            elif not self.session._closed:
+                assert self.session.close(), "assembled host original cleanup unconfirmed"
+            for role, owner in self._owners.items():
+                if owner.collected_status is not None and role in self.processes:
+                    self.processes[role].returncode = owner.collected_status.exit_code
         finally:
             # Independent fixture teardown only, AFTER checking product cleanup.
             # Every path is attempted, even if an earlier emergency cleanup fails.
