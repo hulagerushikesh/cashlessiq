@@ -14,7 +14,7 @@ CREATE TABLE {history}.installation (
     enabled boolean NOT NULL DEFAULT false
 );
 CREATE TABLE {history}.principal (
-    channel text PRIMARY KEY CHECK (channel IN ('writer','recovery')),
+    channel text PRIMARY KEY CHECK (channel IN ('writer','recovery','host')),
     login_oid oid NOT NULL UNIQUE,
     login_name name NOT NULL UNIQUE,
     enabled boolean NOT NULL DEFAULT false
