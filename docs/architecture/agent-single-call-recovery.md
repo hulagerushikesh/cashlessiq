@@ -1,5 +1,54 @@
 # Retained single-call history comparison — 29 November 2026
 
+## Prepared host and SQL enforcement — 30 November 2026
+
+The assembled `OwnedSingleCallSession` samples independently current host
+authority before runtime access and through the runtime/lease/input checks at
+each role's START gate. Observed recovery permanently fences that session;
+restored ready history and a matching read-only runtime do not override it. Its
+whole original ownership chain is closed after one run. This enforces an upstream
+recovery classification locally; no independent latest-history/restore detector
+or off-host retention service has been implemented.
+
+The inactive `single-call.sql` review package adds a separate, disabled-by-default
+`recovery_principal` and `quarantine(text)` command. Only a separately admitted
+operator login may receive that command. It checks the current database OID/name,
+exact original full pin/database/epoch/operation, recovery login OID/name, absence
+of elevated privileges or role memberships, and separation from custody,
+clinical and API reader identities. Ordinary role runners receive no new grant.
+No migration, login, credential or live operator is provisioned by this change.
+
+Quarantine locks installation then authorization, commits installation disabled
+and terminally quarantined, and disables authorization without changing its phase,
+timestamps, saved comparison or accounting/history. The installation latch cannot
+be cleared, enabled, deleted or rewritten through ordinary table updates after
+commit. Checkpoint/publication/advisory reads all refuse it. Re-enabling just the
+authorization cannot bypass the latch. A separately authenticated later denial
+may be idempotent; no command enables a quarantined installation or refunds units.
+
+`ciq_api.agent_single_call_quarantine.quarantine_single_call` uses a fixed SQL
+selector and a trusted dedicated engine, validates the exact disabled ACK and
+waits for the transaction context to commit. No automatic retry or alternate
+engine is used. Invalid ACK/failed or ambiguous commit produces a fixed error;
+it does not prove rollback. Cancellation remains cancellation. Connection identity,
+engine/credential provenance and external connect/lock/statement bounds remain
+the trusted operator's responsibility.
+
+`assess_quarantined_single_call` commits that denial **before** reading independent
+retained evidence or current history. Missing/invalid baseline, capture failure,
+held/quarantined assessments and cancellation cannot undo the already committed
+latch. A lost commit ACK prevents assessment and keeps host admission denied.
+Both assessment outcomes continue to hold the full allowance and forbid dispatch.
+
+This is an explicit prepared recovery procedure, not an automatic restore hook.
+Before using it, the operator must deny host admission, retire original roles and
+exclude writers/ingress. Work already admitted under an earlier transaction may
+finish before the latch obtains its outer lock; quarantine cannot retract an
+issued provider call. A privileged administrator can bypass triggers, and an old
+database restore can erase the local latch. Independent latest-history custody,
+classification of every restored host, enforcement before ingress and supervised
+operator execution remain required. Local SQL state is never rollback proof.
+
 `ciq_api.agent_single_call_recovery` compares a private SQLite image against
 separately retained evidence for the exact full reviewed call pin. It has no
 entry point, path selector, filesystem writer, provisioner, transport or runner.

@@ -44,6 +44,7 @@ from ciq_api import agent_single_call_product as product
 from ciq_api.agent_contracts import AgentContext, AgentContractError, canonical_json
 from ciq_api.agent_provider_peer import ReviewedProviderPeerClient
 from ciq_api.agent_single_call_peer import SingleCallReceiptClient
+from ciq_api.agent_single_call_quarantine import quarantine_single_call
 from ciq_api.agent_single_call_results import single_call_result
 from ciq_api.models import Membership
 from ciq_api.mvp_models import CaseInputRevision, MvpEvent, SubmittedCase
@@ -666,3 +667,151 @@ def test_human_policy_rejection_after_dispatch_blocks_publication(integrated):
         ))
     denied(run.publish)
     assert rows(s) == ("checkpointed", 0)
+
+
+@pytest.fixture
+def recovery_operator(ready):
+    """Separate synthetic identity, granted only the fixed quarantine command."""
+    s, runtime = ready, None
+    name, password = "ciq_recovery_" + uuid4().hex[:24], uuid4().hex
+    try:
+        with s.admin.begin() as db:
+            raw = db.connection.driver_connection
+            raw.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}")
+                .format(sql.Identifier(name), sql.Literal(password)))
+            raw.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}")
+                .format(sql.Identifier(s.admin.url.database), sql.Identifier(name)))
+            raw.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}")
+                .format(sql.Identifier(s.schema), sql.Identifier(name)))
+            raw.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {}.quarantine(text) TO {}")
+                .format(sql.Identifier(s.schema), sql.Identifier(name)))
+            raw.execute(sql.SQL("INSERT INTO {}.recovery_principal"
+                "(slot,login_oid,login_name,enabled) "
+                "SELECT 1,oid,rolname,true FROM pg_roles WHERE rolname=%s")
+                .format(sql.Identifier(s.schema)), (name,))
+        runtime = create_engine(s.admin.url.set(username=name, password=password), connect_args={
+            "connect_timeout": 3,
+            "options": "-cstatement_timeout=5000 -clock_timeout=2000 "
+                       "-cidle_in_transaction_session_timeout=8000",
+        })
+        yield SimpleNamespace(target=s, runtime=runtime, name=name)
+    finally:
+        if runtime is not None:
+            runtime.dispose()
+        with s.admin.begin() as db:
+            raw = db.connection.driver_connection
+            raw.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(name)))
+            raw.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(name)))
+
+
+def quarantine(operator):
+    with operator.runtime.begin() as db:
+        return db.scalar(text(f'SELECT "{operator.target.schema}".quarantine(:pin)'),
+                         {"pin": operator.target.pin.canonical()})
+
+
+@pytest.mark.parametrize("phase", ["staged", "checkpointed", "published"])
+def test_recovery_latch_preserves_phase_evidence_and_is_terminal(
+    recovery_operator, integrated, phase,
+):
+    op, (s, a) = recovery_operator, integrated
+    if phase != "staged":
+        call = make(s, a)
+        call.dispatch()
+        if phase == "published":
+            call.publish()
+    before, history, calls = rows(s), a.journal.status(), len(a.state["calls"])
+    answer = quarantine(op)
+    assert answer == {"protocol": "single-call-sql-quarantine-v1", "pin": s.pin.canonical(),
+                      "activation": "disabled", "dispatch_allowed": False, "quarantined": True}
+    assert quarantine(op) == answer  # Explicit later denial is idempotent, never a reissue.
+    assert rows(s) == before and a.journal.status() == history
+    with s.admin.connect() as db:
+        status = db.execute(text(
+            f'SELECT enabled,quarantined FROM "{s.schema}".installation')).one()
+        assert status == (False, True)
+    for statement in (
+        'SET enabled=true', 'SET quarantined=false', 'SET enabled=true,quarantined=false',
+        f"SET epoch_id='{uuid4()}'",
+    ):
+        with pytest.raises(DBAPIError), s.admin.begin() as db:
+            db.execute(text(f'UPDATE "{s.schema}".installation {statement}'))
+    with pytest.raises(DBAPIError), s.admin.begin() as db:
+        db.execute(text(f'DELETE FROM "{s.schema}".installation'))
+    # Re-enabling authorization alone cannot bypass the installation latch.
+    with s.admin.begin() as db:
+        db.execute(text(f'UPDATE "{s.schema}".authorization SET enabled=true'))
+    for command in ("checkpoint", "publication_context"):
+        with pytest.raises(DBAPIError):
+            invoke(s, command)
+    denied(make(s, a).run)
+    assert rows(s) == before and a.journal.status() == history and len(a.state["calls"]) == calls
+
+
+def test_recovery_between_issue_and_publication_blocks_pending_advisory(
+    recovery_operator, integrated,
+):
+    s, a = integrated
+    call = make(s, a)
+    call.dispatch()
+    history = a.journal.status()
+    quarantine(recovery_operator)
+    denied(call.publish)
+    assert rows(s) == ("checkpointed", 0)
+    assert a.journal.status() == history and history.uncertain_units == s.pin.reserved_units
+    assert len(a.state["calls"]) == 1
+
+
+@pytest.mark.parametrize("fault", ["disabled", "oid", "name", "inherit", "member", "wrong-pin"])
+def test_recovery_requires_original_operator_identity_and_exact_pin(recovery_operator, fault):
+    op, extra = recovery_operator, "ciq_quarantine_extra_" + uuid4().hex[:20]
+    s = op.target
+    try:
+        with s.admin.begin() as db:
+            if fault in ("disabled", "oid", "name"):
+                change = {"disabled": "enabled=false", "oid": "login_oid=0",
+                          "name": "login_name='missing'"}[fault]
+                db.execute(text(f'UPDATE "{s.schema}".recovery_principal SET {change}'))
+            elif fault in ("inherit", "member"):
+                raw = db.connection.driver_connection
+                if fault == "inherit":
+                    raw.execute(sql.SQL("ALTER ROLE {} INHERIT").format(sql.Identifier(op.name)))
+                else:
+                    raw.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(extra)))
+                    raw.execute(sql.SQL("GRANT {} TO {}")
+                        .format(sql.Identifier(extra), sql.Identifier(op.name)))
+        with pytest.raises(DBAPIError), op.runtime.begin() as db:
+            pin = s.pin.canonical() + " " if fault == "wrong-pin" else s.pin.canonical()
+            db.scalar(text(f'SELECT "{s.schema}".quarantine(:pin)'), {"pin": pin})
+        with s.admin.connect() as db:
+            assert db.scalar(text(f'SELECT quarantined FROM "{s.schema}".installation')) is False
+    finally:
+        if fault == "member":
+            with s.admin.begin() as db:
+                db.connection.driver_connection.execute(sql.SQL("DROP ROLE {}")
+                    .format(sql.Identifier(extra)))
+
+
+def test_quarantine_is_not_a_custody_or_clinical_capability(recovery_operator):
+    op, s = recovery_operator, recovery_operator.target
+    for connection_engine in (s.runtime, s.scope.runtime):
+        with pytest.raises(DBAPIError), connection_engine.begin() as db:
+            db.scalar(text(f'SELECT "{s.schema}".quarantine(:pin)'), {"pin": s.pin.canonical()})
+    for statement in (f'SELECT "{s.schema}".checkpoint(:operation)',
+                      f'SELECT * FROM "{s.schema}".authorization',
+                      f'UPDATE "{s.schema}".installation SET enabled=true',
+                      f'SET ROLE "{s.login}"'):
+        with pytest.raises(DBAPIError), op.runtime.begin() as db:
+            db.execute(text(statement), {"operation": s.pin.operation_id})
+
+
+@pytest.mark.parametrize("installed", ["fixed-schema"], indirect=True)
+@pytest.mark.parametrize("single_call_material", ["pinned"], indirect=True)
+def test_actual_recovery_operator_commits_fixed_python_command(recovery_operator):
+    s = recovery_operator.target
+    assert quarantine_single_call(recovery_operator.runtime, s.pin) is None
+    with s.admin.connect() as db:
+        status = db.execute(text(
+            f'SELECT enabled,quarantined FROM "{s.schema}".installation')).one()
+        assert status == (False, True)

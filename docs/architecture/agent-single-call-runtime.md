@@ -1,5 +1,24 @@
 # Prepared manual single-call entries — 27 November 2026
 
+The next native acceptance extension assembles runtime -> original coordinator
+lease -> private inputs -> shared host through `OwnedSingleCallSession`. The
+guarded fixture now owns a dedicated tmpfs in a private mount namespace and
+remounts the actual filesystem read-only before runtime review/admission. All
+installed interpreter/dependency/native files are within the existing inventory
+scope; public changing test expectations live outside that runtime. Per-scenario
+trust/DNS/fault hooks are written only between retired sessions. No inventory
+limit, launch deadline, provider timeout or cleanup bound is increased.
+
+Twenty-four scenarios retain the prior twenty journeys and add writeability loss
+during provider allocation plus independent recovery signals at receipt/provider/
+custody allocation. These must stop before the affected original START gate,
+without a receipt issue, provider connection, SQL publication or human mutation.
+An exact-source passing CI run is required before recording this extension as
+accepted. The fixture's authority, selected inventory and wheel anchor are still
+synthetic; its Popen allocator is not externally supervised production allocation.
+It establishes real kernel/read-only/runtime composition with the full journey,
+not independent build/OS provenance or production activation.
+
 Three entries now wire the tested components. **No installer, service unit,
 application route or generic worker selects them.** This is source preparation,
 not an installed supervisor or approval to activate a provider.
@@ -150,6 +169,6 @@ dummy public files on invocation-owned tmpfs inside a private mount namespace.
 It checks actual read-only-bind refusal, filesystem read-only enforcement,
 original lease composition, remount loss, nested mounts and byte-identical
 overmounts. It executes no installed code and has synthetic release/consent
-anchors. This probe is separate from the twenty native runner/SQL/history/TLS
+anchors. This probe is separate from the native runner/SQL/history/TLS
 scenarios; it does not establish their production runtime admission. Exact-source
 CI must pass before claiming kernel acceptance.

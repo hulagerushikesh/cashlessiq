@@ -15,8 +15,29 @@ CREATE TABLE {calls}.installation (
     database_name name NOT NULL,
     database_id uuid NOT NULL,
     epoch_id uuid NOT NULL,
-    enabled boolean NOT NULL DEFAULT false
+    enabled boolean NOT NULL DEFAULT false,
+    quarantined boolean NOT NULL DEFAULT false,
+    CHECK (NOT (enabled AND quarantined))
 );
+
+-- A committed recovery latch is terminal for this installation. No prepared
+-- command clears it. An administrator/restore can still bypass local SQL, so
+-- independently retained history and admission before ingress remain mandatory.
+CREATE FUNCTION {calls}._installation_forward_only() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $installation_guard$
+BEGIN
+    IF TG_OP <> 'UPDATE'
+       OR (OLD.quarantined AND (NOT NEW.quarantined OR NEW.enabled
+          OR to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD))) THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
+    END IF;
+    RETURN NEW;
+END;
+$installation_guard$;
+ALTER FUNCTION {calls}._installation_forward_only() OWNER TO {owner};
+REVOKE ALL ON FUNCTION {calls}._installation_forward_only() FROM PUBLIC;
+CREATE TRIGGER installation_forward_only BEFORE UPDATE OR DELETE ON {calls}.installation
+    FOR EACH ROW EXECUTE FUNCTION {calls}._installation_forward_only();
 CREATE TABLE {calls}.authorization (
     slot integer PRIMARY KEY REFERENCES {calls}.installation(slot) CHECK (slot = 1),
     operation_id uuid NOT NULL UNIQUE,
@@ -60,6 +81,63 @@ ALTER TABLE {calls}.installation OWNER TO {owner};
 ALTER TABLE {calls}.authorization OWNER TO {owner};
 ALTER TABLE {calls}.comparison OWNER TO {owner};
 REVOKE ALL ON ALL TABLES IN SCHEMA {calls} FROM PUBLIC;
+
+-- Separate manually admitted operator login. Never grant this command/table to
+-- custody, clinical, API, generic jobs or any role runner. Disabled by default.
+CREATE TABLE {calls}.recovery_principal (
+    slot integer PRIMARY KEY REFERENCES {calls}.installation(slot) CHECK (slot = 1),
+    login_oid oid NOT NULL UNIQUE,
+    login_name name NOT NULL UNIQUE,
+    enabled boolean NOT NULL DEFAULT false
+);
+ALTER TABLE {calls}.recovery_principal OWNER TO {owner};
+REVOKE ALL ON TABLE {calls}.recovery_principal FROM PUBLIC;
+
+CREATE FUNCTION {calls}.quarantine(p_pin text) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER PARALLEL UNSAFE
+SET search_path = pg_catalog, pg_temp SET row_security = on SET lock_timeout = '2s'
+AS $quarantine$
+DECLARE installation record; call_value record;
+BEGIN
+    -- Same outer lock order as dispatch/publication. A transaction already
+    -- admitted may finish first; quarantine ACK never retracts earlier I/O.
+    SELECT i.* INTO installation FROM {calls}.installation i
+      JOIN pg_catalog.pg_database d ON d.oid=i.database_oid AND d.datname=i.database_name
+      WHERE i.slot=1 AND d.datname=current_database() FOR UPDATE OF i;
+    IF NOT FOUND OR octet_length(p_pin) NOT BETWEEN 1 AND 4096 THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
+    END IF;
+    PERFORM 1 FROM {calls}.recovery_principal p
+      JOIN pg_catalog.pg_roles r ON r.oid=p.login_oid AND r.rolname=p.login_name
+      WHERE p.slot=1 AND p.enabled AND r.rolname=session_user AND r.rolcanlogin
+        AND NOT r.rolinherit
+        AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+                        WHERE m.member=r.oid OR m.roleid=r.oid)
+        AND NOT EXISTS (SELECT 1 FROM {calls}.reader v WHERE v.login_oid=r.oid)
+      FOR SHARE OF p;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
+    END IF;
+    SELECT a.* INTO call_value FROM {calls}.authorization a
+      WHERE a.slot=1 AND a.pin=p_pin AND a.custody_oid <> a.clinical_oid
+        AND a.custody_oid <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname=session_user)
+        AND a.clinical_oid <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname=session_user)
+      FOR UPDATE OF a;
+    IF NOT FOUND OR (p_pin::jsonb->>'database_id'=installation.database_id::text
+        AND p_pin::jsonb->>'epoch_id'=installation.epoch_id::text
+        AND p_pin::jsonb->>'operation_id'=call_value.operation_id::text) IS DISTINCT FROM true THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
+    END IF;
+    UPDATE {calls}.installation SET enabled=false, quarantined=true WHERE slot=1;
+    UPDATE {calls}.authorization SET enabled=false WHERE slot=1;
+    -- Retain phase, timestamps, comparison and all accounting/history unchanged.
+    RETURN jsonb_build_object('protocol','single-call-sql-quarantine-v1',
+      'pin',p_pin,'activation','disabled','dispatch_allowed',false,'quarantined',true);
+END;
+$quarantine$;
+ALTER FUNCTION {calls}.quarantine(text) OWNER TO {owner};
+REVOKE ALL ON FUNCTION {calls}.quarantine(text) FROM PUBLIC;
 
 CREATE FUNCTION {calls}._forward_only() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $immutable$
@@ -106,7 +184,8 @@ BEGIN
     -- and a reviewed restore/quarantine procedure remain mandatory.
     SELECT i.* INTO installation FROM {calls}.installation i
       JOIN pg_catalog.pg_database d ON d.oid = i.database_oid AND d.datname = i.database_name
-      WHERE i.slot = 1 AND i.enabled AND d.datname = current_database() FOR SHARE OF i;
+      WHERE i.slot = 1 AND i.enabled AND NOT i.quarantined
+        AND d.datname = current_database() FOR SHARE OF i;
     IF NOT FOUND THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
     END IF;
@@ -255,7 +334,7 @@ BEGIN
       JOIN pg_catalog.pg_roles r ON r.oid = v.login_oid AND r.rolname = v.login_name
       JOIN {calls}.authorization a ON a.slot = i.slot AND a.enabled
       LEFT JOIN {calls}.comparison c ON c.operation_id = a.operation_id
-      WHERE i.slot = 1 AND i.enabled AND d.datname = current_database()
+      WHERE i.slot = 1 AND i.enabled AND NOT i.quarantined AND d.datname = current_database()
         AND r.rolname = session_user AND r.rolcanlogin AND NOT r.rolinherit
         AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
         AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid)
