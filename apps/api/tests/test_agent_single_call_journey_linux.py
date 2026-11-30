@@ -241,6 +241,7 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         assert result.cleanup_confirmed and all(host.quiescent(role) for role in supervisor.ROLES)
         assert result.outcome == ("published" if fault is None else "unavailable"), (
             "runner/SQL outcome mismatch (redacted): " + str(fault) + ": " + result.outcome
+            + (": " + host.diagnostic() if native else "")
         )
         assert host.started == list(supervisor.ROLES)
         not_issued = fault in ("database-identity", "disabled-sql")

@@ -57,28 +57,35 @@ def prepare_runtime(root, payload):
     # the unprivileged actual role/worker modules. Failure emits no diagnostics.
     (lib / "sitecustomize.py").write_text('''
 import os
+stage=0
 try:
     import json
     from pathlib import Path
     expected=json.loads(Path('/opt/cashlessiq-agent/expected.json').read_text())
+    stage=1
     group=Path('/proc/self/cgroup').read_text().strip()
     role=next(role for role,name in expected['groups'].items()
               if group=='0::/system.slice/'+name)
     uid={'custody':53002,'receipt':53003,'provider':53004}[role]
+    stage=2
     assert os.geteuid() in (0,uid)
+    stage=3
     assert (os.readlink('/proc/self/ns/net')!=expected['network'])==(role=='receipt')
+    stage=4
     assert all(os.statvfs(path).f_flag & os.ST_RDONLY for path in
                ('/','/tmp','/opt/cashlessiq-agent','/sys/fs/cgroup'))
+    stage=5
     for path in ('/run/ciq-agent-single-call/ipc',
                  '/var/lib/cashlessiq-agent/single-call/retained',
                  '/run/ciq-agent-provider/ipc'):
         writable=(role=='receipt' and 'ciq-agent-provider' not in path
                   or role=='provider' and 'ciq-agent-provider' in path)
         assert bool(os.statvfs(path).f_flag & os.ST_RDONLY) != writable
+    stage=6
     assert all(int(fd)<3 or not Path('/proc/self/fd/'+fd).exists()
                for fd in os.listdir('/proc/self/fd'))
 except BaseException:
-    os._exit(118)
+    os._exit(110+stage)  # Fixed public checkpoint only; no private exception text.
 ''')
     native = RUNTIME / "native"
     native.mkdir(mode=0o700)
@@ -122,6 +129,10 @@ class NativeHost:
 
     def check(self):
         return True  # NEVER represents current owner consent or installed admission.
+
+    def diagnostic(self):
+        return ",".join(role + ":" + str(self.owners[role].collected_status)
+                        for role in self.started)
 
     def quiescent(self, role):
         return role not in self.owners or self.owners[role]._group.quiescent()
