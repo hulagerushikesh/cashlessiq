@@ -10,9 +10,10 @@ from typing import Literal
 
 from pydantic import Field
 
-from ciq_api.agent_claim_runner import _alarm, guard_process
 from ciq_api.agent_contracts import ImmutableContract, canonical_json
 from ciq_api.agent_private_file import private_object, read_private, require
+from ciq_api.agent_process_guard import alarm as _alarm
+from ciq_api.agent_process_guard import guard_process
 from ciq_api.agent_single_call_journal import ReviewedCallPin, SingleCallJournal
 from ciq_api.agent_single_call_peer import RECEIPT_UID, SingleCallReceiptPeer, _guard
 

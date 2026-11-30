@@ -20,6 +20,8 @@ from sqlalchemy.pool import NullPool
 
 from ciq_api.agent_contracts import ImmutableContract
 from ciq_api.agent_controller_reservation import ControllerReservation
+from ciq_api.agent_process_guard import alarm as _alarm
+from ciq_api.agent_process_guard import guard_process
 
 PLAN = Path("/run/ciq-agent-claim/claim.json")
 MAX_PLAN = 8192
@@ -102,21 +104,6 @@ def read_plan():
     return ClaimPlan.model_validate(value)
 
 
-def guard_process():
-    _require(sys.platform == "linux" and sys.flags.isolated and sys.dont_write_bytecode
-             and len(sys.argv) == 1)
-    uid, gid = os.getuid(), os.getgid()
-    _require(uid > 0 and gid > 0 and os.getresuid() == (uid,) * 3
-             and os.getresgid() == (gid,) * 3 and set(os.getgroups()) <= {gid})
-    # libpq/Python/cloud configuration cannot supply implicit alternate identities.
-    # CPython can add LC_CTYPE itself while coercing the initial C locale.
-    _require(set(os.environ) <= {"PATH", "LANG", "LC_ALL", "LC_CTYPE"})
-    status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines())
-    _require(status["NoNewPrivs"].strip() == "1" and all(
-        int(status[key].strip(), 16) == 0 for key in ("CapInh", "CapPrm", "CapEff", "CapAmb")
-    ))
-
-
 def _identity(raw, plan):
     # On EVERY physical connection, before SQLAlchemy can expose it to a claim.
     # Pinned names alone cannot adopt a replaced same-name login/database.
@@ -154,10 +141,6 @@ def claim_once(plan):
         )
     finally:
         engine.dispose()
-
-
-def _alarm(_signum, _frame):
-    raise TimeoutError
 
 
 def main():

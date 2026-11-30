@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +12,27 @@ from single_call_fixtures import call_material
 from ciq_api import agent_single_call_provider_runner as provider
 from ciq_api import agent_single_call_receipt_runner as receipt
 from ciq_api import agent_single_call_runner as custody
+
+
+@pytest.mark.parametrize("role", ["receipt", "provider"])
+def test_peer_startup_never_imports_clinical_database_or_fake_ledger(role):
+    # A fresh interpreter prevents earlier tests' imported modules hiding the
+    # dependency. No runner main, process guard, credential or network is invoked.
+    code = f"""
+import importlib.abc, sys
+class DenyDatabase(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in ('sqlalchemy', 'psycopg', 'psycopg_binary'):
+            raise AssertionError('peer startup imported database stack')
+sys.meta_path.insert(0, DenyDatabase())
+import ciq_api.agent_single_call_{role}_runner
+assert 'ciq_api.agent_claim_runner' not in sys.modules
+assert 'ciq_api.agent_ledger' not in sys.modules
+assert 'ciq_api.agent_admission' not in sys.modules
+"""
+    result = subprocess.run((sys.executable, "-I", "-B", "-c", code),
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    assert result.returncode == 0 and result.stdout == result.stderr == b""
 
 
 @pytest.fixture

@@ -13,9 +13,10 @@ import signal
 import sys
 from contextlib import suppress
 
-from ciq_api.agent_claim_runner import _alarm, guard_process
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_private_file import private_object, require
+from ciq_api.agent_process_guard import alarm as _alarm
+from ciq_api.agent_process_guard import guard_process
 from ciq_api.agent_provider_identity import PLAN, _guard
 from ciq_api.agent_provider_peer import ReviewedProviderPeer
 from ciq_api.agent_single_call_journal import ReviewedCallPin

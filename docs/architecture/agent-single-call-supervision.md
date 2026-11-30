@@ -260,7 +260,15 @@ by itself the initial failure cause. The coordinator retains no exception,
 traceback, frame locals or arbitrary private diagnostic, and this source location
 never affects admission, retry, process bounds or cleanup decisions. Initial
 acceptance reproduced the earlier receipt-only startup failure; its cause must
-remain unconfirmed until these earlier checkpoints establish it.
+not be inferred from the later exit code. The added checkpoint caught a receipt
+readiness timeout at the unchanged three-second gate. Receipt/provider imported
+the clinical claim's SQLAlchemy and fake-ledger stack merely for process guard
+helpers. Those unchanged guards now live in the stdlib-only
+`agent_process_guard` module, reused by the legacy claim and both native peers.
+Fresh-interpreter import tripwires reject SQL/ledger dependencies in peer startup.
+This removes unnecessary startup work without increasing readiness time, resource
+limits or retries. Earlier failures without pre-cleanup checkpoints remain
+unconfirmed; exact-revision native acceptance is still required.
 
 The authority remains synthetic in CI. This helper does not authenticate the
 credential source, actual provider identity, current consent, exclusive host
