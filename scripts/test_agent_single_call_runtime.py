@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -70,6 +71,26 @@ def failure_coordinates(error):
     return points[-6:]
 
 
+def protect_fixture_opt(cleanup):
+    """Private namespace only: do not chmod/chown the runner's shared /opt.
+
+    Hosted runner /opt is writable by its runner user. Preserve tool visibility
+    through an original bind alias, then shadow only this child's /opt with a
+    fresh protected tmpfs. These tool aliases are outside runtime attestation.
+    """
+    base = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="ciq-runtime-opt-")))
+    original = base / "original"
+    original.mkdir(mode=0o755)
+    mount("--bind", "/opt", original)
+    cleanup.callback(unmount, original)
+    names = sorted(path.name for path in original.iterdir())
+    assert len(names) <= 64 and "cashlessiq-agent" not in names
+    mount("-t", "tmpfs", "-o", "size=1m,mode=755,nosuid,nodev", "ciq-private-opt", "/opt")
+    cleanup.callback(unmount, "/opt")
+    for name in names:
+        (Path("/opt") / name).symlink_to(original / name)
+
+
 def inside():
     assert os.readlink("/proc/self/ns/mnt") != os.environ["CIQ_RUNTIME_TEST_PARENT_MOUNT_NS"]
     sys.path.insert(0, str(ROOT / "apps/api/tests"))
@@ -89,6 +110,7 @@ def inside():
 
     authority = SyntheticAuthority()
     with ExitStack() as cleanup:
+        protect_fixture_opt(cleanup)
         INSTALL.mkdir(mode=0o755)
         cleanup.callback(INSTALL.rmdir)
         mount("-t", "tmpfs", "-o", "size=2m,mode=755,nosuid,nodev", "ciq-runtime-test", INSTALL)
