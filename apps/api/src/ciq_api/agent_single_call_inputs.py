@@ -12,12 +12,12 @@ import secrets
 import stat
 import sys
 from datetime import UTC, datetime
+from typing import Literal, Protocol
 
 from pydantic import SecretStr
 
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_https_transport import PinnedSinglePostHTTPS
-from ciq_api.agent_single_call_host import HostAuthority
 from ciq_api.agent_single_call_journal import ReviewedCallPin
 from ciq_api.agent_single_call_runner import SingleCallPlan
 
@@ -42,6 +42,21 @@ def identity(item):
             item.st_nlink, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
 
 
+class InputHostAuthority(Protocol):
+    """Trusted independent conditions, excluding this helper's input-file checks.
+
+    Before delivery: current exact-pin consent, exclusive host lease, immutable
+    installation/effective containment, original history, and exclusion of all
+    activation/same-UID writers. During use: current authority for the legal
+    original launch/history progression. A restored or uncertain host is never
+    fresh. Do not require these not-yet-delivered files in the underlying check:
+    the returned wrapper adds their original-file admission. This protocol
+    supplies no implementation and accepts no HTTP/IPC authority source.
+    """
+
+    def admit(self, pin: ReviewedCallPin) -> Literal["fresh", "recovery", "denied"]: ...
+
+
 class DeliveredSingleCallInputs:
     """Retain original published inodes; fresh checks never adopt replacements.
 
@@ -59,7 +74,7 @@ class DeliveredSingleCallInputs:
 
     @classmethod
     def deliver(cls, pin: ReviewedCallPin, custody: SingleCallPlan,
-                token: SecretStr, authority: HostAuthority):
+                token: SecretStr, authority: InputHostAuthority):
         """Publish once from protected in-memory material; never print/return it.
 
         The caller authenticates the source and actual credential/identity
@@ -224,7 +239,8 @@ class DeliveredSingleCallInputs:
             try:
                 os.close(fd)
             except BaseException as error:
-                if interrupted is None:
+                if (interrupted is None or (isinstance(interrupted, Exception)
+                                           and not isinstance(error, Exception))):
                     interrupted = error
         if interrupted is not None:
             if not isinstance(interrupted, Exception):

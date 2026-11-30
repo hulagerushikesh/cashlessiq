@@ -208,6 +208,10 @@ environment variable or supplied JSON selects a path, UID or executable. All
 material is validated before filesystem access: the custody pin must match,
 transport token/host rules must pass without a connection, fixed byte limits
 apply, and at least eighteen seconds must remain in the reviewed window.
+The underlying `InputHostAuthority` checks the independent conditions, excluding
+the not-yet-delivered private files; the returned wrapper adds that portion of
+admission. It is not the complete host authority asserting that absent input
+files already match. Its implementation remains a separate production gate.
 
 The helper opens and retains original, protected root-owned directory descriptors
 for `/`, `/run` and the three fixed plan parents. Parents must already exist;

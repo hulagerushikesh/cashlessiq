@@ -352,3 +352,19 @@ def test_close_releases_every_original_handle_after_one_close_error(setup, monke
         owned.close()
     assert_released(s)
     assert owned.admit(s.pin) == "denied" and all(path.exists() for path in s.paths)
+
+
+def test_cleanup_cancellation_is_not_hidden_by_an_earlier_ordinary_close_fault(setup, monkeypatch):
+    s = setup
+    owned = deliver(s)
+    first, second = owned._files[-1][2], owned._files[-2][2]
+    def close(fd):
+        os.close(fd)
+        if fd == first:
+            raise OSError("PRIVATE")
+        if fd == second:
+            raise KeyboardInterrupt()
+    monkeypatch.setattr(s.fs, "close", close)
+    with pytest.raises(KeyboardInterrupt):
+        owned.close()
+    assert_released(s)
