@@ -29,6 +29,14 @@ from single_call_fixtures import call_material
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 from test_agent_controller_capture import EXPECTED
+from test_agent_controller_capture import controller_database as controller_database
+from test_agent_controller_capture import engine as engine
+from test_agent_controller_capture import scope as scope
+from test_agent_controller_capture import setup as setup
+from test_agent_single_call_product_linux import installed as installed
+from test_agent_single_call_product_linux import ready as ready
+from test_agent_single_call_product_linux import recovery_operator as recovery_operator
+from test_agent_single_call_product_linux import single_call_material as single_call_material
 
 from ciq_api import agent_single_call_history_store as m
 from ciq_api import agent_single_call_recovery as recovery
@@ -331,3 +339,46 @@ def test_restore_product_database_from_real_template_does_not_restore_history(st
         with s.root.connect() as db:
             for database in (product, backup):
                 db.execute(text(f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)'))
+
+
+@pytest.mark.parametrize("single_call_material", ["v2"], indirect=True)
+@pytest.mark.parametrize("installed", ["fixed-schema"], indirect=True)
+@pytest.mark.parametrize("store", ["product"], indirect=True)
+@pytest.mark.parametrize("has_baseline", [False, True])
+def test_independent_fence_and_product_quarantine_precede_latest_history_capture(
+        recovery_operator, store, has_baseline):
+    from ciq_api import agent_single_call_history_store as history
+    from ciq_api.agent_single_call_recovery import RecoveryAssessment
+    op, independent = recovery_operator, store
+    s = op.target
+    assert independent.pin == s.pin
+    assert independent.admin.url.database != s.admin.url.database
+    if has_baseline:
+        for index, record in enumerate(independent.records):
+            history.append_single_call_history(independent.engines["writer"], s.pin,
+                store_id=independent.store_id, record=record,
+                previous_sha256=(None if index == 0 else
+                                 recovery.digest(independent.records[index-1])))
+    # Simulate old local ready history; current product SQL is still enabled.
+    independent.journal.path.write_bytes(independent.ready_image)
+    fd = os.open(independent.journal.directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        def recover():
+            return history.assess_independently_quarantined_single_call(
+                independent.engines["recovery"], op.runtime, s.pin,
+                store_id=independent.store_id, journal_directory_fd=fd,
+                journal_owner_uid=os.getuid())
+        if has_baseline:
+            assert recover() == RecoveryAssessment("quarantined", s.pin.reserved_units)
+        else:
+            with pytest.raises(ValueError, match="^"+history.ERROR+"$"):
+                recover()
+    finally:
+        os.close(fd)
+    with independent.admin.begin() as db:
+        assert db.scalar(text("SELECT fenced FROM ciq_agent_history.attempt")) is True
+    with s.admin.begin() as db:
+        assert db.execute(text("SELECT enabled,quarantined "
+            "FROM ciq_agent_single_call.installation")).one() == (False, True)
+        assert db.scalar(text("SELECT enabled FROM ciq_agent_single_call.authorization")) is False
+    assert independent.journal.path.read_bytes() == independent.ready_image
