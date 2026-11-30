@@ -95,3 +95,61 @@ clock/elapsed limits and all-role cleanup through a trusted adapter contract.
 It includes no installed host adapter or activation path. Disposable Linux tests
 compose the actual three runner entries with substituted SQL/HTTPS work; they do
 not establish installed host containment or off-host recovery.
+
+## Retained installed-runtime admission — 30 November 2026
+
+`OwnedSingleCallRuntime` adds a nonexecuting admission layer beneath original
+coordinator ownership. The intended composition is independent trusted authority
+→ original runtime → original coordinator lease → original private inputs →
+shared host. Close the runtime last, after all process/input/lease cleanup. No
+installed entry, unit, route or allocator selects this layer yet.
+
+The trusted caller supplies the independently selected revision, wheel/native
+manifest digests, complete public inventory bytes and its separately selected
+SHA-256. Incoming bytes select no filesystem paths or expected values. The
+record's size/type/digest and canonical v2 call pin are checked before authority
+or filesystem access. Current exact-pin authority is required before inspection,
+after inspection and around every later admission check. A matching checksum
+does not authenticate a build, consent or latest history.
+
+The same bounded inventory reader now serves the existing offline verifier and
+installed admission. It preserves the existing `agent-installed-runtime-v1`
+format and scope: interpreter, venv, install receipt and native files, including
+contained links and exact public content/modes. Host-preparation metadata remains
+outside runtime attestation. No installed interpreter or module is executed.
+
+On Linux root, admission retains original no-follow, close-on-exec directory
+handles for `/`, `/opt` and `/opt/cashlessiq-agent`, the creator PID and mount
+namespace. It requires one exact mount at the fixed runtime root with root `/`,
+read-only/nosuid/nodev mount flags, a **read-only underlying filesystem**, original
+descriptor mount ID and no nested runtime mounts. A read-only bind over writable
+storage fails: writes through another alias would otherwise invalidate an
+inventory without changing the read-only bind's flags. The reader compares the
+complete canonical inventory with the independent record between original-mount
+checks. No mount or permission is changed by the admission object.
+
+Later checks retain the original ancestor/inode/protection, mount namespace and
+mount record; require read-only status; and open a temporary no-follow path
+handle to compare both its inode **and mount ID** with the retained description.
+An overmount may expose the same inode while changing its mount ID. Namespace,
+mount, protection, pin, time, PID or enclosing-authority loss permanently fences
+the object. Repairing flags or exposing the old mount again cannot revive it.
+Every owned handle is released on errors/cancellation; explicit close attempts
+all handles, preserves cancellation and changes no evidence path.
+
+This checks an already prepared read-only installation. It does not create/seal
+an image, independently authenticate release provenance, admit OS loader/shared
+libraries/kernel/storage, prevent privileged remount/raw backing-store writes,
+or preempt a blocked OS/authority call. Serialized exclusive trusted root custody
+must exclude those writers and check/use races. Read-only storage by itself is
+neither production host admission nor consent.
+
+Offline tests compose the actual runtime wrapper beneath the actual coordinator
+lease. A separate explicitly opted-in disposable Linux probe creates only tiny
+dummy public files on invocation-owned tmpfs inside a private mount namespace.
+It checks actual read-only-bind refusal, filesystem read-only enforcement,
+original lease composition, remount loss, nested mounts and byte-identical
+overmounts. It executes no installed code and has synthetic release/consent
+anchors. This probe is separate from the twenty native runner/SQL/history/TLS
+scenarios; it does not establish their production runtime admission. Exact-source
+CI must pass before claiming kernel acceptance.
