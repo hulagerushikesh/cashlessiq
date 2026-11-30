@@ -1,5 +1,47 @@
 # Prepared single-call launch coordination — 27 November 2026
 
+## Assembled original host session — 30 November 2026
+
+`ciq_api.agent_single_call_session.OwnedSingleCallSession` now assembles the
+reviewed installed-runtime guard, original coordinator lease, private-input
+delivery and shared three-role host in that order. Trusted callers provide
+separately authenticated release anchors, exact reviewed pin, protected in-memory
+plans/credentials, an independently current host authority and externally bounded
+allocator. There is no CLI, application route, installed service or automatic
+activation path. This is reusable host integration code, not a complete admitted
+production host.
+
+Preparation samples independent authority before runtime access or publication.
+Every inner check continues through the same original session to that authority;
+any observed recovery, denial, invalid answer or fault permanently fences it.
+Matching runtime bytes, a local ready row or a held recovery assessment cannot
+override that decision. Recovery discovered after allocating a waiter is checked
+before its original START gate. Detection cannot retract a previously admitted
+provider call; original cleanup and fully held accounting remain necessary.
+
+Only the creator process may use this session. It retains each successfully
+transferred owner before acquiring the next. Failure/cancellation attempts every
+transferred cleanup in reverse: host roles, private input handles, original
+coordinator gate, installed-runtime handles last. Helpers remain responsible for
+their own partial acquisitions before transfer. No path is removed, repaired or
+adopted. Cleanup does not depend on an authority answer.
+
+`run()` consumes the session once and always closes that ownership chain. A
+cleanup failure changes the result to quarantined, including after an advisory
+was published; it never retracts publication or authorizes retry. Cancellation
+propagates after every cleanup attempt. A second run or a forked process is
+refused. Closed handles cannot establish a new quiescence confirmation. Source
+coordinates from the supervisor remain bounded public diagnostics without private
+exceptions or plans.
+
+The independent authority is still an integration requirement: no off-host
+latest-history service, consent issuer, restore detector or production external
+allocator is implemented here. A dishonest/stale upstream fresh answer remains
+unsafe, and a newly constructed session is not renewed consent. Root serialization,
+exclusion of remounters/nonparticipants, OS provenance, protected acquisition and
+external bounds must be established before any production entry selects this.
+The agent remains inactive.
+
 `ciq_api.agent_single_call_supervisor` coordinates one original attempt through
 an independently prepared trusted host adapter. It has no executable entry,
 process launcher, service installer, secret delivery, journal provisioning,
