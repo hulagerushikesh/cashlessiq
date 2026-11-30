@@ -143,13 +143,60 @@ Its separate 180-second test bound avoids adding scenarios to the older
 54-check sandbox's existing 300-second budget.
 
 This closes a composition gap when the exact-revision job passes. It does not
-establish a production `PreparedHost`: fixture `check()` remains synthetic
+establish a production `PreparedHost`: fixture admission remains synthetic
 authority, allocation syscalls still require production external bounds, and
 the test runtime uses CI dependencies plus explicit test hooks. Immutable
 installed admission, current consent/exclusive lease, credential delivery,
 independent latest-history retention and enforced recovery quarantine remain
 release gates. No service/application entry selects this fixture or activates
 provider work.
+
+### Shared host coordination and admission fencing — 30 November
+
+`ciq_api.agent_single_call_host.PreparedSingleCallHost` now supplies the shared
+supervisor/role coordination previously located only in the native fixture. It
+retains each original owner before preparation, accepts roles only once in the
+fixed receipt/provider/custody order, releases gate/output handoffs in `finally`,
+and accepts only an exact `True` allocation acknowledgment. It receives the
+original credential-checked waiter pidfd through the gate, then checks authority
+again immediately before START and after authorization. Fresh authority is also
+required around observations. Zero exit remains pending until both output EOFs
+and original group emptiness; a nonzero exit is never hidden as pending.
+
+The separate trusted `HostAuthority.admit(full_pin)` contract must freshly admit
+the exact original attempt. Only the exact string `fresh` is accepted. Recovery,
+denial, malformed values, authority failures, role faults and any stop permanently
+fence this adapter; a new coordinator or a later `fresh` response cannot reuse it.
+`recovery` is refused even if an offline assessment says history is held. This
+enforces the reported recovery classification at the coordination boundary; it
+does **not** detect a restored host, independently select latest evidence or make
+an authority implementation trustworthy. Revocation after START cannot retract
+an already issued request. SQL/history uncertainty remains retained, never reset.
+
+Stop/close never depend on live authority. They attempt every retained original
+owner in reverse order, including partially acknowledged allocation; unconfirmed
+cleanup remains quarantined. Cancellation is propagated after all cleanup and
+descriptor releases have been attempted. No cleanup removes history, plans,
+credentials or cgroup evidence, and released handles cannot supply a fresh cleanup
+confirmation. Independent fixture emergency removal is never counted as product
+cleanup evidence.
+
+The native journey now uses this shared adapter with an explicitly synthetic
+authority and a test-only `Popen` allocator. Six additional cases report recovery
+or denied admission before allocation, revoke admission after allocation of each
+of the three waiters but before its START, and lose the provider allocation ACK.
+Each requires original-owner cleanup, no TCP/HTTP request, unchanged ready
+receipt/SQL/human state and refusal by a new coordinator even after the fixture
+authority returns `fresh` again. All sixteen native scenarios and the offline
+shared-host suite must pass for the exact revision. The older ten-scenario
+runner/SQL/TLS sandbox remains unchanged at 54 combined checks.
+
+This module supplies neither a production authority nor a production allocator.
+Admission of immutable installed files/private credentials, current owner consent,
+exclusive lease, independent history provenance and externally bounded
+allocation/loader/kernel calls remain required. The fixture still uses public CI
+dependencies and explicit test hooks; no service or application route selects the
+shared adapter. A synthetic `fresh` answer is not evidence of those requirements.
 
 Still needed: a reviewed installed host adapter, distinct credential delivery,
 effective read-only filesystem/egress/cgroup policy, independent retained-history
