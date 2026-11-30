@@ -24,7 +24,29 @@ def main():
     from ciq_api.agent_single_call_launch import OwnedSingleCallLaunch
 
     destination, mode = Path(sys.argv[1]), sys.argv[2]
-    boundary = OwnedSingleCallBoundary.acquire()  # FIRST: before any test process allocation.
+    try:
+        boundary = OwnedSingleCallBoundary.acquire()  # FIRST: before test allocation.
+    except BaseException as error:
+        # Public synthetic fixture only: report source coordinates and fixed
+        # manager properties, not arbitrary exception text/private application state.
+        from ciq_api.agent_single_call_boundary import DYNAMIC, POLICY, membership
+        context = error
+        for _ in range(4):
+            if context is None:
+                break
+            trace = context.__traceback__
+            while trace is not None:
+                print('BOUNDARY_COORD', Path(trace.tb_frame.f_code.co_filename).name,
+                      trace.tb_lineno, flush=True)
+                trace = trace.tb_next
+            context = context.__context__
+        unit = membership().rsplit('/', 1)[-1]
+        result = subprocess.run(
+            ('/usr/bin/systemctl', 'show', '--all', '--no-pager',
+             '--property=' + ','.join(sorted(set(POLICY) | DYNAMIC)), unit),
+            capture_output=True, timeout=2, check=False)
+        print('BOUNDARY_PUBLIC_MANAGER', result.stdout[:16384].decode(), flush=True)
+        raise
     if mode == 'authority':
         (destination / 'ready').write_text('authority\n')
         signal.pause()  # Dummy authority never returns; manager stop remains independent.

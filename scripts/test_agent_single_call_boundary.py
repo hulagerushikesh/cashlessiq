@@ -72,7 +72,7 @@ def scenario(mode, payload):
             'ExecStart=/opt/cashlessiq-agent/approved-coordinator', 'ExecStart=' + command)
         unit_text += ('\nEnvironment=GITHUB_ACTIONS=true '
                       'GITHUB_REPOSITORY=hulagerushikesh/cashlessiq '
-                      'CIQ_SINGLE_CALL_BOUNDARY_TEST=1\nStandardError=journal\n')
+                      'CIQ_SINGLE_CALL_BOUNDARY_TEST=1\nStandardError=journal\nStandardOutput=journal\n')
         if mode == 'startup':
             # Injection exercises the manager's startup timeout before main exec.
             # This pre-step is deliberately forbidden by production admission.
@@ -91,8 +91,8 @@ def scenario(mode, payload):
             if not (directory / 'ready').is_file():
                 # Only this public dummy probe's log; never a real plan or service.
                 log = run('/usr/bin/journalctl', '--unit=' + unit, '--no-pager',
-                          '--lines=14', '--output=cat').stdout.decode()
-                raise RuntimeError('Dummy boundary probe failed: ' + log[:4000])
+                          '--lines=90', '--output=cat').stdout.decode()
+                raise RuntimeError('Dummy boundary probe failed: ' + log[:12000])
             if mode != 'authority':
                 assert json.loads((directory / 'ready').read_text()) == {
                     'native_waiters': 3, 'groups': 3}
