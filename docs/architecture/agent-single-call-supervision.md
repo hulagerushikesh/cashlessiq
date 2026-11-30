@@ -198,7 +198,66 @@ allocation/loader/kernel calls remain required. The fixture still uses public CI
 dependencies and explicit test hooks; no service or application route selects the
 shared adapter. A synthetic `fresh` answer is not evidence of those requirements.
 
-Still needed: a reviewed installed host adapter, distinct credential delivery,
+### Original private-input handoff — 30 November
+
+`ciq_api.agent_single_call_inputs.DeliveredSingleCallInputs` supplies the inactive
+private-file portion of host admission. The trusted root caller supplies a full
+v2 pin, a strict custody plan with its separate SQL credential, a provider token
+wrapped in `SecretStr`, and the independent host authority. No browser, argument,
+environment variable or supplied JSON selects a path, UID or executable. All
+material is validated before filesystem access: the custody pin must match,
+transport token/host rules must pass without a connection, fixed byte limits
+apply, and at least eighteen seconds must remain in the reviewed window.
+
+The helper opens and retains original, protected root-owned directory descriptors
+for `/`, `/run` and the three fixed plan parents. Parents must already exist;
+it never creates or adopts an installation, account, endpoint or journal. Every
+final destination must be absent before the first publication. It publishes the
+receipt plan, custody plan/password, provider plan and finally provider token,
+each at its existing fixed path and role UID/GID with exact `0600` permissions.
+Short writes are handled; file sync precedes an exclusive hard-link publication;
+temporary-name retirement, directory sync and bounded byte readback follow.
+Existing files, hard links, directories and dangling symlinks cannot be replaced.
+
+Only original read-only, non-inheritable file descriptions and metadata remain
+in the returned object; no secret or private digest is returned or logged. Each
+subsequent `admit()` composes the independent authority with the current window
+and original directory/file identity, ownership, protection, link count, size,
+mtime and ctime checks. Byte-identical replacement is still replacement. A fault
+permanently fences the object; restoring a mode or returning to a fresh external
+classification cannot revive it. The shared host uses these checks before and
+after allocation and immediately before its original START gate.
+
+Publication of four files is **not** one filesystem transaction. A failure after
+any publication returns no usable object, releases all original descriptors and
+retains temporary/final evidence. There is no rollback, removal, rotation, retry,
+repair or adoption path. `close()` attempts every retained release, including
+after cancellation, and leaves every private path untouched. The caller retains
+the object until original process cleanup and must treat uncertain release as a
+failure; releasing handles is not deletion or secure erasure.
+
+The native journey now delivers its actual dummy inputs through this helper,
+retains it as the shared host's authority wrapper, and exercises the unchanged
+role readers. Two added scenarios replace the provider token with byte-identical
+material before preflight, or change a plan after provider allocation but before
+START. Both require no issue, no TCP/POST, unchanged human state, original cleanup
+and refusal by a second coordinator. The complete native gate requires eighteen
+scenarios; the older combined sandbox remains fifty-four. A replay test borrows
+the still-held original input descriptions under the fixture's synthetic lease;
+it never redelivers or adopts published inputs, and retained history still denies
+a second provider attempt.
+
+The authority remains synthetic in CI. This helper does not authenticate the
+credential source, actual provider identity, current consent, exclusive host
+lease, original versus restored history, or immutable installed runtime. Root
+and all same-UID writers/activation must be independently excluded throughout
+delivery and use. Metadata detects observed changes; it does not eliminate a
+check/use race, preempt a blocked syscall or defend against a compromised host.
+Production source acquisition, external allocation bounds and independently
+enforced recovery remain unfinished. No route, service or installed entry selects
+the helper or enables agent work, and no real credential is used by acceptance.
+
+Still needed: a reviewed installed host adapter, protected credential acquisition,
 effective read-only filesystem/egress/cgroup policy, independent retained-history
 restore quarantine/off-host retention, and explicitly approved provider testing.
 
