@@ -3,7 +3,9 @@
 Interpreter selection, journal location and the worker's ephemeral CA are test
 substitutions. Actual pinned TCP/TLS/HTTP runs only against synthetic loopback in
 an unrouted namespace. No provider, native allocator, installed service, real
-credential, owner data or host admission is exercised here.
+credential, owner data or host admission is exercised here. The separate native
+journey job opts into the unchanged reviewed ELF and original role owners, with
+fixed runtime/journal paths; its allocator and authority remain test-only.
 """
 
 import os
@@ -65,7 +67,9 @@ def test_actual_runner_sql_journey_keeps_one_issue_and_human_state(
     s = ready
     snapshot, _, pin, body = single_call_material
     roots, children = [], {}
-    directory = RECEIPT_ENDPOINT.parents[1] / "storage/retained"
+    native = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
+    directory = (Path("/var/lib/cashlessiq-agent/single-call/retained") if native
+                 else RECEIPT_ENDPOINT.parents[1] / "storage/retained")
     token = "DUMMY-NOT-A-CREDENTIAL-" + uuid4().hex
     reply = response_bytes(snapshot, pin.operation_id)
     if fault == "invalid-answer":
@@ -182,6 +186,10 @@ sys.exit(runner.main())
              for role, code in {"receipt": receipt, "provider": provider,
                                 "custody": custody}.items()}
     host = Host()
+    if native:
+        from single_call_native_fixture import NativeHost, stage_runtime_hooks
+        stage_runtime_hooks(server, fault)
+        host = NativeHost(pin)
     try:
         for root in (RECEIPT_ENDPOINT.parents[1], ENDPOINT.parents[1],
                      Path("/run/ciq-agent-custody")):
@@ -190,6 +198,10 @@ sys.exit(runner.main())
         for endpoint, uid in ((RECEIPT_ENDPOINT, 53003), (ENDPOINT, 53004)):
             endpoint.parent.mkdir(mode=0o755)
             os.chown(endpoint.parent, uid, uid)
+        if native:
+            storage = Path("/var/lib/cashlessiq-agent")
+            storage.mkdir(mode=0o755)
+            roots.append(storage)
         directory.parent.mkdir(mode=0o700)
         os.chown(directory.parent, 53003, 53003)
         provision = subprocess.run((sys.executable, "-I", "-B", "-c", f"""
@@ -268,15 +280,30 @@ SingleCallJournal.provision(Path({str(directory)!r}),
                 assert saved.observation["response_sha256"] == hashlib.sha256(reply).hexdigest()
         # A new custody process with the same private plan cannot reconstruct
         # dispatch authority, including after either receipt acknowledgment loss.
-        repeated = subprocess.run((sys.executable, "-I", "-B", "-c", codes["custody"]),
-            cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
-            env={"LANG": "C.UTF-8"}, extra_groups=[0, 777], start_new_session=True)
-        assert repeated.returncode == 1 and repeated.stdout == b""
-        assert repeated.stderr == b"single_call_custody_unavailable\n"
+        if native:
+            repeated_host = NativeHost(pin)
+            try:
+                repeated = supervisor.SingleCallSupervisor(repeated_host).run()
+                assert repeated == supervisor.SupervisionResult("unavailable", True)
+                assert all(repeated_host.quiescent(role) for role in supervisor.ROLES)
+            finally:
+                repeated_host.close()
+        else:
+            repeated = subprocess.run((sys.executable, "-I", "-B", "-c", codes["custody"]),
+                cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
+                env={"LANG": "C.UTF-8"}, extra_groups=[0, 777], start_new_session=True)
+            assert repeated.returncode == 1 and repeated.stdout == b""
+            assert repeated.stderr == b"single_call_custody_unavailable\n"
         assert rows(s) == expected_sql and retained_status() == expected_status
         assert_tls_counts()  # A fresh custody invocation causes no second TCP/POST.
     finally:
-        for role in reversed(host.started):
-            host.stop(role)
-        for root in reversed(roots):
-            shutil.rmtree(root)
+        try:
+            for role in reversed(host.started):
+                host.stop(role)
+        finally:
+            try:
+                if native:
+                    host.close()
+            finally:
+                for root in reversed(roots):
+                    shutil.rmtree(root)

@@ -114,6 +114,28 @@ jobs:
           CIQ_AGENT_NATIVE_MANIFEST_SHA256: ${{ needs.agent-debian-package.outputs.native_manifest_sha256 }}
           CIQ_AGENT_NATIVE_REVISION: ${{ github.sha }}
         run: sudo -n env PYTHONPATH=apps/api/src GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_NATIVE_MANIFEST_SHA256="$CIQ_AGENT_NATIVE_MANIFEST_SHA256" CIQ_AGENT_NATIVE_REVISION="$CIQ_AGENT_NATIVE_REVISION" unshare --net /usr/bin/python3 -m scripts.test_agent_single_call_launch
+  agent-native-journey:
+    needs: agent-debian-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.25'
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-native-${{ github.sha }}
+          path: output/agent-native/
+      - name: Join actual three runners, native containment, SQL and pinned fixture HTTPS
+        env:
+          CIQ_AGENT_NATIVE_MANIFEST_SHA256: ${{ needs.agent-debian-package.outputs.native_manifest_sha256 }}
+        run: |
+          uv sync --project apps/api --frozen
+          sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_CONTROLLER_TEST=1 CIQ_AGENT_RECEIPT_PEER_TEST=1 CIQ_AGENT_PEER_DATABASE_TEST=1 CIQ_AGENT_NATIVE_JOURNEY_TEST=1 CIQ_AGENT_NATIVE_REVISION=${{ github.sha }} CIQ_AGENT_NATIVE_MANIFEST_SHA256="$CIQ_AGENT_NATIVE_MANIFEST_SHA256" TEST_DATABASE_URL=postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres apps/api/.venv/bin/python -m scripts.test_agent_native_journey
   agent-ledger:
     runs-on: ubuntu-latest
     timeout-minutes: 8

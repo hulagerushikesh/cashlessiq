@@ -76,13 +76,12 @@ class SyntheticTLS:
         assert result.returncode == 0, "synthetic TLS fixture setup failed (redacted)"
         return result
 
-    def worker_code(self):
+    def worker_prelude(self):
         # No exchange/connect/send/receive substitution: the actual worker does
         # its original private-pipe decode, pinned TCP, TLS, POST and framing.
         return f"""
 import os,sys,socket,ssl
 from ciq_api import agent_https_transport as transport
-from ciq_api.agent_https_worker import main
 def no_dns(*args,**kwargs):
     raise AssertionError('synthetic pinned TLS must not resolve')
 socket.getaddrinfo=no_dns
@@ -95,6 +94,11 @@ def context():
     return value
 transport._tls_context=context
 assert os.getresuid()==(53004,)*3 and not os.getgroups()
+"""
+
+    def worker_code(self):
+        return self.worker_prelude() + """
+from ciq_api.agent_https_worker import main
 sys.argv=['prepared-worker-fixture']
 os._exit(main())
 """
