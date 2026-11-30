@@ -49,6 +49,10 @@ from ciq_api.agent_provider_identity import IDENTITY, PLAN
 from ciq_api.agent_provider_peer import ENDPOINT
 from ciq_api.agent_single_call_peer import ENDPOINT as RECEIPT_ENDPOINT
 
+HOST_FAULTS = ["authority-recovery", "authority-denied", "authority-receipt",
+               "authority-provider", "authority-custody", "allocation-ack"]
+NATIVE = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
+
 
 @pytest.fixture
 def tls_fixture(tmp_path):
@@ -60,7 +64,8 @@ def tls_fixture(tmp_path):
 @pytest.mark.parametrize("single_call_material", ["pinned"], indirect=True)
 @pytest.mark.parametrize("fault", [None, "database-identity", "disabled-sql", "issue-ack",
                                     "observe-ack", "invalid-answer", "tls-hostname",
-                                    "tls-untrusted", "truncated-response", "http-error"])
+                                    "tls-untrusted", "truncated-response", "http-error"]
+                         + (HOST_FAULTS if NATIVE else []))
 def test_actual_runner_sql_journey_keeps_one_issue_and_human_state(
     ready, single_call_material, tls_fixture, fault,
 ):
@@ -190,7 +195,7 @@ sys.exit(runner.main())
     if native:
         from single_call_native_fixture import NativeHost, stage_runtime_hooks
         stage_runtime_hooks(server, fault)
-        host = NativeHost(pin)
+        host = NativeHost(pin, fault)
     try:
         for root in (RECEIPT_ENDPOINT.parents[1], ENDPOINT.parents[1],
                      Path("/run/ciq-agent-custody")):
@@ -243,6 +248,30 @@ SingleCallJournal.provision(Path({str(directory)!r}),
             "runner/SQL outcome mismatch (redacted): " + str(fault) + ": " + result.outcome
             + (": " + host.diagnostic() if native else "")
         )
+        if fault in HOST_FAULTS:
+            expected_started = ([] if fault in ("authority-recovery", "authority-denied")
+                                else ["receipt"] if fault == "authority-receipt"
+                                else ["receipt", "provider"] if fault in (
+                                    "authority-provider", "allocation-ack")
+                                else list(supervisor.ROLES))
+            assert host.started == expected_started
+            assert retained_status() == b"ready:20:0" and rows(s) == ("staged", 0)
+            assert server.idle.wait(timeout=3)
+            assert (server.connections, server.requests, server.handshake_failures) == (0, 0, 0)
+            assert server.names == [] and server.errors == []
+            with s.admin.connect() as db:
+                assert [db.scalar(text(f'SELECT count(*) FROM "{table}"'))
+                        for table in tables] == before
+                assert db.scalar(text(
+                    "SELECT version FROM review_case WHERE request_id='REQ-FAKE-0'")) == 0
+                assert db.scalar(text("SELECT count(*) FROM agent_operation")) == 0
+            # A fresh coordinator cannot reuse a recovered/revoked/uncertain
+            # host, even if its external fixture authority later says fresh.
+            host.authority.mode = "fresh"
+            assert supervisor.SingleCallSupervisor(host).run() == (
+                supervisor.SupervisionResult("unavailable", True))
+            assert host.started == expected_started and server.connections == 0
+            return
         assert host.started == list(supervisor.ROLES)
         not_issued = fault in ("database-identity", "disabled-sql")
         no_response = fault in ("issue-ack", "tls-hostname", "tls-untrusted",

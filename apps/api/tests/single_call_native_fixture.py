@@ -1,8 +1,9 @@
 """Test-only native allocation for the explicit unrouted root CI journey.
 
-Not a production PreparedHost: check() is synthetic authority, installation uses
-CI dependencies and mutable test hooks, and allocator syscalls lack production
-external supervision. The reviewed ELF and original role owners are unchanged.
+The shared PreparedSingleCallHost owns coordination; admission is synthetic,
+installation uses CI dependencies/mutable test hooks, and allocator syscalls lack
+production external supervision. This fixture is not a production host entry.
+The reviewed ELF and original role owners are unchanged.
 """
 
 import json
@@ -10,14 +11,11 @@ import os
 import shutil
 import subprocess
 import sys
-from contextlib import ExitStack
 from pathlib import Path
-from time import monotonic, sleep
 
 from scripts.test_agent_single_call_cgroup import emergency_cleanup
 
-from ciq_api.agent_single_call_role import OwnedSingleCallRole
-from ciq_api.agent_single_call_supervisor import Observation
+from ciq_api.agent_single_call_host import PreparedSingleCallHost
 
 RUNTIME = Path("/opt/cashlessiq-agent")
 EXPECTED = RUNTIME / "expected.json"
@@ -127,82 +125,81 @@ peer._send=send
         receipt + (source / "agent_single_call_receipt_runner.py").read_text())
 
 
-class NativeHost:
-    """Synthetic authority; actual original cgroups, pidfds, gates and output."""
+class FixtureAuthority:
+    """Synthetic fresh/recovery/revoked state; no real admission or consent."""
 
-    def __init__(self, pin):
-        self.pin, self.started, self.owners, self.processes = pin, [], {}, {}
+    def __init__(self, pin, fault):
+        self.pin = pin
+        self.mode = ("recovery" if fault == "authority-recovery"
+                     else "denied" if fault == "authority-denied" else "fresh")
+
+    def admit(self, pin):
+        assert pin == self.pin
+        return self.mode
+
+
+class FixtureAllocator:
+    """Unbounded test Popen only; the shared host retains original cleanup."""
+
+    def __init__(self, host, fault):
+        self.host, self.fault = host, fault
+
+    def allocate(self, role, invocation):
+        host = self.host
+        # Derive the public cgroup name from the already-owned handoff FD. No
+        # component is allowed to replace the production owner or gate methods.
+        group = os.readlink("/proc/self/fd/" + str(invocation.pass_fds[0])).rsplit("/", 1)[1]
+        host.expected["groups"][role] = group
+        EXPECTED.write_text(json.dumps(host.expected))
+        host.processes[role] = subprocess.Popen(
+            invocation.argv, stdin=subprocess.DEVNULL,
+            stdout=invocation.stdout, stderr=invocation.stderr,
+            cwd="/", env={"LANG": "C.UTF-8"}, pass_fds=invocation.pass_fds,
+            start_new_session=True,
+        )
+        if self.fault == "authority-" + role:
+            host.authority.mode = "denied"  # Allocated waiter must never receive START.
+        if self.fault == "allocation-ack" and role == "provider":
+            raise OSError("DUMMY lost allocation ACK")
+        return True
+
+
+class NativeHost(PreparedSingleCallHost):
+    """Shared host logic with explicitly synthetic authority/test allocation."""
+
+    def __init__(self, pin, fault=None):
+        self.processes = {}
         self.expected = {"network": os.readlink("/proc/self/ns/net"), "groups": {}}
+        self.authority = FixtureAuthority(pin, fault)
+        super().__init__(pin, self.authority, FixtureAllocator(self, fault))
 
-    def check(self):
-        return True  # NEVER represents current owner consent or installed admission.
+    @property
+    def started(self):
+        return list(self._owners)
 
     def diagnostic(self):
-        return ",".join(role + ":" + str(self.owners[role].collected_status)
-                        for role in self.started)
-
-    def quiescent(self, role):
-        return role not in self.owners or self.owners[role]._group.quiescent()
-
-    def start(self, role):
-        owner = OwnedSingleCallRole(role, provider_pin=self.pin if role == "provider" else None)
-        self.owners[role] = owner  # Retain ownership BEFORE any preparation/allocation.
-        self.started.append(role)
-        owner.prepare()
-        self.expected["groups"][role] = owner._group.name
-        EXPECTED.write_text(json.dumps(self.expected))
-        invocation = owner.offer()
-        confirmed = False
-        try:
-            self.processes[role] = subprocess.Popen(
-                invocation.argv, stdin=subprocess.DEVNULL,
-                stdout=invocation.stdout, stderr=invocation.stderr,
-                cwd="/", env={"LANG": "C.UTF-8"}, pass_fds=invocation.pass_fds,
-                start_new_session=True,
-            )
-            confirmed = True
-        finally:
-            owner.allocation_finished(confirmed=confirmed)
-        end = monotonic() + 1
-        while not owner.receive():
-            assert monotonic() < end, "original native waiter not acknowledged"
-            sleep(0.005)
-        owner.authorize()
-        return owner.incarnation
-
-    def observe(self, role):
-        value = self.owners[role].observe()
-        # Exit success requires EOF and group retirement, rather than a race
-        # between waitid and the final pipe drain. Failure is never hidden.
-        running = value.waiter.running or (value.waiter.exit_code == 0 and not value.completed)
-        return Observation(value.incarnation, running,
-                           None if running else value.waiter.exit_code,
-                           value.output.stdout, value.output.stderr)
+        return ",".join(role + ":" + str(owner.collected_status)
+                        for role, owner in self._owners.items())
 
     def stop(self, role):
-        owner = self.owners[role]
-        clean = owner.stop()
-        if owner.collected_status is not None:
+        clean = super().stop(role)
+        owner = self._owners.get(role)
+        if owner is not None and owner.collected_status is not None and role in self.processes:
             # Original product pidfd already reaped this waiter. Prevent fixture
             # Popen from issuing another wait by PID during destruction.
             self.processes[role].returncode = owner.collected_status.exit_code
         return clean
 
     def close(self):
-        with ExitStack() as cleanup:
-            for role in self.started:
-                cleanup.callback(self._close_role, role)
-
-    def _close_role(self, role):
-        owner = self.owners[role]
         try:
-            assert self.stop(role) and self.quiescent(role)
+            assert super().close(), "shared host original cleanup unconfirmed"
         finally:
-            try:
-                # Independent fixture teardown only, after asserting product
-                # cleanup. Never a fallback accepted as successful cleanup.
-                if owner._group._created:
-                    emergency_cleanup(Path("/sys/fs/cgroup/system.slice") / owner._group.name,
-                                      self.processes.get(role))
-            finally:
-                owner.close()
+            # Independent fixture teardown only, AFTER checking product cleanup.
+            # Every path is attempted, even if an earlier emergency cleanup fails.
+            from contextlib import ExitStack
+            with ExitStack() as cleanup:
+                for role, owner in self._owners.items():
+                    if owner._group._created:
+                        cleanup.callback(emergency_cleanup,
+                            Path("/sys/fs/cgroup/system.slice") / owner._group.name,
+                            self.processes.get(role))
