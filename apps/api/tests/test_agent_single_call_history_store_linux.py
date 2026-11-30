@@ -18,6 +18,7 @@ if (
     pytest.skip("Dedicated disposable controller privilege job required", allow_module_level=True)
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Barrier
@@ -206,7 +207,7 @@ def test_stale_replayed_or_skipped_history_cannot_change_head(store, bad):
     elif bad == "replay":
         deny(lambda: append(s, 0))
     elif bad == "skip":
-        deny(lambda: append(s, 2))
+        deny(lambda: append(s, 2, recovery.digest(s.records[0])))
     else:
         append(s, 1)
         before = state(s)
@@ -382,3 +383,66 @@ def test_independent_fence_and_product_quarantine_precede_latest_history_capture
             "FROM ciq_agent_single_call.installation")).one() == (False, True)
         assert db.scalar(text("SELECT enabled FROM ciq_agent_single_call.authorization")) is False
     assert independent.journal.path.read_bytes() == independent.ready_image
+
+
+def test_lost_fence_commit_ack_retains_independent_denial_without_retry(store):
+    s = store
+    append(s, 0)
+    calls = []
+    @contextmanager
+    def begin():
+        with s.engines["recovery"].begin() as connection:
+            calls.append("begin")
+            yield connection
+        calls.append("committed")
+        raise OSError("synthetic lost commit ACK")
+    uncertain = SimpleNamespace(begin=begin)
+    deny(lambda: m.fence_single_call_history(uncertain, s.pin, store_id=s.store_id))
+    assert calls == ["begin", "committed"]
+    assert state(s) == (True, 1, recovery.digest(s.records[0]), 1)
+    deny(lambda: append(s, 1))
+    assert latest(s).record == s.records[0]
+
+
+def test_racing_writer_and_fence_leave_one_stable_terminal_latest_head(store):
+    s = store
+    append(s, 0)
+    barrier = Barrier(2)
+    def writer():
+        barrier.wait(timeout=5)
+        try:
+            append(s, 1)
+            return "committed"
+        except ValueError:
+            return "denied"
+    def recovery_operator():
+        barrier.wait(timeout=5)
+        fence(s)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writing, fencing = pool.submit(writer), pool.submit(recovery_operator)
+        outcome, _ = writing.result(timeout=10), fencing.result(timeout=10)
+    head = latest(s)
+    index = 1 if outcome == "committed" else 0
+    assert head.record == s.records[index]
+    before = state(s)
+    assert before == (True, index+1, recovery.digest(s.records[index]), index+1)
+    deny(lambda: append(s, index+1))
+    assert state(s) == before
+
+
+@pytest.mark.parametrize("channel,signature,query", [
+    ("writer", "fence(text,uuid)", "SELECT ciq_agent_history.fence(:pin,:store)"),
+    ("recovery", "append(text,uuid,text,text)",
+     "SELECT ciq_agent_history.append(:pin,:store,NULL,:record)"),
+])
+def test_accidental_cross_channel_execute_grant_does_not_bypass_identity(
+        store, channel, signature, query):
+    s = store
+    with s.admin.begin() as db:
+        db.connection.driver_connection.execute(sql.SQL(
+            "GRANT EXECUTE ON FUNCTION ciq_agent_history.{} TO {}"
+        ).format(sql.SQL(signature), sql.Identifier(s.roles[channel])))
+    with pytest.raises(DBAPIError), s.engines[channel].begin() as db:
+        db.execute(text(query), {"pin": s.pin.canonical(), "store": s.store_id,
+                                 "record": s.records[0].decode()})
+    assert state(s) == (False, 0, None, 0)

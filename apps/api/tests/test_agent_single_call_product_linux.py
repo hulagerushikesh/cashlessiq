@@ -838,4 +838,3 @@ def test_actual_recovery_operator_commits_fixed_python_command(recovery_operator
         status = db.execute(text(
             f'SELECT enabled,quarantined FROM "{s.schema}".installation')).one()
         assert status == (False, True)
-
