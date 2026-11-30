@@ -46,6 +46,30 @@ def unmount(path):
     subprocess.run(("umount", str(path)), check=True, capture_output=True, timeout=3)
 
 
+def failure_coordinates(error):
+    """Public fixture coordinates only, including sanitized error context.
+
+    Never serialize exceptions, locals or arbitrary paths. Production errors
+    remain redacted; this is an opted-in dummy-file CI diagnostic only.
+    """
+    allowed = {"agent_single_call_runtime.py", "agent_runtime_inventory.py"}
+    points, seen = [], set()
+    for _ in range(4):
+        if error is None or id(error) in seen:
+            break
+        seen.add(id(error))
+        trace = error.__traceback__
+        for _ in range(32):
+            if trace is None:
+                break
+            name = Path(trace.tb_frame.f_code.co_filename).name
+            if name in allowed and 0 < trace.tb_lineno < 100_000:
+                points.append(name + ":" + str(trace.tb_lineno))
+            trace = trace.tb_next
+        error = error.__context__
+    return points[-6:]
+
+
 def inside():
     assert os.readlink("/proc/self/ns/mnt") != os.environ["CIQ_RUNTIME_TEST_PARENT_MOUNT_NS"]
     sys.path.insert(0, str(ROOT / "apps/api/tests"))
@@ -87,8 +111,13 @@ def inside():
         }, sort_keys=True, separators=(",", ":")).encode() + b"\n"
 
         def prepare():
-            return OwnedSingleCallRuntime.prepare(
-                pin, authority, **values, record=raw, record_sha256=hashlib.sha256(raw).hexdigest())
+            try:
+                return OwnedSingleCallRuntime.prepare(
+                    pin, authority, **values, record=raw,
+                    record_sha256=hashlib.sha256(raw).hexdigest())
+            except BaseException as error:
+                print("Runtime check coordinates: " + ",".join(failure_coordinates(error)))
+                raise
 
         def refused():
             try:
@@ -179,14 +208,17 @@ def main():
                             cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=35,
                             env={**os.environ, "CIQ_RUNTIME_TEST_PARENT_MOUNT_NS":
                                  os.readlink("/proc/self/ns/mnt")})
+    import re
     lines = result.stdout.decode(errors="replace").splitlines()
+    diagnostic = re.compile(
+        r"Runtime check coordinates: (?:agent_(?:single_call_runtime|runtime_inventory)"
+        r"\.py:[1-9][0-9]{0,4},?){0,6}")
     for line in lines:
-        if line in PASSES:
+        if line in PASSES or diagnostic.fullmatch(line):
             print(line)
-    if result.returncode or lines != list(PASSES):
+    if result.returncode or [line for line in lines if not diagnostic.fullmatch(line)] != list(PASSES):
         # No arbitrary error/output relay; these fixed public source coordinates
         # make a failed stage inspectable in the disposable job.
-        import re
         coordinates = re.findall(r'File "[^"\n]*/test_agent_single_call_runtime.py", line (\d+)',
                                  result.stderr.decode(errors="replace"))
         print("Runtime probe failed at public source lines: " + ",".join(coordinates[-6:]))
