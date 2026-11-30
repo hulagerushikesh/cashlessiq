@@ -40,13 +40,19 @@ The same-source preview workflow also passed at `10543d7` in
 including encrypted restore, browser reopening and owned cleanup. This is CI,
 not a new cloud deployment or live-provider acceptance.
 
-The next prepared extension adds independently enrolled manual consent and an
+The accepted host-claim extension adds independently enrolled manual consent and an
 immutable original host claim: a new claim after product/host disk restore
 commits recovery fencing rather than fresh authority. Its composed session owns
 the claim before runtime access and retires it after local cleanup. Offline
-owner-chain checks and restricted SQL acceptance target this exact extension;
-acceptance evidence must identify its final source and workflow separately.
-No production authority server, connection creator, restore hook, credentials
+owner-chain checks and restricted SQL acceptance passed at `88c7506` in
+[run 46433004967](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46433004967):
+all eleven jobs, 4,377 API tests, 132 restricted SQL checks and 24 native scenarios.
+The same-source preview also passed. These are prepared components, not deployment.
+The next connector extension adds verified TLS/SCRAM, sealed CA material and fresh
+enrolled store/database/login checks on every transaction. Its acceptance suite
+tests actual TLS, credential/identity failures, revocation and host commands in
+the disposable PostgreSQL 17 job; final evidence must identify the exact source.
+No production authority server, restore hook, live connection enrollment, credentials
 or external whole-attempt supervisor is provisioned. The
 [deployment plan](../../deploy/agent-history/PROVISIONING.md) records the pending
 custody boundary and sibling-cgroup supervision problem.
@@ -55,7 +61,7 @@ custody boundary and sibling-cgroup supervision problem.
 
 | Goal | Completion means | Current position |
 | --- | --- | --- |
-| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | The assembled session, joined read-only native runtime and terminal product SQL quarantine passed CI. The independent history database/adapter passed exact-source CI. Single-use independent host claims and their owned session are the next prepared extension. Authenticated production connections/current platform policy, runtime/OS provisioning, external allocation bounds, protected credentials, off-host custody and restore enforcement before ingress remain unfinished. |
+| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | The assembled session, joined native runtime, terminal product quarantine, independent history and original host claims passed CI. The authenticated connector is the next prepared extension. Live endpoint enrollment/current platform policy, runtime/OS provisioning, external allocation bounds, protected credentials, off-host custody and restore enforcement before ingress remain unfinished. |
 | 2. Validate the governed source and provider | Current app request and approved policy match the governed source; exact provider identity/model are reviewed; citations, amounts, latency and interrupted calls are checked. | Still pending fresh source/provider acceptance. Existing captures and synthetic responses do not satisfy this goal. |
 | 3. Deploy and jointly test the integrated MVP | An approved build passes migrations/restore, runs at `cashlessiq-test.hulage.in`, and owner/engineering compare suggestions with deterministic calculations and human decisions. | Hosting foundation exists. Fresh image deployment and integrated acceptance remain. A workflow-only preview can be tested before the agent is ready. |
 | 4. Prepare for customers | Production identity, real-data handling/storage, malware scanning, monitoring/support and agreed operational policies pass acceptance. | Later milestone; outside the current synthetic private-testing release. Marketing/SEO and commercial rollout follow a separate product plan. |
@@ -68,12 +74,12 @@ reliable launch date.
 
 ## Next engineering sequence
 
-1. Accept the independent host-claim extension on exact-source CI: restricted
-   identities, disabled consent, repeated/concurrent claims, lost ACKs, revocation
-   and denial before runtime access. Retain the passing 24 native scenarios and
-   history/restore gates. Keep Mac Docker off and execution synthetic in CI.
+1. Accept the authenticated connector on exact-source CI: verified TLS/SCRAM,
+   wrong CA/name/store/login, credential failure, revocation, original CA sealing,
+   bounded statements and host claim/check/retirement. Retain the passing host,
+   history/restore and 24 native scenarios. Keep Mac Docker off and execution synthetic in CI.
 2. Select and implement the whole-attempt external supervision boundary, then
-   authenticated production connection/credential acquisition and current platform
+   protected connection/credential acquisition, live enrollment and current platform
    policy. Provision independent custody only after exact service/cost approval.
    Classify restores before ingress; independently detect rollback of the authority
    store and exclude live-memory clone/restore. Local ready state or a prior fresh
