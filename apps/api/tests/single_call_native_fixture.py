@@ -30,15 +30,29 @@ def library():
 def prepare_runtime(root, payload):
     """Guarded caller only; fresh public fixture runtime, no real credentials."""
     RUNTIME.mkdir(mode=0o755)  # Refuse reuse/adoption.
-    subprocess.run((sys.executable, "-m", "venv", "--without-pip", str(RUNTIME / "venv")),
-                   check=True, capture_output=True, timeout=15)
-    lib = library()
-    # Use actual locked API dependencies already installed by this CI job.
-    # Add their directory without importing editable ciq_api from the checkout.
+    # Never require a role UID to traverse the runner user's private checkout or
+    # interpreter cache. Copy only public CI runtime/dependencies into owned /opt;
+    # no permissions on the runner user's source/cache are changed.
+    shutil.copytree(sys.base_prefix, RUNTIME / "python",
+                    ignore=shutil.ignore_patterns("__pycache__", "site-packages"))
     dependency = next(Path(sys.prefix).glob("lib/python*/site-packages"))
-    (lib / "dependencies.pth").write_text(str(dependency) + "\n")
+    shutil.copytree(dependency, RUNTIME / "dependencies",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pth"))
+    shutil.copytree(root / "apps/api/src/ciq_api", RUNTIME / "dependencies/ciq_api",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    python = RUNTIME / "python" / Path(sys._base_executable).relative_to(sys.base_prefix)
+    for name in ("venv", "tools"):
+        subprocess.run((str(python), "-m", "venv", "--without-pip", str(RUNTIME / name)),
+                       check=True, capture_output=True, timeout=15)
+        lib = next((RUNTIME / name / "lib").glob("python*/site-packages"))
+        (lib / "dependencies.pth").write_text(str(RUNTIME / "dependencies") + "\n")
+    lib = library()
     shutil.copytree(root / "apps/api/src/ciq_api", lib / "ciq_api",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for parent, directories, files in os.walk(RUNTIME):
+        for path in (Path(parent), *(Path(parent) / name for name in directories + files)):
+            if not path.is_symlink():
+                path.chmod(0o755 if path.is_dir() else 0o644 | (path.stat().st_mode & 0o111))
     # Assert the kernel boundary before BOTH the privileged identity entry and
     # the unprivileged actual role/worker modules. Failure emits no diagnostics.
     (lib / "sitecustomize.py").write_text('''

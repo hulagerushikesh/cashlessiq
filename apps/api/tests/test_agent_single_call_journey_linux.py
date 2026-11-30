@@ -68,6 +68,7 @@ def test_actual_runner_sql_journey_keeps_one_issue_and_human_state(
     snapshot, _, pin, body = single_call_material
     roots, children = [], {}
     native = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
+    journal_python = "/opt/cashlessiq-agent/tools/bin/python" if native else sys.executable
     directory = (Path("/var/lib/cashlessiq-agent/single-call/retained") if native
                  else RECEIPT_ENDPOINT.parents[1] / "storage/retained")
     token = "DUMMY-NOT-A-CREDENTIAL-" + uuid4().hex
@@ -94,7 +95,7 @@ pin=ReviewedCallPin.model_validate_json({pin.model_dump_json()!r})
 value=SingleCallJournal(Path({str(directory)!r}),pin).status()
 os.write(1,(value.phase+':'+str(value.reserved_units)+':'+str(value.uncertain_units)).encode())
 """
-        result = subprocess.run((sys.executable, "-I", "-B", "-c", code), cwd="/",
+        result = subprocess.run((journal_python, "-I", "-B", "-c", code), cwd="/",
             stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
             env={"LANG": "C.UTF-8"}, user=53003, group=53003, extra_groups=[])
         assert result.returncode == 0 and not result.stderr, "journal reader failed (redacted)"
@@ -204,7 +205,7 @@ sys.exit(runner.main())
             roots.append(storage)
         directory.parent.mkdir(mode=0o700)
         os.chown(directory.parent, 53003, 53003)
-        provision = subprocess.run((sys.executable, "-I", "-B", "-c", f"""
+        provision = subprocess.run((journal_python, "-I", "-B", "-c", f"""
 from pathlib import Path
 from ciq_api.agent_single_call_journal import SingleCallJournal,ReviewedCallPin
 SingleCallJournal.provision(Path({str(directory)!r}),
