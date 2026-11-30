@@ -13,9 +13,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pydantic import SecretStr
 from scripts.test_agent_single_call_cgroup import emergency_cleanup
 
 from ciq_api.agent_single_call_host import PreparedSingleCallHost
+from ciq_api.agent_single_call_inputs import DeliveredSingleCallInputs
+from ciq_api.agent_single_call_runner import SingleCallPlan
 
 RUNTIME = Path("/opt/cashlessiq-agent")
 EXPECTED = RUNTIME / "expected.json"
@@ -159,6 +162,8 @@ class FixtureAllocator:
         )
         if self.fault == "authority-" + role:
             host.authority.mode = "denied"  # Allocated waiter must never receive START.
+        if self.fault == "inputs-allocation" and role == "provider":
+            Path("/run/ciq-agent-provider/plan.json").chmod(0o640)
         if self.fault == "allocation-ack" and role == "provider":
             raise OSError("DUMMY lost allocation ACK")
         return True
@@ -167,11 +172,20 @@ class FixtureAllocator:
 class NativeHost(PreparedSingleCallHost):
     """Shared host logic with explicitly synthetic authority/test allocation."""
 
-    def __init__(self, pin, fault=None):
+    def __init__(self, pin, fault=None, *, inputs=None):
         self.processes = {}
         self.expected = {"network": os.readlink("/proc/self/ns/net"), "groups": {}}
         self.authority = FixtureAuthority(pin, fault)
-        super().__init__(pin, self.authority, FixtureAllocator(self, fault))
+        self.inputs, self.owns_inputs = inputs, False
+        super().__init__(pin, inputs or self.authority, FixtureAllocator(self, fault))
+
+    def deliver_inputs(self, custody, token):
+        assert self.inputs is None and not self.started
+        self.inputs = DeliveredSingleCallInputs.deliver(
+            self._pin, SingleCallPlan.model_validate_json(json.dumps(custody)),
+            SecretStr(token), self.authority)
+        self.owns_inputs = True
+        self._authority = self.inputs
 
     @property
     def started(self):
@@ -201,6 +215,8 @@ class NativeHost(PreparedSingleCallHost):
             # Every path is attempted, even if an earlier emergency cleanup fails.
             from contextlib import ExitStack
             with ExitStack() as cleanup:
+                if self.owns_inputs:
+                    cleanup.callback(self.inputs.close)
                 for role, owner in self._owners.items():
                     if owner._group._created:
                         cleanup.callback(emergency_cleanup,

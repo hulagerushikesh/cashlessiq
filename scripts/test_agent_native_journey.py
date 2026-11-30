@@ -136,7 +136,7 @@ def main():
             if line.startswith("PASS: native three-role") or line == (
                 "PASS: invocation-owned public fixture runtime removed"):
                 print(line)
-        if child.returncode or passed != 16:
+        if child.returncode or passed != 18:
             raise RuntimeError("Native joined journey acceptance failed")
     finally:
         if child is not None and child.poll() is None:

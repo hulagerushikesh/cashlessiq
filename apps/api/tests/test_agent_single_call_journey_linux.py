@@ -50,7 +50,8 @@ from ciq_api.agent_provider_peer import ENDPOINT
 from ciq_api.agent_single_call_peer import ENDPOINT as RECEIPT_ENDPOINT
 
 HOST_FAULTS = ["authority-recovery", "authority-denied", "authority-receipt",
-               "authority-provider", "authority-custody", "allocation-ack"]
+               "authority-provider", "authority-custody", "allocation-ack",
+               "inputs-replaced", "inputs-allocation"]
 NATIVE = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
 
 
@@ -220,12 +221,6 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         assert provision.returncode == 0 and not provision.stdout and not provision.stderr, (
             "fresh synthetic journal provisioning failed (redacted)"
         )
-        private(IDENTITY, token.encode(), 53004)
-        private(PLAN, json.dumps({"protocol": "ciq-private-provider-v2",
-                                 "pin": json.loads(pin.canonical())}).encode(), 53004)
-        private(RECEIPT_ENDPOINT.parents[1] / "receipt.json", json.dumps({
-            "protocol": "ciq-single-call-receipt-v1", "pin": json.loads(pin.canonical()),
-        }).encode(), 53003)
         with s.admin.connect() as db:
             database_oid = db.scalar(text(
                 "SELECT oid FROM pg_database WHERE datname=current_database()"))
@@ -233,12 +228,30 @@ SingleCallJournal.provision(Path({str(directory)!r}),
                                   {"name": s.login})
             tables = ("mvp_event", "review_audit", "review_outbox", "analytics_event")
             before = [db.scalar(text(f'SELECT count(*) FROM "{table}"')) for table in tables]
-        private(Path("/run/ciq-agent-custody/single-call.json"), json.dumps({
+        custody_plan = {
             "protocol": "ciq-single-call-custody-v1", "database": s.admin.url.database,
             "database_oid": database_oid + (fault == "database-identity"),
             "login": s.login, "login_oid": login_oid, "password": s.runtime.url.password,
             "pin": json.loads(pin.canonical()),
-        }).encode(), 53002)
+        }
+        if native and fault not in ("authority-recovery", "authority-denied"):
+            host.deliver_inputs(custody_plan, token)
+            if fault == "inputs-replaced":
+                # Same bytes/mode/UID still cannot replace the held original inode.
+                IDENTITY.unlink()
+                private(IDENTITY, token.encode(), 53004)
+        else:
+            # The older non-native journey keeps its explicit dummy-file fixture.
+            # Denied/recovery native hosts must not deliver any new private files.
+            if not native:
+                private(IDENTITY, token.encode(), 53004)
+                private(PLAN, json.dumps({"protocol": "ciq-private-provider-v2",
+                                         "pin": json.loads(pin.canonical())}).encode(), 53004)
+                private(RECEIPT_ENDPOINT.parents[1] / "receipt.json", json.dumps({
+                    "protocol": "ciq-single-call-receipt-v1", "pin": json.loads(pin.canonical()),
+                }).encode(), 53003)
+                private(Path("/run/ciq-agent-custody/single-call.json"),
+                        json.dumps(custody_plan).encode(), 53002)
         if fault == "disabled-sql":
             with s.admin.begin() as db:
                 db.execute(text(f'UPDATE "{s.schema}".authorization SET enabled=false'))
@@ -249,10 +262,11 @@ SingleCallJournal.provision(Path({str(directory)!r}),
             + (": " + host.diagnostic() if native else "")
         )
         if fault in HOST_FAULTS:
-            expected_started = ([] if fault in ("authority-recovery", "authority-denied")
+            expected_started = ([] if fault in ("authority-recovery", "authority-denied",
+                                               "inputs-replaced")
                                 else ["receipt"] if fault == "authority-receipt"
                                 else ["receipt", "provider"] if fault in (
-                                    "authority-provider", "allocation-ack")
+                                    "authority-provider", "allocation-ack", "inputs-allocation")
                                 else list(supervisor.ROLES))
             assert host.started == expected_started
             assert retained_status() == b"ready:20:0" and rows(s) == ("staged", 0)
@@ -313,7 +327,9 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         # A new custody process with the same private plan cannot reconstruct
         # dispatch authority, including after either receipt acknowledgment loss.
         if native:
-            repeated_host = NativeHost(pin)
+            # Keep the original input descriptions under this fixture's synthetic
+            # lease. No delivery helper may adopt the already-published files.
+            repeated_host = NativeHost(pin, inputs=host.inputs)
             try:
                 repeated = supervisor.SingleCallSupervisor(repeated_host).run()
                 assert repeated == supervisor.SupervisionResult("unavailable", True)

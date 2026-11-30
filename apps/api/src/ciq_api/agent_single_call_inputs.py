@@ -119,8 +119,10 @@ class DeliveredSingleCallInputs:
             owned._fenced = True
             try:
                 owned.close()
-            except BaseException:
+            except BaseException as cleanup_error:
                 # Attempted every release; do not mask the original cancellation.
+                if isinstance(error, Exception) and not isinstance(cleanup_error, Exception):
+                    raise
                 if isinstance(error, Exception):
                     raise ValueError(ERROR) from None
             if not isinstance(error, Exception):

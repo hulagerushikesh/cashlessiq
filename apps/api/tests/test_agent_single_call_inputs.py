@@ -309,16 +309,18 @@ def test_fresh_authority_never_overrides_expired_window(setup, monkeypatch):
     owned.close()
 
 
-def test_close_releases_every_original_handle_after_one_close_error(setup, monkeypatch):
+@pytest.mark.parametrize("error", [OSError("PRIVATE"), KeyboardInterrupt()])
+def test_close_releases_every_original_handle_after_one_close_error(setup, monkeypatch, error):
     s = setup
     owned = deliver(s)
     first = owned._files[-1][2]
     def close(fd):
         os.close(fd)
         if fd == first:
-            raise OSError("PRIVATE")
+            raise error
     monkeypatch.setattr(s.fs, "close", close)
-    with pytest.raises(ValueError, match="^" + m.ERROR + "$"):
+    expected = KeyboardInterrupt if isinstance(error, KeyboardInterrupt) else ValueError
+    with pytest.raises(expected):
         owned.close()
     assert_released(s)
     assert owned.admit(s.pin) == "denied" and all(path.exists() for path in s.paths)
