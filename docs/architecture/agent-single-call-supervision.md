@@ -212,7 +212,9 @@ apply, and at least eighteen seconds must remain in the reviewed window.
 The helper opens and retains original, protected root-owned directory descriptors
 for `/`, `/run` and the three fixed plan parents. Parents must already exist;
 it never creates or adopts an installation, account, endpoint or journal. Every
-final destination must be absent before the first publication. It publishes the
+final destination must be absent before the first publication. Retained staging
+leaves or any unknown parent entry also deny a new delivery, including after an
+interrupted write that never published a final name. It publishes the
 receipt plan, custody plan/password, provider plan and finally provider token,
 each at its existing fixed path and role UID/GID with exact `0600` permissions.
 Short writes are handled; file sync precedes an exclusive hard-link publication;

@@ -195,6 +195,34 @@ def test_short_writes_deliver_complete_material(setup, monkeypatch):
     owned.close()
 
 
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_retained_partial_or_unknown_entry_prevents_a_new_delivery(setup, index):
+    s = setup
+    pending = s.paths[index].parent / ".pending-prior-uncertain"
+    pending.write_bytes(b"PRIVATE-PARTIAL")
+    with pytest.raises(ValueError, match="^" + m.ERROR + "$"):
+        deliver(s)
+    assert pending.read_bytes() == b"PRIVATE-PARTIAL"
+    assert not any(path.exists() for path in s.paths)
+    assert list(s.root.rglob(".pending-*")) == [pending]
+    assert_released(s)
+
+
+def test_earlier_interrupted_write_cannot_resume_with_another_delivery_object(setup, monkeypatch):
+    s = setup
+    monkeypatch.setattr(s.fs, "write", lambda *_: 0)
+    with pytest.raises(ValueError):
+        deliver(s)
+    evidence = list(s.root.rglob(".pending-*"))
+    assert len(evidence) == 1
+    monkeypatch.setattr(s.fs, "write", os.write)
+    with pytest.raises(ValueError):
+        deliver(s)
+    assert list(s.root.rglob(".pending-*")) == evidence
+    assert not any(path.exists() for path in s.paths)
+    assert_released(s)
+
+
 @pytest.mark.parametrize("failure", ["write", "zero-write", "fchown", "fchmod", "fsync",
                                      "link", "unlink", "directory-sync", "readback"])
 def test_partial_failures_are_redacted_retain_evidence_and_return_no_authority(

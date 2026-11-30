@@ -99,6 +99,12 @@ class DeliveredSingleCallInputs:
             run = owned._directory(root, "run")
             parents = {name: owned._directory(run, name) for name in dict.fromkeys(
                 target[0] for target in TARGETS)}
+            # A retained staging leaf is uncertain earlier delivery, even when
+            # no final name exists. Never resume it with a new object. Only the
+            # independently prepared IPC directory may precede these inputs.
+            for name, parent in parents.items():
+                allowed = set() if name == "ciq-agent-custody" else {"ipc"}
+                require(set(os.listdir(parent)) <= allowed)
             # Refuse any existing final name BEFORE publishing the first secret.
             for parent, name, _uid, _maximum in TARGETS:
                 try:
