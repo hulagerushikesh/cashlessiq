@@ -806,6 +806,29 @@ def test_quarantine_is_not_a_custody_or_clinical_capability(recovery_operator):
             db.execute(text(statement), {"operation": s.pin.operation_id})
 
 
+@pytest.mark.parametrize("identity", ["custody", "clinical", "reader"])
+def test_misgranted_execution_cannot_merge_recovery_and_runtime_identity(
+    recovery_operator, reader, identity,
+):
+    s = recovery_operator.target
+    name, connection_engine = {
+        "custody": (s.login, s.runtime), "clinical": (s.scope.login, s.scope.runtime),
+        "reader": (reader.name, reader.runtime),
+    }[identity]
+    with s.admin.begin() as db:
+        raw = db.connection.driver_connection
+        raw.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}")
+            .format(sql.Identifier(s.schema), sql.Identifier(name)))
+        raw.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {}.quarantine(text) TO {}")
+            .format(sql.Identifier(s.schema), sql.Identifier(name)))
+        raw.execute(sql.SQL("UPDATE {}.recovery_principal SET login_oid=r.oid,login_name=r.rolname "
+            "FROM pg_roles r WHERE r.rolname=%s").format(sql.Identifier(s.schema)), (name,))
+    with pytest.raises(DBAPIError), connection_engine.begin() as db:
+        db.scalar(text(f'SELECT "{s.schema}".quarantine(:pin)'), {"pin": s.pin.canonical()})
+    with s.admin.connect() as db:
+        assert db.scalar(text(f'SELECT quarantined FROM "{s.schema}".installation')) is False
+
+
 @pytest.mark.parametrize("installed", ["fixed-schema"], indirect=True)
 @pytest.mark.parametrize("single_call_material", ["pinned"], indirect=True)
 def test_actual_recovery_operator_commits_fixed_python_command(recovery_operator):

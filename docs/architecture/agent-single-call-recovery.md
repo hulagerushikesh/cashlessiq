@@ -190,7 +190,8 @@ assessment. Missing, unsafe, corrupt or changing current history produces a
 quarantined assessment without repair. Cancellation propagates. Every successful
 assessment, including matching issued/observed history, keeps activation disabled,
 dispatch false and the entire allowance held. This is a read-only decision helper,
-not live host/SQL enforcement of quarantine or a backup restorer.
+not itself live host/SQL enforcement or a backup restorer. The separate prepared
+operator above commits SQL quarantine before invoking this comparison.
 
 ## Recovery decisions
 
@@ -246,7 +247,7 @@ owned handles, and committed uncertainty never becomes permission to issue again
 
 Still required: protected host/path admission and exclusion of nonparticipating writers,
 durable off-host retention, trusted latest-history selection and restoration,
-host/SQL quarantine enforcement and
+production wiring of the prepared host/SQL quarantine before ingress and
 separately reviewed operator recovery. The [launch coordinator](agent-single-call-supervision.md)
 still needs a complete trusted host adapter, current consent/lease/private plans,
 immutable runtime and OS provenance, external bounds and complete ingress/Unix
