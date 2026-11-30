@@ -41,7 +41,7 @@ def prepare_runtime(root, payload):
     # interpreter cache. Copy only public CI runtime/dependencies into owned /opt;
     # no permissions on the runner user's source/cache are changed.
     shutil.copytree(sys.base_prefix, RUNTIME / "python",
-                    ignore=shutil.ignore_patterns("__pycache__", "site-packages"))
+                    ignore=shutil.ignore_patterns("__pycache__", "site-packages", "*.a"))
     dependency = next(Path(sys.prefix).glob("lib/python*/site-packages"))
     dependencies = RUNTIME / "python/dependencies"
     shutil.copytree(dependency, dependencies,
@@ -156,6 +156,27 @@ def runtime_review():
     return {**values, "record": raw, "record_sha256": hashlib.sha256(raw).hexdigest()}
 
 
+def admission_coordinates(error):
+    """Bounded public coordinates only, never private exception text or locals."""
+    allowed = {"agent_runtime_inventory.py", *("agent_single_call_" + name + ".py"
+               for name in ("session", "runtime", "lease", "inputs", "host"))}
+    points, seen = [], set()
+    for _ in range(8):
+        if error is None or id(error) in seen:
+            break
+        seen.add(id(error))
+        trace = error.__traceback__
+        for _ in range(32):
+            if trace is None:
+                break
+            name = Path(trace.tb_frame.f_code.co_filename).name
+            if name in allowed and 0 < trace.tb_lineno < 100_000:
+                points.append(name + ":" + str(trace.tb_lineno))
+            trace = trace.tb_next
+        error = error.__context__
+    return ",".join(points[-8:])
+
+
 class FixtureAuthority:
     """Synthetic fresh/recovery/revoked state; no real admission or consent."""
 
@@ -217,10 +238,14 @@ class NativeHost(PreparedSingleCallHost):
 
     def deliver_inputs(self, custody, token):
         assert self.inputs is None and self.lease is None and not self.started
-        self.session = OwnedSingleCallSession.prepare(
-            self._pin, self.authority, FixtureAllocator(self, self.fault),
-            custody=SingleCallPlan.model_validate_json(json.dumps(custody)),
-            token=SecretStr(token), **runtime_review())
+        try:
+            self.session = OwnedSingleCallSession.prepare(
+                self._pin, self.authority, FixtureAllocator(self, self.fault),
+                custody=SingleCallPlan.model_validate_json(json.dumps(custody)),
+                token=SecretStr(token), **runtime_review())
+        except Exception as error:
+            raise AssertionError("native runtime admission coordinates: "
+                                 + admission_coordinates(error)) from None
         _runtime, self.lease, self.inputs, prepared = self.session._owned
         self._owners = prepared._owners  # Diagnostic/emergency cleanup only, not launch ownership.
         self._authority = self.inputs
