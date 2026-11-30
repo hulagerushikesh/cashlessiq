@@ -17,6 +17,7 @@ import sys
 import time
 from contextlib import suppress
 from secrets import token_hex
+from threading import Lock
 
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_witness import digest
@@ -166,24 +167,25 @@ def acquire(connection, *, peer_pidfd, peer_pid, attempt, pin_sha256, enrollment
     try:
         _root()
         require(type(connection) is socket.socket)
-        with connection:
-            end = time.monotonic() + SECONDS
-            require(type(attempt) is OwnedSingleCallBoundary)
-            coordinates = attempt.broker_binding()
-            selected = binding(pin_sha256, enrollment_sha256, *coordinates)
-            _socket(connection)
-            peer_alive(peer_pidfd, peer_pid, selected["unit"])
-            nonce = token_hex(32)
-            _send(connection, selected | {"protocol": REQUEST, "nonce": nonce}, end)
-            fd = _receive(connection, peer_pid=peer_pid,
-                wanted=selected | {"protocol": RESPONSE, "nonce": nonce},
-                descriptor=True, end=end)
-            peer_alive(peer_pidfd, peer_pid, selected["unit"])
-            require(attempt.broker_binding() == coordinates)
-            # Keep the authenticated original peer alive through validation.
-            # This ACK is delivery only, never a cloud/SQL/dispatch permit.
-            _send(connection, selected | {"protocol": ACCEPTED, "nonce": nonce}, end)
-            _remaining(end)
+        end = time.monotonic() + SECONDS
+        require(type(attempt) is OwnedSingleCallBoundary)
+        coordinates = attempt.broker_binding()
+        selected = binding(pin_sha256, enrollment_sha256, *coordinates)
+        _socket(connection)
+        peer_alive(peer_pidfd, peer_pid, selected["unit"])
+        nonce = token_hex(32)
+        _send(connection, selected | {"protocol": REQUEST, "nonce": nonce}, end)
+        fd = _receive(connection, peer_pid=peer_pid,
+            wanted=selected | {"protocol": RESPONSE, "nonce": nonce},
+            descriptor=True, end=end)
+        peer_alive(peer_pidfd, peer_pid, selected["unit"])
+        require(attempt.broker_binding() == coordinates)
+        # Keep the authenticated original peer alive through validation.
+        # This ACK is delivery only, never a cloud/SQL/dispatch permit.
+        _send(connection, selected | {"protocol": ACCEPTED, "nonce": nonce}, end)
+        _remaining(end)
+        _cleanup(connection, None)  # Close BEFORE transferring the response FD.
+        connection = None
         result, fd = fd, None
         return result
     except Exception:
@@ -204,29 +206,28 @@ def serve_once(connection, *, peer_pidfd, selected, check, deliver):
     try:
         _root()
         require(type(connection) is socket.socket)
-        with connection:
-            end = time.monotonic() + SECONDS
-            require(type(selected) is dict and canonical_json(selected) == canonical_json(binding(
-                selected["pin_sha256"], selected["enrollment_sha256"], selected["unit"],
-                selected["invocation"], selected["coordinator_pid"]))
-                and callable(check) and callable(deliver) and check() is True)
-            _socket(connection)
-            peer_alive(peer_pidfd, selected["coordinator_pid"], selected["unit"])
-            request = _receive(connection, peer_pid=selected["coordinator_pid"],
-                wanted=None, descriptor=False, end=end)
-            nonce = request.get("nonce")
-            digest(nonce)
-            require(canonical_json(request) == canonical_json(
-                selected | {"protocol": REQUEST, "nonce": nonce}))
-            require(check() is True)
-            fd = deliver()  # Independently accepted source, only after peer authentication.
-            require(type(fd) is int and fd >= 3 and not os.get_inheritable(fd))
-            peer_alive(peer_pidfd, selected["coordinator_pid"], selected["unit"])
-            require(check() is True)
-            _send(connection, selected | {"protocol": RESPONSE, "nonce": nonce}, end, fd)
-            _receive(connection, peer_pid=selected["coordinator_pid"],
-                wanted=selected | {"protocol": ACCEPTED, "nonce": nonce},
-                descriptor=False, end=end)
+        end = time.monotonic() + SECONDS
+        require(type(selected) is dict and canonical_json(selected) == canonical_json(binding(
+            selected["pin_sha256"], selected["enrollment_sha256"], selected["unit"],
+            selected["invocation"], selected["coordinator_pid"]))
+            and callable(check) and callable(deliver) and check() is True)
+        _socket(connection)
+        peer_alive(peer_pidfd, selected["coordinator_pid"], selected["unit"])
+        request = _receive(connection, peer_pid=selected["coordinator_pid"],
+            wanted=None, descriptor=False, end=end)
+        nonce = request.get("nonce")
+        digest(nonce)
+        require(canonical_json(request) == canonical_json(
+            selected | {"protocol": REQUEST, "nonce": nonce}))
+        require(check() is True)
+        fd = deliver()  # Independently accepted source, only after peer authentication.
+        require(type(fd) is int and fd >= 3 and not os.get_inheritable(fd))
+        peer_alive(peer_pidfd, selected["coordinator_pid"], selected["unit"])
+        require(check() is True)
+        _send(connection, selected | {"protocol": RESPONSE, "nonce": nonce}, end, fd)
+        _receive(connection, peer_pid=selected["coordinator_pid"],
+            wanted=selected | {"protocol": ACCEPTED, "nonce": nonce},
+            descriptor=False, end=end)
     except Exception:
         raise ValueError(ERROR) from None
     finally:
@@ -244,15 +245,18 @@ class BrokerDelivery:
     def __init__(self, connection, *, peer_pidfd, peer_pid):
         self._pid = os.getpid()
         self._connection, self._pidfd, self._peer = connection, peer_pidfd, peer_pid
+        self._lock = Lock()
 
     def __call__(self, attempt, pin_sha256, enrollment_sha256):
         require(os.getpid() == self._pid)
-        connection, self._connection = self._connection, None
-        require(connection is not None)
+        with self._lock:
+            connection, self._connection = self._connection, None
+            require(connection is not None)
         return acquire(connection, peer_pidfd=self._pidfd, peer_pid=self._peer,
             attempt=attempt, pin_sha256=pin_sha256, enrollment_sha256=enrollment_sha256)
 
     def close(self):
         require(os.getpid() == self._pid)
-        connection, self._connection = self._connection, None
+        with self._lock:
+            connection, self._connection = self._connection, None
         _cleanup(connection, None)

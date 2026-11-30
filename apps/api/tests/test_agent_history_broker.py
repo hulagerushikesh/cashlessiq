@@ -215,3 +215,22 @@ def test_delivery_callback_consumes_socket_before_exchange_and_rejects_fork(setu
     s.os.getpid = os.getpid
     unused.close()
     assert unused._connection is None and s.connection.close.called
+
+
+def test_socket_close_failure_never_transfers_response_descriptor(setup, monkeypatch):
+    s = setup
+    monkeypatch.setattr(m, "_send", Mock())
+    monkeypatch.setattr(m, "_receive", Mock(return_value=777))
+    s.connection.close.side_effect = OSError("DUMMY socket close")
+    with pytest.raises(ValueError, match="^"+m.ERROR+"$"):
+        acquire(s)
+    assert s.closed == [777]
+
+
+def test_cancellation_keeps_priority_over_socket_close_failure(setup, monkeypatch):
+    s = setup
+    monkeypatch.setattr(m, "_send", Mock())
+    monkeypatch.setattr(m, "_receive", Mock(side_effect=KeyboardInterrupt()))
+    s.connection.close.side_effect = OSError("DUMMY socket close")
+    with pytest.raises(KeyboardInterrupt):
+        acquire(s)
