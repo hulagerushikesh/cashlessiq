@@ -88,3 +88,25 @@ The public `cashlessiq.hulage.in` demo is separate from the private test address
 The private address serves the application only while its VM/app/tunnel are
 running. This overview does not assert that either is currently running; no cloud
 state was queried to produce it.
+
+## Next prepared extension — independent retained-history database
+
+The assembled-session baseline `c66f92d` passed all 11 Product jobs in
+[run 46407386885](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46407386885),
+including 24 native joined scenarios and 77 restricted single-call SQL checks.
+That is the accepted baseline; it does not make the agent active or deployed.
+
+The next extension adds a separate inactive history database package with
+restricted writer/recovery commands, monotonic predecessor-checked history,
+terminal recovery fencing and protected latest-head selection. Its coordinator
+commits independent denial before product quarantine and history comparison.
+Exact-source CI must pass before this extension is accepted. The real-database
+fixture exercises a product-only database restore; its two databases share one
+disposable server and do not prove off-host durability.
+
+The remaining major work is production authority/consent and restore detection,
+independent history provisioning/retention, runtime and OS provisioning, externally
+bounded host allocation/supervision, protected credential acquisition and governed
+provider/source acceptance. A fresh approved GCP build/test and joint human
+acceptance follow those gates. No paid resource or Mac Docker is needed for this
+prepared extension. The agent remains inactive.

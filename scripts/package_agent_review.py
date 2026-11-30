@@ -23,6 +23,7 @@ FIXED = (
     "deploy/agent-controller/custody-publication.sql",
     "deploy/agent-controller/custody-recovery.sql",
     "deploy/agent-controller/single-call.sql",
+    "deploy/agent-history/history.sql", "deploy/agent-history/README.md",
     "docs/architecture/agent-single-call-custody.md",
     "docs/architecture/agent-single-call-product.md",
     "docs/architecture/agent-single-call-runtime.md",

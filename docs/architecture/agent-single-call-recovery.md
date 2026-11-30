@@ -8,7 +8,9 @@ each role's START gate. Observed recovery permanently fences that session;
 restored ready history and a matching read-only runtime do not override it. Its
 whole original ownership chain is closed after one run. This enforces an upstream
 recovery classification locally; no independent latest-history/restore detector
-or off-host retention service has been implemented.
+or off-host retention service has been provisioned. The prepared separate-database
+backend below supplies monotonic history and a terminal independent fence; it is
+not a restore detector or current-consent authority.
 
 The inactive `single-call.sql` review package adds a separate, disabled-by-default
 `recovery_principal` and `quarantine(text)` command. Only a separately admitted
@@ -252,3 +254,31 @@ separately reviewed operator recovery. The [launch coordinator](agent-single-cal
 still needs a complete trusted host adapter, current consent/lease/private plans,
 immutable runtime and OS provenance, external bounds and complete ingress/Unix
 visibility. Neither recovery assessment nor a ready journal grants those checks.
+
+## Prepared independent database retention — 30 November 2026
+
+The inactive [history database package](../../deploy/agent-history/README.md)
+implements restricted append, fence and latest commands in a separately enrolled
+database. It has no product foreign keys, migrations or automatic provisioning.
+The trusted Python adapter validates canonical records and exact committed ACKs.
+At most ready -> issued -> observed records can be appended under a predecessor
+compare-and-swap; original issue time is preserved. A recovery fence is terminal
+and prevents later writes. Latest reads require that fence and select the
+protected database head, rather than accepting a caller-selected older digest.
+
+`assess_independently_quarantined_single_call` commits the independent fence,
+then commits product SQL quarantine, then reads the independent latest record,
+then captures and compares current local history. Missing/uncertain prior stages
+stop dependent work. A missing baseline still leaves both already committed
+fences intact. Both recovery outcomes hold the entire allowance with no dispatch.
+The operator must exclude roles/writers/ingress before calling this composition.
+
+Acceptance uses actual separate restricted logins and two PostgreSQL databases
+on one disposable CI service, including concurrent predecessor contention and
+restoring an actual older product database copy. This tests independent restore
+scope, not separate physical storage, production IAM or off-device durability.
+No production history store, engine/credentials, off-host replication, rollback
+detector or ingress hook has been provisioned. A privileged restore of the
+history database itself can erase its local fence; independent retention and
+latestness of that service still require separate operational enforcement.
+This package never classifies a host as fresh or supplies current owner consent.
