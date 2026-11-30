@@ -306,6 +306,26 @@ def public_report(line):
     return None
 
 
+def public_failure_sites(traceback):
+    """Fixed repository source coordinates only; no values or exception text.
+
+    Include the nested artifact phase instead of reporting only install()'s
+    caller. This distinguishes download/verification/install failures without
+    exposing arbitrary subprocess output, private paths or frame locals.
+    """
+    sources = {policy.ROOT / "scripts" / name for name in (
+        "test_agent_service_journey.py", "test_agent_service_packages.py",
+        "package_agent_dependencies.py", "package_agent_release.py",
+        "package_agent_python.py", "package_agent_review.py",
+    )} | {policy.ROOT / "apps/api/tests/test_agent_service_journey.py"}
+    sites = []
+    for frame in traceback:
+        path = Path(str(frame.path))
+        if path in sources and type(frame.lineno) is int and 0 <= frame.lineno < 99_999:
+            sites.append((path.name, frame.lineno + 1))
+    return sites[-6:]
+
+
 def main():
     guard()
     signal.signal(signal.SIGTERM, lambda *_: policy.sys.exit("Interrupted service journey"))
@@ -324,15 +344,8 @@ def main():
             if report.when == "call" and report.passed:
                 self.passed += 1
             if report.failed and call.excinfo:
-                # pytest's raises/fail helpers can be the innermost frame; report
-                # the scenario call site rather than an unhelpful framework line.
-                frame = next((frame for frame in reversed(call.excinfo.traceback)
-                              if Path(str(frame.path)).name == "test_agent_service_journey.py"),
-                             call.excinfo.traceback[-1])
-                # Fixed phase + code location, never the exception or assertion values.
-                name = Path(str(frame.path)).name
-                if re.fullmatch(r"[a-z_]+\.py", name):
-                    print(f"FAIL: journey {report.when} at {name}:{frame.lineno + 1}")
+                for name, line in public_failure_sites(call.excinfo.traceback):
+                    print(f"FAIL: journey {report.when} at {name}:{line}")
 
     output = io.StringIO()
     diagnostics = Diagnostics()

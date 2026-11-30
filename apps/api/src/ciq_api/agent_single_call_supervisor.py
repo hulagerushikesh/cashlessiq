@@ -82,6 +82,25 @@ class SingleCallSupervisor:
         self._incarnations: dict[Role, str] = {}
         self._outputs: dict[Role, bytes] = {}
         self._last = self._origin = None
+        self._failure_site: tuple[str, int] | None = None
+
+    @property
+    def failure_site(self):
+        """Public source coordinate before cleanup, never an authorization signal.
+
+        A later waiter exit can be caused by cleanup rather than the first fault.
+        Keep only this module's fixed function/line, without retaining exception
+        objects, private host diagnostics, frame locals or traceback references.
+        """
+        return self._failure_site
+
+    def _remember_failure(self, error):
+        frame = error.__traceback__
+        while frame is not None:
+            code = frame.tb_frame.f_code
+            if code.co_filename == __file__ and code.co_name != "require":
+                self._failure_site = (code.co_name, frame.tb_lineno)
+            frame = frame.tb_next
 
     def _sample(self):
         sample = (monotonic(), time())
@@ -181,6 +200,7 @@ class SingleCallSupervisor:
                     break
                 sleep(0.02)
         except BaseException as error:
+            self._remember_failure(error)
             if not isinstance(error, Exception):
                 interrupted = error
         finally:

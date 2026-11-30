@@ -37,6 +37,37 @@ def test_public_source_diagnostics_survive_without_private_exception_text(line, 
     assert runner.public_report(line) == expected
 
 
+def test_nested_artifact_failure_coordinates_survive_without_private_frame_values():
+    def frame(path, lineno):
+        return SimpleNamespace(path=path, lineno=lineno, locals={"password": "PRIVATE"})
+    frames = [
+        frame(runner.policy.ROOT / "scripts/test_agent_service_journey.py", 150),
+        frame(runner.policy.ROOT / "scripts/test_agent_service_packages.py", 228),
+        frame(runner.policy.ROOT / "scripts/package_agent_dependencies.py", 143),
+        frame("/private/account/package_agent_dependencies.py", 88),
+        frame("/private/credentials.py", 42),
+    ]
+    sites = runner.public_failure_sites(frames)
+    assert sites == [("test_agent_service_journey.py", 151),
+                     ("test_agent_service_packages.py", 229),
+                     ("package_agent_dependencies.py", 144)]
+    for name, line in sites:
+        text = f"FAIL: journey setup at {name}:{line}"
+        assert runner.public_report(text) == text and "PRIVATE" not in text
+
+
+@pytest.mark.parametrize("line", [-1, 99_999, True, "PRIVATE"])
+def test_unbounded_or_noninteger_source_line_is_never_reported(line):
+    frame = SimpleNamespace(path=runner.policy.ROOT / "scripts/package_agent_dependencies.py",
+                            lineno=line)
+    assert runner.public_failure_sites([frame]) == []
+
+
+def test_failure_source_report_is_bounded_to_six_fixed_locations():
+    frame = SimpleNamespace(path=runner.policy.ROOT / "scripts/package_agent_release.py", lineno=3)
+    assert runner.public_failure_sites([frame] * 100) == [("package_agent_release.py", 4)] * 6
+
+
 @pytest.mark.parametrize("fault", ["journey", "controller", "database"])
 def test_journey_opt_in_and_exact_database_precede_host_access(monkeypatch, fault):
     for key, value, bad in (

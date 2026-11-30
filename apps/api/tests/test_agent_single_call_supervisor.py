@@ -60,6 +60,7 @@ def test_original_peer_readiness_before_custody_and_all_exits_before_delivery(se
     assert [r for command, r in host.calls if command == "start"] == list(supervisor.ROLES)
     assert [r for command, r in host.calls if command == "stop"] == list(reversed(supervisor.ROLES))
     assert not host.live
+    assert launch.failure_site is None
     before = host.calls.copy()
     with pytest.raises(ValueError, match=supervisor.ERROR):
         launch.run()
@@ -75,6 +76,8 @@ def test_partial_start_ack_failure_stops_possibly_allocated_role_without_retry(s
     assert started == list(supervisor.ROLES[:supervisor.ROLES.index(role) + 1])
     assert [r for command, r in host.calls if command == "stop"] == list(reversed(started))
     assert not host.live
+    assert launch.failure_site[0] == "_start" and type(launch.failure_site[1]) is int
+    assert "PRIVATE" not in repr(launch.failure_site)
 
 
 @pytest.mark.parametrize("role", supervisor.ROLES)
@@ -171,6 +174,7 @@ def test_clock_fault_after_launch_still_cleans_every_owned_role(setup, monkeypat
     assert launch.run().outcome == "unavailable"
     assert [r for command, r in host.calls if command == "stop"] == list(reversed(supervisor.ROLES))
     assert not host.live
+    assert launch.failure_site[0] == "_sample"
 
 
 @pytest.mark.parametrize("fault", ["false", "exception", "still-live", "interrupt"])

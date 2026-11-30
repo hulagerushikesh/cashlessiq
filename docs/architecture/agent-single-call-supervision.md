@@ -253,6 +253,15 @@ the still-held original input descriptions under the fixture's synthetic lease;
 it never redelivers or adopts published inputs, and retained history still denies
 a second provider attempt.
 
+Native failure diagnostics include the coordinator's fixed function/source line
+captured before cleanup, alongside the original-owner checkpoints. A collected
+waiter status can reflect subsequent gate disconnection or retirement; it is not
+by itself the initial failure cause. The coordinator retains no exception,
+traceback, frame locals or arbitrary private diagnostic, and this source location
+never affects admission, retry, process bounds or cleanup decisions. Initial
+acceptance reproduced the earlier receipt-only startup failure; its cause must
+remain unconfirmed until these earlier checkpoints establish it.
+
 The authority remains synthetic in CI. This helper does not authenticate the
 credential source, actual provider identity, current consent, exclusive host
 lease, original versus restored history, or immutable installed runtime. Root

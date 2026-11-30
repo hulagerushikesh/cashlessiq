@@ -255,11 +255,14 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         if fault == "disabled-sql":
             with s.admin.begin() as db:
                 db.execute(text(f'UPDATE "{s.schema}".authorization SET enabled=false'))
-        result = supervisor.SingleCallSupervisor(host).run()
+        coordinator = supervisor.SingleCallSupervisor(host)
+        result = coordinator.run()
+        diagnostic = ((host.diagnostic() if native else "runner order")
+                      + ":coordinator:" + str(coordinator.failure_site))
         assert result.cleanup_confirmed and all(host.quiescent(role) for role in supervisor.ROLES)
         assert result.outcome == ("published" if fault is None else "unavailable"), (
             "runner/SQL outcome mismatch (redacted): " + str(fault) + ": " + result.outcome
-            + (": " + host.diagnostic() if native else "")
+            + (": " + diagnostic if native else "")
         )
         if fault in HOST_FAULTS:
             expected_started = ([] if fault in ("authority-recovery", "authority-denied",
@@ -287,7 +290,7 @@ SingleCallJournal.provision(Path({str(directory)!r}),
             assert host.started == expected_started and server.connections == 0
             return
         assert host.started == list(supervisor.ROLES), (
-            host.diagnostic() if native else "runner order")
+            diagnostic)
         not_issued = fault in ("database-identity", "disabled-sql")
         no_response = fault in ("issue-ack", "tls-hostname", "tls-untrusted",
                                 "truncated-response", "http-error")
