@@ -14,6 +14,15 @@ The disposable acceptance fixture uses two databases on one PostgreSQL service;
 it proves that a product-only restore does not rewind the other database, not
 physical independence, disaster durability or production access controls.
 
+The optional inactive `authority.sql` extension and `ClaimedSingleCallAuthority`
+add disabled manual consent and a single original-process host claim. Repeating
+a claim terminally fences the independent attempt, including after a product/host
+disk restore. Fresh checks bind new challenges and the original memory-only
+capability. `IndependentSingleCallSession` owns the claim before runtime access
+and retires it after the local chain. Protected platform authority, authenticated
+engines, independent-store restore control and external supervision remain
+prerequisites. See [provisioning and acceptance](PROVISIONING.md).
+
 ## Protected enrollment and command separation
 
 A separately reviewed operator enrolls the exact full v2 pin and a separately

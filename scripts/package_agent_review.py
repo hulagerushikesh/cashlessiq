@@ -25,6 +25,7 @@ FIXED = (
     "deploy/agent-controller/single-call.sql",
     "deploy/agent-history/history.sql", "deploy/agent-history/README.md",
     "deploy/agent-history/authority.sql",
+    "deploy/agent-history/PROVISIONING.md",
     "docs/architecture/agent-single-call-custody.md",
     "docs/architecture/agent-single-call-product.md",
     "docs/architecture/agent-single-call-runtime.md",

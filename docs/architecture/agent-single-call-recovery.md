@@ -1,5 +1,29 @@
 # Retained single-call history comparison — 29 November 2026
 
+## Independent original-host claims — 30 November 2026
+
+The optional inactive `authority.sql` extension now prepares separate disabled
+manual consent and an immutable original host claim. A repeated claim commits
+terminal recovery fencing, even with the same capability or a restored local
+ready copy. `ClaimedSingleCallAuthority` uses an original memory-only capability,
+fresh challenges, fresh committed checks, original PID and terminal local denial.
+It detects late replies after return; it cannot preempt blocking calls.
+
+`IndependentSingleCallSession` commits that claim before the original runtime,
+lease and private input chain, and retires it only after local cleanup. A lost
+claim ACK touches no runtime and is not retried. A lost retirement ACK cannot
+report completed success. Recovery/revocation at the real host's allocation gate
+prevents START and still attempts original cleanup. The ordinary product remains
+agent-disabled and selects neither class.
+
+This detects second host claims against retained independent state. It does not
+detect rollback of that store or a resumed live-memory snapshot. Independent
+generation custody, protected current platform policy/OS provenance, authenticated
+production connections and whole-attempt external bounds remain required. In
+particular, current sibling role cgroups are outside a coordinator service's own
+kill boundary. The [provisioning/acceptance plan](../../deploy/agent-history/PROVISIONING.md)
+records that unresolved integration explicitly; no paid resource is provisioned.
+
 ## Prepared host and SQL enforcement — 30 November 2026
 
 The assembled `OwnedSingleCallSession` samples independently current host
