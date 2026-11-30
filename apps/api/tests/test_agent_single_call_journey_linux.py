@@ -25,6 +25,7 @@ if not (
 
 import hashlib
 import json
+import re
 import shutil
 import signal
 import subprocess
@@ -222,9 +223,16 @@ SingleCallJournal.provision(Path({str(directory)!r}),
     ReviewedCallPin.model_validate_json({pin.model_dump_json()!r}))
 """), cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
             env={"LANG": "C.UTF-8"}, user=53003, group=53003, extra_groups=[])
-        assert provision.returncode == 0 and not provision.stdout and not provision.stderr, (
-            "fresh synthetic journal provisioning failed (redacted)"
-        )
+        if provision.returncode or provision.stdout or provision.stderr:
+            # Only fixed public tags/source coordinates; never relay the pin,
+            # SQL/credential material, arbitrary stderr or exception message.
+            raw = provision.stderr[:8192].decode(errors="replace")
+            tags = [name for name in ("PermissionError", "ModuleNotFoundError", "ValueError",
+                                      "ImportError", "SyntaxError") if name in raw]
+            sites = re.findall(r'/((?:agent_[a-z_]+|site|venv)\.py)\", line ([0-9]{1,5})', raw)
+            raise AssertionError("fresh synthetic journal provisioning failed: "
+                + str(provision.returncode) + ":" + ",".join(tags)
+                + ":" + ",".join(name + ":" + line for name, line in sites[-4:]))
         with s.admin.connect() as db:
             database_oid = db.scalar(text(
                 "SELECT oid FROM pg_database WHERE datname=current_database()"))
