@@ -41,6 +41,9 @@ def exact(answer, wanted):
 
 
 def command(engine, statement, params, validate):
+    from ciq_api.agent_history_witness import WitnessedHistoryEngine
+    if type(engine) is WitnessedHistoryEngine:
+        return engine.command(statement, params, validate)
     from sqlalchemy import text
     # A fresh transaction must finish COMMIT before any ACK is returned.
     # SQL additionally refuses retained snapshots and asynchronous local commits.
