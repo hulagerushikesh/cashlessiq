@@ -280,6 +280,61 @@ Production source acquisition, external allocation bounds and independently
 enforced recovery remain unfinished. No route, service or installed entry selects
 the helper or enables agent work, and no real credential is used by acceptance.
 
+### Original coordinator ownership — 30 November
+
+`ciq_api.agent_single_call_lease.OwnedSingleCallHostLease` adds the fixed local
+ownership portion of admission. A trusted Linux root coordinator supplies the
+full v2 pin and an independent authority for conditions excluding this lease and
+the not-yet-delivered inputs. Only exact current `fresh` authority is accepted;
+recovered/uncertain history cannot become fresh through a lock. Current consent,
+immutable installed identity/effective containment, original history and exclusion
+of nonparticipating activation/writers remain independent requirements.
+
+Acquisition retains protected original `/`, `/run` and root-only `0700`
+`/run/ciq-agent-host` directory descriptions. The parent must already exist and
+be empty. The helper exclusively creates `single-call.lease`, takes a nonblocking
+exclusive flock on its original non-inheritable description, writes only a fixed
+disabled record and the full-pin digest, then syncs and reads it back. Existing
+files, links, directories, unknown entries and partial acquisition evidence are
+never adopted, overwritten, repaired or removed. Neither the record nor its
+digest authenticates consent or permits dispatch.
+
+Admission requires the original coordinator PID, current exact-pin independent
+authority, current window, original protected ancestry and full original lease
+inode/metadata. A separate open description must immediately encounter lock
+contention. A successful probe instead fences the object and releases the probe;
+the helper never reacquires the original lock to conceal a loss. Flock supplies
+no holder query: contention alone cannot authenticate a holder. The original
+description must stay private to trusted code; root/same-UID outsiders and
+nonparticipating entries still require independent exclusion. Metadata checks
+and the probe do not make filesystem inspection atomic or bound blocked syscalls.
+
+The lease wraps the independent authority underneath private-input delivery:
+`independent conditions -> original lease -> original inputs -> shared host`.
+The caller keeps it alive through reverse original-role cleanup and input
+descriptor release, then closes it last. All close attempts preserve evidence;
+cancellation takes precedence over ordinary release faults after every release
+has been attempted. A forked copy cannot admit work, and closing its duplicate
+descriptions does not release the parent's still-held kernel lock.
+
+Process death releases the kernel lock, while the fixed retained file prevents
+another acquisition on that boot's preserved namespace. This is local ownership,
+not durable/off-host history. Reboot, loss/restoration of `/run`, privileged
+removal, a new host or an old backup must never be treated as renewed consent.
+Independent latest-history selection and enforced restore classification remain
+unfinished. No cleanup path deletes the lease to permit another call.
+
+The native fixture now acquires the actual gate before delivering dummy inputs,
+refuses a competing otherwise-fresh acquisition, and keeps original lease/input
+handles through cleanup. Two added scenarios replace the lease byte-for-byte
+before preflight, or release its lock after provider waiter allocation but before
+START. They require no issue/TCP/HTTP, unchanged SQL/human state and original-owner
+cleanup. The complete native gate is now twenty scenarios. A replay borrows the
+still-held original lease/input objects under synthetic consent; it cannot acquire
+new ones or redeliver existing files. Actual production authority, immutable
+runtime admission and externally supervised allocation are not supplied by this
+fixture or the local gate. No service/application entry selects the helper.
+
 Still needed: a reviewed installed host adapter, protected credential acquisition,
 effective read-only filesystem/egress/cgroup policy, independent retained-history
 restore quarantine/off-host retention, and explicitly approved provider testing.

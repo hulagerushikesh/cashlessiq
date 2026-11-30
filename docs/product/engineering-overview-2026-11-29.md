@@ -16,24 +16,27 @@ updated the deployed app or added new customer-facing screens.
 | Private hosting | The small GCP preview and stable test hostname have been tested. The last recorded deployed revision is `7940886` / schema `0003_mvp`; newer source remains undeployed. |
 | Agent components | Restricted SQL commands and a separate advisory reader; distinct process identities; one-attempt receipts; bounded provider transport; Linux containment; offline release/runtime verification; retained-history comparison and cooperating journal locks. These remain inactive. |
 
-The latest completed baseline recorded here is source `5bcb5e7`. Its
-[product workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46354915729)
-passed all eleven jobs, including the sixteen native three-role/SQL/history/TLS
-scenarios and shared host coordination, and its
-[private preview workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46354915768)
+The latest completed baseline recorded here is source `daab363`. Its
+[product workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46360038145)
+passed all eleven jobs, including the eighteen native three-role/SQL/history/TLS
+scenarios, original private-input delivery and shared host coordination, and its
+[private preview workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46360038221)
 passed encrypted restore, browser reopening and cleanup. These are evidence for that revision, not a
 claim that later edits, the current cloud host or a live provider have been tested.
 An earlier encrypted recovery run failed without an established cause; the latest
 run passed with stage diagnostics. Its cause remains unconfirmed. An earlier
-native run also stopped after allocating only receipt; the later complete run
-passed with fixed original-owner checkpoint diagnostics. That startup failure's
-cause remains unconfirmed and must not be presented as a diagnosed fix.
+native run also stopped after allocating only receipt. Later pre-cleanup
+diagnostics identified a receipt readiness timeout in one reproduction. Removing
+unneeded SQL/ledger imports from receipt/provider startup preserved the unchanged
+deadlines and passed the complete native gate. Earlier failures without those
+diagnostics remain unconfirmed. One artifact setup failure also remains
+unexplained; later passing runs do not establish its cause.
 
 ## Major goals still ahead
 
 | Goal | Completion means | Current position |
 | --- | --- | --- |
-| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | Actual three-runner/SQL/pinned fixture HTTPS composition, reviewed native launcher/original owners and shared host coordination passed together at the recorded baseline. The next extension delivers separate private inputs and retains original-file admission checks, adding two tampering scenarios; its exact-revision CI result is required. Production admission, allocation bounds, protected credential acquisition and independent recovery enforcement remain unfinished. |
+| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | Actual three-runner/SQL/pinned fixture HTTPS composition, reviewed native launcher/original owners, shared host and private-input delivery passed together at the recorded baseline. The next extension adds original local coordinator ownership underneath input admission, with two additional ownership-loss scenarios; its exact-revision CI result is required. Production admission, allocation bounds, protected credential acquisition and independent recovery enforcement remain unfinished. |
 | 2. Validate the governed source and provider | Current app request and approved policy match the governed source; exact provider identity/model are reviewed; citations, amounts, latency and interrupted calls are checked. | Still pending fresh source/provider acceptance. Existing captures and synthetic responses do not satisfy this goal. |
 | 3. Deploy and jointly test the integrated MVP | An approved build passes migrations/restore, runs at `cashlessiq-test.hulage.in`, and owner/engineering compare suggestions with deterministic calculations and human decisions. | Hosting foundation exists. Fresh image deployment and integrated acceptance remain. A workflow-only preview can be tested before the agent is ready. |
 | 4. Prepare for customers | Production identity, real-data handling/storage, malware scanning, monitoring/support and agreed operational policies pass acceptance. | Later milestone; outside the current synthetic private-testing release. Marketing/SEO and commercial rollout follow a separate product plan. |
@@ -46,13 +49,14 @@ reliable launch date.
 
 ## Next engineering sequence
 
-1. Keep the passing native/runner/SQL/history/TLS journey together. Private input
-   delivery now replaces direct fixture writes and composes original-file checks
-   with shared host admission. Require all eighteen native scenarios and the
-   offline input/host suite for the exact revision before claiming this extension.
+1. Keep the passing native/runner/SQL/history/TLS journey together. Original local
+   coordinator ownership now composes beneath private-input and shared-host
+   admission; it remains held until process/input cleanup. Require all twenty
+   native scenarios and the offline lease/input/host suite for the exact revision
+   before claiming this extension. A local lock is not independent recovery proof.
    Keep synthetic-only execution in disposable CI and Mac Docker off.
 2. Finish production host admission/allocation and protected credential acquisition. Integrate
-   current consent/exclusive host ownership, protected installed files/plans,
+   current consent/exclusion of nonparticipating activation, protected installed files/plans,
    original history, external process bounds and cleanup. Establish independently
    retained latest history and enforced recovery quarantine. A cooperating file
    lock or a matching old backup cannot substitute for these requirements.
