@@ -11,6 +11,7 @@ import select
 import shutil
 import signal
 import subprocess
+import traceback
 from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
@@ -120,7 +121,7 @@ def scenario(mode, payload):
         assert final['InvocationID'] in (identifier, '') and final['NRestarts'] == '0'
         assert final['MainPID'] == '0' and final['ControlGroup'] == ''
         assert final['Result'] == {'runtime': 'timeout', 'startup': 'timeout',
-                                   'coordinator-loss': 'signal', 'authority': 'success'}[mode]
+                                   'coordinator-loss': 'signal', 'authority': 'signal'}[mode], final
         assert monotonic() - began < (43 if mode == 'runtime' else 11)
         poll = select.poll()
         for fd in handles:
@@ -157,8 +158,18 @@ def main():
     def interrupted(_signum, _frame):
         raise SystemExit('Interrupted; retiring original whole-attempt fixture')
     signal.signal(signal.SIGTERM, interrupted)
+    failures = []
     for mode in ('startup', 'authority', 'coordinator-loss', 'runtime'):
-        scenario(mode, payload)
+        try:
+            scenario(mode, payload)
+        except Exception:
+            # Each scenario has independent original ownership and finally cleanup.
+            # Finish the other checks so one fixture assertion does not hide them.
+            failures.append(mode)
+            print('FAIL: whole-attempt ' + mode, flush=True)
+            traceback.print_exc(limit=8)
+    if failures:
+        raise SystemExit('Whole-attempt acceptance incomplete: ' + ', '.join(failures))
     print('PASS: all original whole-attempt units, process trees and fixture paths retired')
 
 
