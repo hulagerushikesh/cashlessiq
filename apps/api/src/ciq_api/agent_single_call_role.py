@@ -151,6 +151,14 @@ class OwnedSingleCallRole:
         require(self._finished and not self._closed and not self._stopping)
         return self._launch.receive()
 
+    def receive_bounded(self):
+        """Poll only the original gate, with the fixed one-second clock bound.
+
+        Individual kernel calls still require the trusted host's external bound.
+        A false result never permits allocation or authorization to be repeated.
+        """
+        return self._poll(self.receive)
+
     def authorize(self):
         require(self._confirmed and not self._authorized and not self._failed
                 and not self._stopping and not self._closed)
@@ -179,6 +187,11 @@ class OwnedSingleCallRole:
             if isinstance(error, Exception):
                 raise ValueError(ERROR) from None
             raise
+
+    def quiescent(self):
+        """Fresh original-group observation, including after a fenced start."""
+        require(not self._closed)
+        return self._group.quiescent()
 
     @staticmethod
     def _poll(predicate):

@@ -282,3 +282,15 @@ def test_frozen_clock_still_limits_cleanup_poll_iterations(monkeypatch):
     ready = Mock(return_value=False)
     assert not m.OwnedSingleCallRole._poll(ready)
     assert ready.call_count == 51
+
+
+def test_public_original_gate_poll_and_quiet_observation_keep_fixed_owner(owners):
+    role, _ = offered(owners)
+    owners.launch.receive.side_effect = [False, True]
+    assert role.receive_bounded() and owners.launch.receive.call_count == 2
+    assert role.quiescent()
+    owners.group.quiescent.return_value = False
+    assert not role.quiescent()
+    role.close()
+    with pytest.raises(ValueError):
+        role.quiescent()
