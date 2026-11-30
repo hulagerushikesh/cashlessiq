@@ -25,7 +25,7 @@ from ciq_api.agent_history_witness import (
 
 ERROR = "single_call_history_gcs_witness_unavailable"
 HOST = "storage.googleapis.com"
-FIELDS = "bucket,name,generation,cacheControl,metadata"
+FIELDS = "bucket,name,generation,metageneration,cacheControl,metadata"
 MAX_REPLY = 8192
 
 
@@ -111,6 +111,8 @@ class GCSHistoryWitness:
                 and answer["cacheControl"] == "no-store"
                 and type(answer["generation"]) is str
                 and re.fullmatch(r"[1-9][0-9]{0,19}", answer["generation"])
+                and type(answer["metageneration"]) is str
+                and re.fullmatch(r"[1-9][0-9]{0,19}", answer["metageneration"])
                 and type(answer["metadata"]) is dict
                 and set(answer["metadata"]) == {"checkpoint"})
         raw = answer["metadata"]["checkpoint"]
@@ -118,7 +120,8 @@ class GCSHistoryWitness:
         head = WitnessHead.parse(json.loads(raw))
         require(canonical_json(head.document()) == raw
                 and head.store_id == p.store_id and head.pin_sha256 == p.pin_sha256)
-        result = VersionedWitnessHead(int(answer["generation"]), head)
+        result = VersionedWitnessHead(int(answer["generation"]), head,
+                                       int(answer["metageneration"]))
         result.validate()
         return result
 
@@ -160,10 +163,11 @@ class GCSHistoryWitness:
                     f"\r\n\r\n--{boundary}--\r\n").encode()
             path = f"/upload/storage/v1/b/{self._profile.bucket}/o?" + urlencode({
                 "uploadType": "multipart", "ifGenerationMatch": str(original.generation),
+                "ifMetagenerationMatch": str(original.metageneration),
                 "fields": FIELDS})
             result = self._answer(self._request("POST", path, body,
                 "multipart/related; boundary=" + boundary))
-            require(result.generation > original.generation and result.head == head)
+            require(result.generation != original.generation and result.head == head)
             return result
         except BaseException as error:
             self._fenced = True

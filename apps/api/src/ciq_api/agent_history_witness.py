@@ -77,9 +77,11 @@ class WitnessHead:
 class VersionedWitnessHead:
     generation: int
     head: WitnessHead
+    metageneration: int = 1
 
     def validate(self):
         require(type(self.generation) is int and 0 < self.generation < 2**64
+                and type(self.metageneration) is int and 0 < self.metageneration < 2**64
                 and type(self.head) is WitnessHead)
         self.head.validate()
 
@@ -170,7 +172,7 @@ class WitnessedHistoryEngine:
     def _replacement(before, after, expected):
         require(type(after) is VersionedWitnessHead)
         after.validate()
-        require(after.generation > before.generation and after.head == expected)
+        require(after.generation != before.generation and after.head == expected)
 
     def close(self):
         require(os.getpid() == self._pid)

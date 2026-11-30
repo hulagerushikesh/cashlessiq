@@ -42,6 +42,7 @@ def setup(monkeypatch):
                         status=200, raw=None, content_type="application/json", encoding="identity")
     def metadata(head, generation=1):
         return {"bucket": profile.bucket, "name": profile.key, "generation": str(generation),
+                "metageneration": "1",
                 "cacheControl": "no-store", "metadata": {"checkpoint": canonical_json(
                     head.document())}}
     s.metadata = metadata
@@ -86,7 +87,8 @@ def test_conditional_multipart_post_exact_metadata_and_generation(setup):
     method, path = s.connection.request.call_args.args
     assert method == "POST"
     assert parse_qs(urlsplit(path).query) == {
-        "uploadType": ["multipart"], "ifGenerationMatch": ["1"], "fields": [m.FIELDS]}
+        "uploadType": ["multipart"], "ifGenerationMatch": ["1"],
+        "ifMetagenerationMatch": ["1"], "fields": [m.FIELDS]}
     kwargs = s.connection.request.call_args.kwargs
     assert kwargs["headers"]["Content-Type"].startswith("multipart/related; boundary=ciq-witness-")
     assert b'"cacheControl":"no-store"' in kwargs["body"]
@@ -163,6 +165,22 @@ def test_pending_can_be_denied_and_completion_cannot_overwrite_that_generation(s
     with pytest.raises(ValueError, match=m.ERROR):
         s.witness.replace(VersionedWitnessHead(2, pending), completed)
     assert s.connection.request.call_count == 2
+
+
+def test_metadata_only_change_is_bound_by_both_original_versions(setup):
+    s = setup
+    pending = replace(s.head, status="pending", reservation="e"*64)
+    s.answer = s.metadata(pending, 2)
+    assert s.witness.replace(VersionedWitnessHead(1, s.head, 7), pending).generation == 2
+    query = parse_qs(urlsplit(s.connection.request.call_args.args[1]).query)
+    assert query["ifGenerationMatch"] == ["1"] and query["ifMetagenerationMatch"] == ["7"]
+
+
+def test_new_generation_need_not_be_numerically_greater(setup):
+    s = setup
+    pending = replace(s.head, status="pending", reservation="e"*64)
+    s.answer = s.metadata(pending, 2)
+    assert s.witness.replace(VersionedWitnessHead(100, s.head), pending).generation == 2
 
 
 @pytest.mark.parametrize("token", ["", "short", "x\r\nPRIVATE: bad", "x"*8193, None])
