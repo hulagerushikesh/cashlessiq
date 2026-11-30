@@ -44,6 +44,7 @@ FIXED = (
     "docs/architecture/agent-single-call-recovery.md",
     "docs/architecture/agent-history-witness.md",
     "docs/architecture/agent-protected-entry.md",
+    "docs/architecture/agent-history-broker.md",
     "deploy/agent-controller/native/single-call-launch.c",
     *(f"deploy/agent-controller/systemd/ciq-agent-{role}.service.example"
       for role in ("claim", "custody", "receipt")),

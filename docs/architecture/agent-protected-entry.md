@@ -3,7 +3,7 @@
 `ProtectedSingleCallSession` joins the previously separate boundary, credential,
 authenticated history, outside checkpoint and local session owners. It is an
 inactive Python entry for trusted root integration. No application route/job,
-command-line executable, credential broker, enrollment, installer, service or
+production coordinator, credential issuer, enrollment, installer, service or
 provider activation selects it. The unit's `approved-coordinator` executable is
 still absent; this is not a deployed production launcher.
 
@@ -92,6 +92,11 @@ Still required before provisioning/activation:
   attempt. This composition does not relax either deadline.
 - Exact resource/custody selection, fresh cost/window approval, governed source
   and provider acceptance, and a separate release/migration/restore handoff.
+
+[The authenticated broker relay](agent-history-broker.md) now prepares fixed-FD
+executable delivery and a once-only acquisition callback. It consumes an already
+issued capsule; the actual issuer, protected coordinator launcher, native history
+bridge and full joined production journey remain pending.
 
 No paid resources, Mac containers or production services are needed for these
 offline and disposable-CI checks. The agent remains inactive.

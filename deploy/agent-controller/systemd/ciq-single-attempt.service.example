@@ -2,7 +2,9 @@
 # A trusted launcher must exclusively create ciq-single-attempt-<uuid32>.service.
 # approved-coordinator is deliberately NOT implemented or installed.
 # ProtectedSingleCallSession prepares the Python composition only; an accepted
-# executable, authenticated broker and current platform authority remain absent.
+# coordinator executable and current platform authority remain absent. A separate
+# fixed-FD authenticated broker relay is prepared, not installed or activated;
+# it consumes already issued credentials and does not implement their issuer.
 # Acquire OwnedSingleCallBoundary FIRST, before credentials/SQL/private access.
 [Unit]
 Description=CashlessIQ single original bounded attempt (inactive example)

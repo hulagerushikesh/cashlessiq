@@ -113,7 +113,8 @@ def _receive(connection, *, peer_pid, wanted, descriptor, end):
                 credentials.append(data)
             else:
                 unexpected = True
-        require(not flags and not unexpected and 0 < len(raw) <= MAX_PACKET
+        allowed = socket.MSG_CMSG_CLOEXEC | getattr(socket, "MSG_EOR", 0)
+        require(not flags & ~allowed and not unexpected and 0 < len(raw) <= MAX_PACKET
                 and credentials == [struct.pack("3i", peer_pid, 0, 0)]
                 and len(fds) == int(descriptor))
         doc = _parse(raw)

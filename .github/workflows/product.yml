@@ -183,6 +183,8 @@ jobs:
           uv run --project apps/api pytest apps/api/tests/test_agent_contracts.py apps/api/tests/test_agent_source_mapping.py apps/api/tests/test_agent_ledger.py apps/api/tests/test_agent_executor.py apps/api/tests/test_agent_executor_ledger.py apps/api/tests/test_agent_admission.py apps/api/tests/test_agent_admission_ledger.py
       - name: Actual Linux sealed dummy credential delivery without activation
         run: sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_CREDENTIAL_TEST=1 apps/api/.venv/bin/python -m pytest apps/api/tests/test_agent_history_credentials_linux.py -W error
+      - name: Actual authenticated broker executable under original systemd boundary
+        run: sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_BROKER_TEST=1 apps/api/.venv/bin/python -m scripts.test_agent_history_broker
       - name: Populated encrypted agent-ledger restore and duplicate-submission guards
         env:
           CIQ_AGENT_RECOVERY_CONTAINER: ${{ job.services.postgres.id }}
