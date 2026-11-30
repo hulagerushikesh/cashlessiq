@@ -19,9 +19,19 @@ add disabled manual consent and a single original-process host claim. Repeating
 a claim terminally fences the independent attempt, including after a product/host
 disk restore. Fresh checks bind new challenges and the original memory-only
 capability. `IndependentSingleCallSession` owns the claim before runtime access
-and retires it after the local chain. Protected platform authority, authenticated
-engines, independent-store restore control and external supervision remain
+and retires it after the local chain. Protected platform authority, live connection
+enrollment, independent-store restore control and external supervision remain
 prerequisites. See [provisioning and acceptance](PROVISIONING.md).
+
+The optional inactive `connection.sql` extension supplies a restricted TLS-only
+identity probe. `AuthenticatedHistoryEngine` prepares a Linux/libpq >=17 connector
+with one pinned address, verified DNS name/CA, SCRAM channel binding, fresh
+NullPool connections and exact committed store/channel/database/login checks.
+It seals the reviewed CA bytes in an original memfd and keeps credentials out of
+URLs. Failure permanently denies that engine owner; there is no fallback or retry.
+This closes a prepared connection-creation gap, not deployment or credential
+delivery. Install with the same owner after `history.sql`; each admitted channel
+needs EXECUTE on `connection(uuid,text,text)` and no new table privileges.
 
 ## Protected enrollment and command separation
 
@@ -41,8 +51,8 @@ ordinary worker login should receive these credentials or command grants.
 Only the writer may receive `append(text,uuid,text,text)`. Only the separate
 recovery principal may receive `fence(text,uuid)` and `latest(text,uuid)`. Neither
 gets table access, owner membership, `_context` execution, DDL, TEMP or another
-channel's command. The Python adapter uses fixed SQL and trusted supplied engines;
-it does not create or authenticate engines. Production must authenticate the
+channel's command. The history adapter uses fixed SQL and trusted supplied engines;
+the separate prepared connector authenticates them. Production must enroll the
 server/endpoint/store and restricted login on **every physical connection**, with
 external connect/statement/lock/process deadlines and no owner-engine fallback.
 

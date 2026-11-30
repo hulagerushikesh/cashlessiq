@@ -7,7 +7,7 @@ Product preview approval does not authorize a separate service's charges.
 
 The prepared PostgreSQL 17 backend needs a separately administered server outside
 the execution VM and product backup/restore scope. Install `history.sql` followed
-by `authority.sql` using the same separately selected NOLOGIN owner and fixed
+by `connection.sql` and `authority.sql` using the same separately selected NOLOGIN owner and fixed
 `ciq_agent_history` schema. These are not application migrations. Two databases
 on one disposable CI server test SQL/restore semantics, not physical independence.
 
@@ -34,16 +34,31 @@ private plans in Git, build arguments, artifacts or application logs.
    or memberships in either direction. Enroll their exact OID/name as writer,
    recovery and host. Grant only CONNECT, schema USAGE and corresponding commands:
    writer append; recovery fence/latest; host host. No tables, internal functions,
-   owner membership, DDL or TEMP. Only the independent administrator enables consent.
+   owner membership, DDL or TEMP. Each login also needs EXECUTE on
+   `connection(uuid,text,text)`. Only the independent administrator enables consent.
 4. Authenticate the server and restricted login on every physical connection.
    Require verified TLS names and separately protected CA material, no fallback,
    owner engine or automatic command retry. SQLAlchemy must hide parameters and
    disable echo. Protect server/proxy/audit logs too. PostgreSQL
    `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0` suppress
    bind values in the corresponding logs, not arbitrary extension/statement logs.
-5. Host connections require connect <=1 s, statement/lock <=1 s, idle transaction
-   <=2 s, synchronous commits and fsync. The adapter rejects replies taking over
-   2 s and clock discontinuities after return; it cannot preempt blocked calls.
+5. The prepared `AuthenticatedHistoryEngine` requires Linux/libpq >=17 and a
+   separately reviewed profile: one IPv4 address and TLS DNS name, port, database
+   OID/name, restricted login OID/name, store UUID, channel and CA digest. Pass
+   protected CA bytes and the password directly; no product-restored config,
+   URL, environment, `.pgpass`, service discovery or fallback. The CA is copied
+   into a sealed original memfd. A fresh NullPool connection requires verify-full
+   TLS >=1.2, SCRAM with channel binding and a committed exact-nonce identity
+   probe before application SQL. Every transaction reconnects and rechecks enabled
+   enrollment, role attributes/memberships and installation. Failures permanently
+   deny that engine owner. This is a connector, not a credential issuer, latestness
+   anchor, platform authority or installed service. Python secrets still require
+   external dump/swap/live-snapshot exclusion.
+   Connections use one 2 s libpq timeout, statement/lock <=1 s, idle transaction
+   <=2 s, synchronous commits and fsync. The psycopg connection path enforces a
+   2 s minimum; the previous 1 s setting was not a 1 s bound. The host authority still
+   rejects whole samples taking over 2 s and clock discontinuities after return;
+   this can reject a slow successful connect and cannot preempt blocked calls.
    Admit an independent whole-attempt supervisor as specified below.
 6. Under exclusive custody enroll the exact reviewed v2 pin, an independently
    captured ready record and separate consent row. History/attempt enabled is not
@@ -58,8 +73,10 @@ private plans in Git, build arguments, artifacts or application logs.
    An ambiguous claim is consumed/uncertain, never retried.
 
 See PostgreSQL [TLS options](https://www.postgresql.org/docs/17/libpq-connect.html)
-and [parameter logging](https://www.postgresql.org/docs/17/runtime-config-logging.html).
-The production connection creator, issuer, network policy and server are pending.
+and [parameter logging](https://www.postgresql.org/docs/17/runtime-config-logging.html),
+and psycopg's [connection timeout implementation](https://github.com/psycopg/psycopg/blob/3.2.13/psycopg/psycopg/conninfo.py).
+The connection creator is prepared. Credential delivery/rotation, live endpoint
+enrollment, network policy, latestness authority and server provisioning are pending.
 
 ## Restore enforcement and limits
 

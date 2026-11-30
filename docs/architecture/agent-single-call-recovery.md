@@ -1,5 +1,24 @@
 # Retained single-call history comparison — 29 November 2026
 
+## Prepared authenticated history connections — 30 November 2026
+
+`AuthenticatedHistoryEngine` supplies the previously missing prepared connection
+creator. Linux/libpq >=17, an independently reviewed endpoint/CA/store/channel and
+database/login OIDs are required. Every transaction uses a new verified TLS/SCRAM
+channel-bound connection and commits an exact challenge-bound enrollment probe
+before application SQL. The optional `connection.sql` extension checks effective
+restricted login attributes/memberships, enabled installation/principal, actual
+database identity, TLS and synchronous local commits. It creates no identities or
+grants and is not a product migration. CA bytes are sealed in an original memfd;
+passwords are absent from URLs. Failure permanently denies that engine owner.
+
+Connection identity is not latestness: an independently restored database can
+return the same identities and an old enabled enrollment. Protected credential
+delivery, external generation custody, current platform authority, off-host
+provisioning and whole-attempt supervision are still required. No service or route
+selects the connector. Real TLS/revocation/host-command acceptance uses synthetic
+credentials and certificates only on the opted-in disposable PostgreSQL 17 job.
+
 ## Independent original-host claims — 30 November 2026
 
 The optional inactive `authority.sql` extension now prepares separate disabled
@@ -18,8 +37,8 @@ agent-disabled and selects neither class.
 
 This detects second host claims against retained independent state. It does not
 detect rollback of that store or a resumed live-memory snapshot. Independent
-generation custody, protected current platform policy/OS provenance, authenticated
-production connections and whole-attempt external bounds remain required. In
+generation custody, protected current platform policy/OS provenance, live
+connection enrollment and whole-attempt external bounds remain required. In
 particular, current sibling role cgroups are outside a coordinator service's own
 kill boundary. The [provisioning/acceptance plan](../../deploy/agent-history/PROVISIONING.md)
 records that unresolved integration explicitly; no paid resource is provisioned.
