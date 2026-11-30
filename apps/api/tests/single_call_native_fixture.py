@@ -178,7 +178,10 @@ class NativeHost(PreparedSingleCallHost):
         return list(self._owners)
 
     def diagnostic(self):
-        return ",".join(role + ":" + str(owner.collected_status)
+        return ",".join(role + ":" + str(owner.collected_status) + ":"
+                        + "".join(str(int(getattr(owner, flag))) for flag in (
+                            "_prepared", "_offered", "_finished", "_confirmed", "_authorized",
+                            "_failed", "_stopping", "_clean"))
                         for role, owner in self._owners.items())
 
     def stop(self, role):
