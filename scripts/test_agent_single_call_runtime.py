@@ -79,6 +79,11 @@ def protect_fixture_opt(cleanup):
     fresh protected tmpfs. These tool aliases are outside runtime attestation.
     """
     base = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="ciq-runtime-opt-")))
+    # Public tool aliases must remain traversable after role UID loss. The
+    # hosted interpreter may link OS libraries from its original tool prefix.
+    # This changes only our fresh fixture ancestor, never shared tool/cache modes.
+    # These libraries remain OUTSIDE runtime/OS provenance acceptance.
+    base.chmod(0o755)
     original = base / "original"
     original.mkdir(mode=0o755)
     mount("--bind", "/opt", original)

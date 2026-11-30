@@ -179,6 +179,13 @@ def test_run_cancellation_is_preserved_after_all_owner_releases(setup):
 def test_creator_pid_loss_denies_without_touching_inherited_owners(setup, monkeypatch):
     s = setup
     session = prepare(s)
+    original_lock = session._lock
+    class InheritedLock:
+        def __enter__(self):
+            raise AssertionError("inherited synchronization used")
+        def __exit__(self, *args):
+            raise AssertionError("inherited synchronization used")
+    session._lock = InheritedLock()
     monkeypatch.setattr(m, "os", SimpleNamespace(getpid=lambda: session._pid + 1))
     with pytest.raises(ValueError, match="^" + m.ERROR + "$"):
         session.run()
@@ -187,5 +194,6 @@ def test_creator_pid_loss_denies_without_touching_inherited_owners(setup, monkey
     assert session.admit(s.runtime.pin) == "denied"
     assert session._owned and not s.host.owners
     monkeypatch.setattr(m, "os", os)
+    session._lock = original_lock
     assert session.close()
     released(s)

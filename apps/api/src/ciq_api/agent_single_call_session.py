@@ -122,9 +122,11 @@ class OwnedSingleCallSession:
         quarantined does not retract it or grant another attempt. No returned
         value refunds/reissues units or modifies human review state.
         """
+        # A fork can inherit a lock held by a vanished parent thread. Refuse
+        # creator loss BEFORE attempting that inherited synchronization object.
+        require(self._pid == os.getpid())
         with self._lock:
-            require(self._pid == os.getpid() and self._ready
-                    and not self._used and not self._closed)
+            require(self._ready and not self._used and not self._closed)
             self._used = True
         result, coordinator = None, SingleCallSupervisor(self._host)
         interrupted = None
