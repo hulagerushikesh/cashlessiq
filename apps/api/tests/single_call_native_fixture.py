@@ -80,7 +80,14 @@ try:
                  '/run/ciq-agent-provider/ipc'):
         writable=(role=='receipt' and 'ciq-agent-provider' not in path
                   or role=='provider' and 'ciq-agent-provider' in path)
-        assert bool(os.statvfs(path).f_flag & os.ST_RDONLY) != writable
+        try:
+            flags=os.statvfs(path).f_flag
+        except PermissionError:
+            # Another role's private history ancestor is intentionally not
+            # traversable after UID loss. Root checked its mount before drop.
+            assert not writable and os.geteuid()!=0
+        else:
+            assert bool(flags & os.ST_RDONLY) != writable
     stage=6
     assert all(int(fd)<3 or not Path('/proc/self/fd/'+fd).exists()
                for fd in os.listdir('/proc/self/fd'))
