@@ -16,10 +16,10 @@ updated the deployed app or added new customer-facing screens.
 | Private hosting | The small GCP preview and stable test hostname have been tested. The last recorded deployed revision is `7940886` / schema `0003_mvp`; newer source remains undeployed. |
 | Agent components | Restricted SQL commands and a separate advisory reader; distinct process identities; one-attempt receipts; bounded provider transport; Linux containment; offline release/runtime verification; retained-history comparison and cooperating journal locks. These remain inactive. |
 
-The latest completed baseline recorded here is source `db298c1`. Its
-[product workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46278256428)
+The latest completed baseline recorded here is source `ac38121`. Its
+[product workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46290652445)
 passed all ten jobs and its
-[private preview workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46278256416)
+[private preview workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46290652451)
 passed encrypted restore, browser reopening and cleanup. The last local batch
 passed 115 focused checks with one intentional Linux-only skip. These are evidence for that revision, not a
 claim that later edits, the current cloud host or a live provider have been tested.
@@ -30,7 +30,7 @@ run passed with stage diagnostics. Its cause remains unconfirmed.
 
 | Goal | Completion means | Current position |
 | --- | --- | --- |
-| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | Actual three-runner/SQL composition passed at the recorded baseline. The next extension joins real fixture HTTPS and certificate/response failures. The complete installed host adapter, native containment in the same journey and enforced recovery remain unfinished. |
+| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | Actual three-runner/SQL/pinned fixture HTTPS composition passed at the recorded baseline, including ten success/failure scenarios. The next extension runs those same scenarios through the reviewed native launcher and original cgroup/gate/pidfd/output owners in a dedicated CI job. Its exact-revision result is required. The complete installed host adapter and enforced recovery remain unfinished. |
 | 2. Validate the governed source and provider | Current app request and approved policy match the governed source; exact provider identity/model are reviewed; citations, amounts, latency and interrupted calls are checked. | Still pending fresh source/provider acceptance. Existing captures and synthetic responses do not satisfy this goal. |
 | 3. Deploy and jointly test the integrated MVP | An approved build passes migrations/restore, runs at `cashlessiq-test.hulage.in`, and owner/engineering compare suggestions with deterministic calculations and human decisions. | Hosting foundation exists. Fresh image deployment and integrated acceptance remain. A workflow-only preview can be tested before the agent is ready. |
 | 4. Prepare for customers | Production identity, real-data handling/storage, malware scanning, monitoring/support and agreed operational policies pass acceptance. | Later milestone; outside the current synthetic private-testing release. Marketing/SEO and commercial rollout follow a separate product plan. |
@@ -44,10 +44,11 @@ reliable launch date.
 ## Next engineering sequence
 
 1. Join existing components in acceptance tests. Actual runner entries with
-   restricted PostgreSQL and original receipt history now pass together. The next
-   extension uses the real private-pipe worker and pinned fixture TLS in that same
-   journey, with ten success/failure scenarios. Require CI for the exact revision;
-   then join native containment. Keep synthetic-only execution in disposable CI
+   restricted PostgreSQL, original receipt history and real private-pipe pinned
+   fixture TLS now pass together. A dedicated native containment journey joins
+   all of these with the reviewed ELF and original role owners, with the same ten
+   success/failure scenarios. Require CI for the exact revision before claiming
+   this milestone. Keep synthetic-only execution in disposable CI
    and Mac Docker off.
 2. Finish the trusted host adapter and private credential delivery. Integrate
    current consent/exclusive host ownership, protected installed files/plans,

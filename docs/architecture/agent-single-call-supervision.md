@@ -111,6 +111,46 @@ cgroup allocator, independently retained off-host history, current owner consent
 installed service policy or a production
 `PreparedHost`. Those integrations remain separate release requirements.
 
+### Native three-role/SQL/history/TLS journey — 30 November
+
+The dedicated `agent-native-journey` job runs those same ten scenarios with
+`OwnedSingleCallRole` and the independently verified Debian ELF from the upstream
+package job. Each role retains its original cgroup, output pipes and gate before
+the fixture allocator starts the fixed native command. Original pidfds provide
+waiter observation and reaping. Successful completion requires both output EOFs,
+zero exit and an empty original cgroup. Reverse cleanup attempts every owner;
+independent fixture teardown cannot turn failed product cleanup into success.
+
+The native launcher supplies atomic cgroup placement, permanent identities,
+read-only mount namespaces, exact writable IPC/history leaves, receipt network
+isolation and custody/provider kernel egress policy. A test startup hook checks
+actual cgroup membership, network identity, read-only/writable paths and absence
+of extra inherited descriptors before the identity, role and worker entries.
+Custody uses actual restricted PostgreSQL; receipt uses its fixed retained path;
+provider uses its fixed interpreter and unchanged private-pipe worker. There is
+no SQL, exchange, connect or native-policy replacement. Only the worker's public
+fixture trust root/DNS tripwire and the explicit lost-ACK scenarios alter modules
+in a fresh test runtime. A second complete native launch sequence is refused
+without another TLS/HTTP request or a changed comparison/history state.
+
+PostgreSQL runs in a capped, read-only, network-none container with tmpfs data,
+no host mounts and no published ports. The guarded root fixture joins only that
+container's fresh network namespace; it refuses external interfaces/routes and
+assigns the synthetic server address solely to loopback. This requires an
+explicit disposable Linux/systemd CI runner and independent native build digest;
+ordinary local checks refuse it before Docker, runtime or network changes.
+Its separate 180-second test bound avoids adding scenarios to the older
+54-check sandbox's existing 300-second budget.
+
+This closes a composition gap when the exact-revision job passes. It does not
+establish a production `PreparedHost`: fixture `check()` remains synthetic
+authority, allocation syscalls still require production external bounds, and
+the test runtime uses CI dependencies plus explicit test hooks. Immutable
+installed admission, current consent/exclusive lease, credential delivery,
+independent latest-history retention and enforced recovery quarantine remain
+release gates. No service/application entry selects this fixture or activates
+provider work.
+
 Still needed: a reviewed installed host adapter, distinct credential delivery,
 effective read-only filesystem/egress/cgroup policy, independent retained-history
 restore quarantine/off-host retention, and explicitly approved provider testing.
