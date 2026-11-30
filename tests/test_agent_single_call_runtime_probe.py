@@ -38,3 +38,20 @@ def test_existing_runtime_or_alias_refuses_before_processes(monkeypatch, tmp_pat
     with pytest.raises(SystemExit, match="refuses occupied paths"):
         probe.main()
     assert path.is_dir() if kind == "directory" else path.is_symlink()
+
+
+def test_failure_coordinates_keep_only_bounded_public_source_lines():
+    namespace = {}
+    try:
+        try:
+            exec(compile("raise ValueError('DUMMY PRIVATE INPUT')",
+                         "/private/agent_runtime_inventory.py", "exec"), namespace)
+        except ValueError:
+            raise ValueError("redacted") from None
+    except ValueError as error:
+        assert probe.failure_coordinates(error) == ["agent_runtime_inventory.py:1"]
+    try:
+        exec(compile("raise ValueError('DUMMY PRIVATE INPUT')",
+                     "/private/arbitrary.py", "exec"), namespace)
+    except ValueError as error:
+        assert probe.failure_coordinates(error) == []

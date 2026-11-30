@@ -216,7 +216,8 @@ def main():
     for line in lines:
         if line in PASSES or diagnostic.fullmatch(line):
             print(line)
-    if result.returncode or [line for line in lines if not diagnostic.fullmatch(line)] != list(PASSES):
+    summaries = [line for line in lines if not diagnostic.fullmatch(line)]
+    if result.returncode or summaries != list(PASSES):
         # No arbitrary error/output relay; these fixed public source coordinates
         # make a failed stage inspectable in the disposable job.
         coordinates = re.findall(r'File "[^"\n]*/test_agent_single_call_runtime.py", line (\d+)',
