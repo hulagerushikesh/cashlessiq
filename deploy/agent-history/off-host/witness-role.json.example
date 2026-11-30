@@ -1,0 +1,10 @@
+{
+  "title": "CashlessIQ reviewed witness object access",
+  "description": "Inactive custom-role input; bind only to the reviewed private witness object scope. No project-wide binding or product app identity.",
+  "stage": "GA",
+  "includedPermissions": [
+    "storage.objects.get",
+    "storage.objects.create",
+    "storage.objects.delete"
+  ]
+}

@@ -1,0 +1,100 @@
+# Protected off-host preparation — no provisioning authorized
+
+These are review inputs, not an installer or evidence of deployment. No paid
+resource, API, credential, IAM binding, login, consent or service is created.
+The agent remains disabled. Existing preview spend approvals are closed.
+
+## Proposed small testing layout
+
+| Boundary | Prepared choice | Protection required before use |
+| --- | --- | --- |
+| Product/execution VM | Retain the existing small preview for future separately approved work. | Protected root launcher, accepted frozen runtime, original enclosing service, credential isolation and no live clones. Existing app metadata access must not expose witness/SQL credentials. |
+| History SQL | Candidate: one separate `e2-micro`, PostgreSQL **17**, standard persistent disk, same region, private IPv4 only. Exact image/disk size and price remain a spend decision. | Separate administrator and restore scope, no public SQL/IP, no project Editor, no witness bucket permissions, no scheduled start/autoheal. Measure actual headroom before accepting this candidate; do not silently resize. |
+| Latestness witness | A NEW private regional Standard Cloud Storage bucket, outside both VM/database backup tools. Never reuse the build-source bucket. | Uniform bucket access, public access prevention, no broad inherited product/SQL/backup writer access, protected exact-object credential custody and independently enrolled current heads. |
+| Independent STOP | GCE maximum runtime with STOP on each approved VM, plus operator cumulative daily accounting. | At most the approved window/four hours total per day; verify actual TERMINATED, not merely containers down. No automatic starts. The 38 s original systemd boundary remains the attempt deadline; a VM runtime timer is not a 38 s watchdog. |
+
+This avoids an always-running managed database for the current owner-only synthetic
+test workload. It is a proposal, not a measured capacity result or an approved
+price. Disks, retained objects/soft-deleted versions, images/logs and backups can
+bill when both VMs are stopped. Check current regional pricing, retained storage,
+operation charges, private connectivity/image delivery and tax before asking for
+approval of exact resources and one bounded acceptance window. No Cloud NAT,
+load balancer, Kubernetes cluster or larger VM is part of this proposal.
+
+## Prepared inputs
+
+- `postgresql.conf.example`: PostgreSQL 17 limits/TLS/commit/logging review input.
+  TCP is intentionally disabled. It references absent protected TLS files; do not
+  install/start it as a ready service. The proposed SQL host has no Docker stack.
+- `pg_hba.conf.example`: local peer administration, explicit plaintext rejection
+  and remote default denial. Add only three exact LOGIN/database/coordinator /32
+  TLS SCRAM rules after enrollment; validate effective `pg_hba_file_rules`.
+- `witness-role.json.example`: only object get/create/delete. Replacement requires
+  delete permission. This is not immutable storage and does not stop a privileged
+  writer from replacing an old checkpoint. Protected independent IAM custody is
+  part of the authority, not something supplied by a digest or generation number.
+
+Do not bind this role project-wide or give it to the product app, history server,
+database owner, backup service or a default VM service account. Select the actual
+object-level condition/binding and validate permissions against the live API.
+Credential/token delivery to the trusted root coordinator is still unimplemented;
+it must not use a broadly reachable metadata identity, product-restored files,
+environment variables, command arguments, static user-managed keys or CI secrets.
+No OAuth acquisition helper is installed by these inputs.
+
+## Ordered installation and acceptance after approval
+
+1. Accept exact-source CI and the committed review archive. Agree protected
+   administrator identities, CA custody, region, exact images/disks, current
+   estimated ongoing storage/operations and the timed test allowance with owner.
+2. Create isolated identities, the private SQL host and private witness bucket.
+   Review effective/inherited IAM, firewall ingress and plaintext denial. The
+   SQL identity receives no witness/cloud administration permissions. Keep
+   product/host/advisory ingress and SQL installation/consent disabled.
+3. Deliver an independently verified PostgreSQL 17 artifact/image without opening
+   general SQL-host internet ingress or silently adding a billable NAT service.
+   Disable package auto-start until the protected server configuration, certificate
+   and manual bounded service are accepted. CA private key remains off-host.
+4. Install `history.sql`, `connection.sql`, `authority.sql`, then `witness.sql` in a
+   fresh private database under exclusive administration. Record original database,
+   login OIDs/names and store UUID outside both backup scopes. Enroll principals
+   disabled, original commands and only checkpoint open/close grants. Inspect
+   effective/default ACLs; raw application/owner connection fallback is forbidden.
+5. Under exclusive custody enroll the reviewed synthetic pin/cursor and capture
+   `_checkpoint_state` using the independent administrator. Create the matching
+   first outside ready object exactly once with create-only generation precondition,
+   private metadata and `cacheControl=no-store`. Runtime has no bootstrap path.
+   Protect its profile and CA digest independently. Consent/enrollment changes must
+   finish before this initial capture; any later edits require outside denial first.
+6. Acquire the original systemd boundary BEFORE token/password acquisition, the
+   GCS witness, authenticated SQL engines and composed session. Inject only
+   `WitnessedHistoryEngine` for every writer/recovery/host command. Acquire credentials
+   without exposing them to other processes. Preserve original owner ordering and
+   close witness/SQL/boundary LAST. The example coordinator is still absent: no
+   installed entry presently does this.
+7. With fictional input and no provider activation, accept actual current-object
+   GET, generation AND metageneration CAS, conflict/lost ACK, missing object, OAuth
+   expiry/revocation, certificate failure, exact-object scope and hostile old-copy
+   rejection. IAM removal is eventually consistent: use the strongly consistent
+   denied object for immediate protocol denial, not IAM propagation as a timer.
+8. Restore actual execution disk and history database snapshots separately while
+   preserving the outside head. Verify denied ingress before classification,
+   cursor/content mismatch before host claim/private access and no second call.
+   Inject outside revocation during pending SQL, abrupt coordinator/manager/host
+   loss and the independent STOP path. Never restore/clone both authorities or a
+   live process; never clear pending/denied state to make a test pass.
+9. Retire every original process, preserve uncertain units/evidence, stop both
+   approved VMs early and verify their actual cloud state. Record ongoing retained
+   storage and completed acceptance. A failed scenario keeps the agent inactive.
+
+Production provisioning is blocked on protected credential/launcher integration,
+exact custody selection and spend approval; no owner action is needed to complete
+offline engineering. See [the full protocol](../../../docs/architecture/agent-history-witness.md)
+and [deployment gates](../PROVISIONING.md).
+
+Primary references: [GCS permissions](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/insert),
+[GCS consistency/IAM propagation](https://docs.cloud.google.com/storage/docs/consistency),
+[GCE runtime STOP](https://docs.cloud.google.com/compute/docs/instances/limit-vm-runtime),
+[PostgreSQL 17 TLS](https://www.postgresql.org/docs/17/runtime-config-connection.html),
+[HBA](https://www.postgresql.org/docs/17/auth-pg-hba-conf.html) and
+[logging](https://www.postgresql.org/docs/17/runtime-config-logging.html).

@@ -1,0 +1,42 @@
+# INACTIVE PostgreSQL 17 review input, not installed or merged into a server.
+# TCP remains disabled until protected endpoint/certificate/ingress acceptance.
+listen_addresses = ''
+port = 5432
+max_connections = 8
+superuser_reserved_connections = 2
+shared_buffers = '64MB'
+work_mem = '1MB'
+maintenance_work_mem = '16MB'
+max_parallel_workers = 0
+max_parallel_workers_per_gather = 0
+max_worker_processes = 4
+
+fsync = on
+synchronous_commit = on
+full_page_writes = on
+password_encryption = 'scram-sha-256'
+authentication_timeout = '5s'
+ssl = on
+ssl_min_protocol_version = 'TLSv1.2'
+ssl_cert_file = '/etc/cashlessiq-history/tls/server.crt'
+ssl_key_file = '/etc/cashlessiq-history/tls/server.key'
+unix_socket_permissions = 0700
+
+# Apply login-specific bounds as well; never accept an extension/proxy logging
+# private bind values. These settings are not an audit-log privacy attestation.
+statement_timeout = '1s'
+lock_timeout = '1s'
+idle_in_transaction_session_timeout = '2s'
+timezone = 'UTC'
+search_path = ''
+log_statement = 'none'
+log_duration = off
+log_min_duration_statement = -1
+log_min_duration_sample = -1
+log_statement_sample_rate = 0
+log_transaction_sample_rate = 0
+log_parameter_max_length = 0
+log_parameter_max_length_on_error = 0
+log_min_error_statement = 'panic'
+log_connections = off
+log_disconnections = off

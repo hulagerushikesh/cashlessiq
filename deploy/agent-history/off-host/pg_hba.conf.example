@@ -1,0 +1,14 @@
+# INACTIVE, deny-first PostgreSQL 17 review input. No remote login is allowed.
+local   all   postgres                  peer
+local   all   all                       reject
+hostnossl all all 0.0.0.0/0              reject
+hostnossl all all ::/0                   reject
+
+# AFTER approval and protected enrollment only, insert THREE hostssl SCRAM
+# rules here: exact history database, exact writer/recovery/host LOGIN and the
+# approved coordinator's SINGLE private IPv4 /32. No all/all allow rule, trust,
+# password-only, public listener, DNS range, project subnet or owner login.
+# Existing credentials/profile/CA acquisition and raw SQL access remain gated.
+
+host    all   all   0.0.0.0/0            reject
+host    all   all   ::/0                 reject

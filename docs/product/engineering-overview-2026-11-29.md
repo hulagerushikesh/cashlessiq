@@ -53,8 +53,16 @@ The authenticated connector passed all eleven jobs at `2834a4e` in
 including 18 actual TLS/SCRAM, identity, revocation and host lifecycle tests.
 The same-source preview passed. It checks sealed CA material and enrolled
 store/database/login identity on every fresh transaction, without production enrollment.
-The next prepared extension is the enclosing external systemd boundary; its
-exact-source acceptance must pass before treating its process coverage as accepted.
+The enclosing external systemd boundary passed all twelve jobs at `4552cb7` in
+[run 46452124787](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46452124787),
+including actual startup hang, blocked authority, coordinator death and runtime
+deadline cleanup of the coordinator, blocked allocator, original native waiters
+and nested role descendants. The same-source preview also passed. It remains
+uninstalled in production; manager/host-loss STOP is a separate pending gate.
+The next prepared extension adds outside SQL rollback checkpoints, a fixed
+authenticated Cloud Storage CAS adapter and deny-first off-host review inputs.
+Its exact-source SQL restore/ambiguity acceptance must pass before reporting it
+accepted. It creates no resources, enrollment, credentials or activation.
 No production authority server, restore hook, live connection enrollment, credentials
 or external whole-attempt supervisor is provisioned. The
 [deployment plan](../../deploy/agent-history/PROVISIONING.md) records the pending
@@ -78,12 +86,11 @@ reliable launch date.
 
 ## Next engineering sequence
 
-1. Accept the prepared whole-attempt systemd boundary on exact-source CI, including
-   startup, authority/allocator hangs, native waiters, nested descendants and
-   coordinator death. Retain passing history/TLS and native journey checks; keep
-   Mac Docker off and execution synthetic in disposable CI.
-2. Implement independent-store rollback detection from custody outside that store.
-   Then prepare protected connection/credential acquisition, current platform
+1. Accept prepared outside rollback checkpoints on exact-source CI, including
+   actual same-database restores with unchanged database/login OIDs, cursor-only
+   progress, state mismatch, concurrent CAS, lost ACKs and outside denial. Retain
+   all passing process/history/TLS/native checks; keep Mac Docker off.
+2. Complete protected connection/credential acquisition, current platform
    policy and production launcher enrollment. Provision independent custody only
    after exact service/cost approval. Classify restores before ingress and exclude
    live-memory clone/restore; a prior fresh answer cannot replace current authority.

@@ -7,7 +7,7 @@ Product preview approval does not authorize a separate service's charges.
 
 The prepared PostgreSQL 17 backend needs a separately administered server outside
 the execution VM and product backup/restore scope. Install `history.sql` followed
-by `connection.sql` and `authority.sql` using the same separately selected NOLOGIN owner and fixed
+by `connection.sql`, `authority.sql` and optional `witness.sql` using the same NOLOGIN owner and fixed
 `ciq_agent_history` schema. These are not application migrations. Two databases
 on one disposable CI server test SQL/restore semantics, not physical independence.
 
@@ -83,6 +83,15 @@ and psycopg's [connection timeout implementation](https://github.com/psycopg/psy
 The connection creator is prepared. Credential delivery/rotation, live endpoint
 enrollment, network policy, latestness authority and server provisioning are pending.
 
+The [prepared outside witness](../../docs/architecture/agent-history-witness.md)
+adds a reserve-before-SQL checkpoint and changes the SQL cursor on every command,
+including no-op checks. Pending/denied checkpoints never reset automatically.
+The optional Cloud Storage adapter binds both current generation and metageneration;
+all history commands must use its trusted envelope. No bucket, initial head,
+OAuth acquisition or production chain is installed. See the concrete
+[small off-host preparation](off-host/README.md) for deny-first server/IAM inputs,
+independent custody, enrollment and actual cloud acceptance still required.
+
 ## Restore enforcement and limits
 
 The host generates a 256-bit capability in process memory; only its digest is
@@ -100,11 +109,12 @@ comparison. Product/host disk restore does not clear the independent claim.
 Never re-enroll the same pin, clear claims, release units, reconstruct ready or
 automatically restart from a recovery assessment.
 
-Independent-database restore, privileged mutation or resuming a snapshot of the
-live process/capability can defeat this protection. Enforce separate latestness/
-generation custody and no-live-snapshot/no-clone policy. OID/name/store UUID do
-not establish latestness. This detects a second host claim against retained
-original state, not every possible rollback of every system.
+Without the optional outside witness, independent-database restore can erase
+the claim. With it, retained outside pending/denial or SQL cursor/content mismatch
+denies the next command. It requires protected outside custody and denial BEFORE
+administrative edits/restores. Both authorities rolled back together, privileged
+rewrites and live process/capability snapshots still defeat that guarantee.
+OID/name/store UUID alone do not establish latestness. Enforce no-live-clone policy.
 
 ## Prepared whole-attempt supervision; production enrollment still pending
 

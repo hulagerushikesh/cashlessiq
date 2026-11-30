@@ -201,6 +201,41 @@ def test_two_command_cas_conflict_never_allows_both_claims(witnessed):
             assert value.close()
 
 
+def test_outside_denial_during_committed_claim_prevents_completion_ack(witnessed):
+    s = witnessed
+    append(s, 0)
+    original_replace = s.witness.replace
+    def replace(before, head):
+        if head.status == "ready":
+            m.deny_history_witness(s.witness)
+        return original_replace(before, head)
+    s.witness.replace = replace
+    with pytest.raises(ValueError):
+        claim(s)
+    assert s.witness.current.head.status == "denied"
+    with s.admin.begin() as db:
+        assert db.scalar(text("SELECT count(*) FROM ciq_agent_history.host_claim")) == 1
+
+
+@pytest.mark.parametrize("table", ["host_claim", "record"])
+def test_state_digest_detects_partial_restore_even_when_new_cursor_is_preserved(witnessed, table):
+    s = witnessed
+    append(s, 0)
+    original = claim(s)
+    append(s, 1)
+    checkpoint = s.witness.current.head
+    with s.admin.begin() as db:
+        if table == "host_claim":
+            db.execute(text("TRUNCATE ciq_agent_history.host_claim"))
+        else:
+            db.execute(text("ALTER TABLE ciq_agent_history.record DISABLE TRIGGER record_guard"))
+            db.execute(text("DELETE FROM ciq_agent_history.record WHERE sequence=2"))
+            db.execute(text("ALTER TABLE ciq_agent_history.record ENABLE TRIGGER record_guard"))
+        row = db.execute(text("SELECT sequence,epoch FROM ciq_agent_history.checkpoint")).one()
+        assert row == (checkpoint.sequence, checkpoint.epoch)
+    assert original.admit(s.pin) == "denied" and s.witness.current.head.status == "pending"
+
+
 @pytest.mark.parametrize("phase", ["ready", "claimed", "issued", "observed", "retired", "denied"])
 def test_real_same_database_restore_cannot_erase_outside_progress(
         witnessed, recovery_service, phase):
