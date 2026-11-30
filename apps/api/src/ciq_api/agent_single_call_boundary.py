@@ -218,6 +218,16 @@ class OwnedSingleCallBoundary:
             os.close(fd)
             raise
 
+    def broker_binding(self):
+        """Fresh original identity for a one-shot, supervised credential peer.
+
+        Public coordinates are not consent. The broker must independently select
+        the accepted pin/enrollment, authenticate this PID and remain inside this
+        original unit. Never recover these coordinates from a product backup.
+        """
+        require(self.check())
+        return self._name, self._invocation, self._pid
+
     def close(self):
         require(self._pid == os.getpid())  # BEFORE touching inherited handles.
         if self._closed:
