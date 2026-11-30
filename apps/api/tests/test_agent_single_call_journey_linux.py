@@ -272,7 +272,8 @@ SingleCallJournal.provision(Path({str(directory)!r}),
                 supervisor.SupervisionResult("unavailable", True))
             assert host.started == expected_started and server.connections == 0
             return
-        assert host.started == list(supervisor.ROLES), host.diagnostic() if native else "runner order"
+        assert host.started == list(supervisor.ROLES), (
+            host.diagnostic() if native else "runner order")
         not_issued = fault in ("database-identity", "disabled-sql")
         no_response = fault in ("issue-ack", "tls-hostname", "tls-untrusted",
                                 "truncated-response", "http-error")
