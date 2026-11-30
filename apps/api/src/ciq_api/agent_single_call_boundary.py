@@ -27,10 +27,11 @@ POLICY = {
     "RuntimeMaxUSec": "38s", "RuntimeRandomizedExtraUSec": "0",
     "NotifyAccess": "none", "Delegate": "yes", "User": "root", "Group": "root",
     "Slice": "system.slice", "ExecCondition": "", "ExecStartPre": "", "ExecStartPost": "",
-    "ExecStop": "", "ExecStopPost": "", "NRestarts": "0",
+    "ExecStop": "", "ExecStopPost": "", "ExecReload": "", "NRestarts": "0",
     "ActiveState": "active", "SubState": "running",
 }
 DYNAMIC = {"Id", "MainPID", "ControlGroup", "InvocationID"}
+COMMANDS = tuple(sorted(key for key in POLICY if key.startswith("Exec")))
 CONTROLLERS = {b"cpu", b"memory", b"pids"}
 
 
@@ -56,18 +57,30 @@ def membership():
 
 
 def manager(unit):
-    # A blocked manager query is itself INSIDE the already enforced unit bound.
-    # Only fixed property names and the derived original unit name are accepted.
+    # Empty Exec arrays are omitted by systemctl even with --all. Never infer
+    # absence from missing output: require typed, explicitly empty D-Bus arrays.
+    scalars = (set(POLICY) - set(COMMANDS)) | DYNAMIC
     result = subprocess.run(
         ("/usr/bin/systemctl", "show", "--no-pager", "--all",
-         "--property=" + ",".join(sorted(set(POLICY) | DYNAMIC)), unit),
+         "--property=" + ",".join(sorted(scalars)), unit),
         stdin=subprocess.DEVNULL, capture_output=True, cwd="/",
         env={"LANG": "C.UTF-8", "LC_ALL": "C"}, timeout=2, check=False)
     require(result.returncode == 0 and not result.stderr and len(result.stdout) <= 16384)
     lines = [line.split("=", 1) for line in result.stdout.decode("ascii").splitlines()]
     require(all(len(line) == 2 for line in lines))
     answer = dict(lines)
-    require(len(answer) == len(lines) and set(answer) == set(POLICY) | DYNAMIC)
+    require(len(answer) == len(lines) and set(answer) == scalars)
+    require(re.fullmatch(r"ciq-single-attempt-[0-9a-f]{32}\.service", unit))
+    object_name = "".join(c if c.isascii() and c.isalnum() else f"_{ord(c):02x}" for c in unit)
+    result = subprocess.run(
+        ("/usr/bin/busctl", "--system", "--no-pager", "--timeout=2s", "get-property",
+         "org.freedesktop.systemd1", "/org/freedesktop/systemd1/unit/" + object_name,
+         "org.freedesktop.systemd1.Service", *COMMANDS),
+        stdin=subprocess.DEVNULL, capture_output=True, cwd="/",
+        env={"LANG": "C.UTF-8", "LC_ALL": "C"}, timeout=2, check=False)
+    require(result.returncode == 0 and not result.stderr and len(result.stdout) <= 4096)
+    require(result.stdout.splitlines() == [b"a(sasbttttuii) 0"] * len(COMMANDS))
+    answer.update(dict.fromkeys(COMMANDS, ""))
     return answer
 
 

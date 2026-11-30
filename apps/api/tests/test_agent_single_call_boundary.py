@@ -149,3 +149,36 @@ def test_refuse_non_linux_before_proc_or_manager(monkeypatch, platform):
 def test_untrusted_parent_is_not_a_path_selector():
     with pytest.raises(ValueError, match=groups.ERROR):
         groups.OwnedSingleCallCgroup('receipt', attempt='/system.slice/other.service')
+
+
+@pytest.mark.parametrize('command_answer,code', [
+    (None, 0), (b'', 0), (b'a(sasbttttuii) 0\n', 0),
+    (b'a(sasbttttuii) 1 PRIVATE\n', 0), (b'unsupported', 1),
+    (b'x' * 4097, 0), (b'as 0\n' * 6, 0),
+])
+def test_empty_commands_require_actual_typed_arrays_not_missing_show_text(
+        monkeypatch, command_answer, code):
+    real_manager = m.manager
+    _owned, answer, _probe = original(monkeypatch)
+    raw = ''.join(key + '=' + value + '\n' for key, value in answer.items()
+                  if key not in m.COMMANDS).encode()
+    empty = b'a(sasbttttuii) 0\n' * len(m.COMMANDS)
+    call = Mock(side_effect=[
+        SimpleNamespace(returncode=0, stderr=b'', stdout=raw),
+        SimpleNamespace(returncode=code, stderr=b'',
+                        stdout=empty if command_answer is None else command_answer),
+    ])
+    # original() replaces the public manager; exercise the real implementation.
+    monkeypatch.setattr(m, 'manager', real_manager)
+    monkeypatch.setattr(m.subprocess, 'run', call)
+    if command_answer is None:
+        assert m.manager(NAME) == answer
+    else:
+        with pytest.raises(ValueError, match=m.ERROR):
+            m.manager(NAME)
+    argv = call.call_args.args[0]
+    assert argv[:5] == ('/usr/bin/busctl', '--system', '--no-pager', '--timeout=2s',
+                        'get-property')
+    assert argv[6] == ('/org/freedesktop/systemd1/unit/ciq_2dsingle_2dattempt_2d'
+                       + 'a' * 32 + '_2eservice')
+    assert argv[8:] == m.COMMANDS

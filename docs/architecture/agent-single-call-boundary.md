@@ -19,6 +19,8 @@ groups and assume coverage.
 Acquisition derives the unit from current kernel cgroup membership; it accepts
 no unit, path or numeric PID selector. It verifies root identities, systemd PID 1,
 a single-threaded main, exact effective manager policy and a nonzero InvocationID.
+Empty auxiliary command arrays are checked through typed D-Bus properties;
+missing text from `systemctl show` is never interpreted as proof of absence.
 It opens the original protected kernel directories without following symlinks,
 requires the unit root to contain only this main and no child groups, then
 exclusively creates its coordinator leaf. It moves only itself there before
@@ -74,6 +76,8 @@ production gates. Read systemd's
 [service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
 [recursive kill policy](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html)
 and [controller delegation](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
+The typed command checks use the documented
+[systemd D-Bus service properties](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html).
 
 ## Acceptance scope
 

@@ -40,7 +40,7 @@ def main():
                       trace.tb_lineno, flush=True)
                 trace = trace.tb_next
             context = context.__context__
-        unit = membership().rsplit('/', 1)[-1]
+        unit = membership().split('/')[2]
         result = subprocess.run(
             ('/usr/bin/systemctl', 'show', '--all', '--no-pager',
              '--property=' + ','.join(sorted(set(POLICY) | DYNAMIC)), unit),
