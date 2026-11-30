@@ -24,7 +24,8 @@ from scripts.test_agent_single_call_launch import prepare_network, reviewed_bina
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = Path("/opt/cashlessiq-agent")
 PRIVATE = (Path("/run/ciq-agent-single-call"), Path("/run/ciq-agent-provider"),
-           Path("/run/ciq-agent-custody"), Path("/var/lib/cashlessiq-agent"))
+           Path("/run/ciq-agent-custody"), Path("/run/ciq-agent-host"),
+           Path("/var/lib/cashlessiq-agent"))
 EXPECTED = "postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres"
 
 
@@ -136,7 +137,7 @@ def main():
             if line.startswith("PASS: native three-role") or line == (
                 "PASS: invocation-owned public fixture runtime removed"):
                 print(line)
-        if child.returncode or passed != 18:
+        if child.returncode or passed != 20:
             raise RuntimeError("Native joined journey acceptance failed")
     finally:
         if child is not None and child.poll() is None:

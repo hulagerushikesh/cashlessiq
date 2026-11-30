@@ -51,7 +51,7 @@ from ciq_api.agent_single_call_peer import ENDPOINT as RECEIPT_ENDPOINT
 
 HOST_FAULTS = ["authority-recovery", "authority-denied", "authority-receipt",
                "authority-provider", "authority-custody", "allocation-ack",
-               "inputs-replaced", "inputs-allocation"]
+               "inputs-replaced", "inputs-allocation", "lease-replaced", "lease-unlocked"]
 NATIVE = os.environ.get("CIQ_AGENT_NATIVE_JOURNEY_TEST") == "1"
 
 
@@ -206,6 +206,9 @@ sys.exit(runner.main())
             endpoint.parent.mkdir(mode=0o755)
             os.chown(endpoint.parent, uid, uid)
         if native:
+            lease_root = Path("/run/ciq-agent-host")
+            lease_root.mkdir(mode=0o700)
+            roots.append(lease_root)
             storage = Path("/var/lib/cashlessiq-agent")
             storage.mkdir(mode=0o755)
             roots.append(storage)
@@ -240,6 +243,11 @@ SingleCallJournal.provision(Path({str(directory)!r}),
                 # Same bytes/mode/UID still cannot replace the held original inode.
                 IDENTITY.unlink()
                 private(IDENTITY, token.encode(), 53004)
+            if fault == "lease-replaced":
+                lease_path = Path("/run/ciq-agent-host/single-call.lease")
+                raw = lease_path.read_bytes()
+                lease_path.unlink()
+                private(lease_path, raw, 0)
         else:
             # The older non-native journey keeps its explicit dummy-file fixture.
             # Denied/recovery native hosts must not deliver any new private files.
@@ -266,10 +274,11 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         )
         if fault in HOST_FAULTS:
             expected_started = ([] if fault in ("authority-recovery", "authority-denied",
-                                               "inputs-replaced")
+                                               "inputs-replaced", "lease-replaced")
                                 else ["receipt"] if fault == "authority-receipt"
                                 else ["receipt", "provider"] if fault in (
-                                    "authority-provider", "allocation-ack", "inputs-allocation")
+                                    "authority-provider", "allocation-ack", "inputs-allocation",
+                                    "lease-unlocked")
                                 else list(supervisor.ROLES))
             assert host.started == expected_started
             assert retained_status() == b"ready:20:0" and rows(s) == ("staged", 0)
@@ -330,9 +339,9 @@ SingleCallJournal.provision(Path({str(directory)!r}),
         # A new custody process with the same private plan cannot reconstruct
         # dispatch authority, including after either receipt acknowledgment loss.
         if native:
-            # Keep the original input descriptions under this fixture's synthetic
-            # lease. No delivery helper may adopt the already-published files.
-            repeated_host = NativeHost(pin, inputs=host.inputs)
+            # Borrow the still-owned originals; neither a new lease nor input
+            # delivery can adopt these existing files. Consent stays synthetic.
+            repeated_host = NativeHost(pin, inputs=host.inputs, lease=host.lease)
             try:
                 repeated = supervisor.SingleCallSupervisor(repeated_host).run()
                 assert repeated == supervisor.SupervisionResult("unavailable", True)

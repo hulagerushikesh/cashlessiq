@@ -135,7 +135,7 @@ jobs:
           CIQ_AGENT_NATIVE_MANIFEST_SHA256: ${{ needs.agent-debian-package.outputs.native_manifest_sha256 }}
         run: |
           uv sync --project apps/api --frozen
-          uv run --project apps/api pytest apps/api/tests/test_agent_single_call_inputs.py apps/api/tests/test_agent_single_call_host.py apps/api/tests/test_agent_single_call_role.py apps/api/tests/test_agent_single_call_supervisor.py -W error
+          uv run --project apps/api pytest apps/api/tests/test_agent_single_call_lease.py apps/api/tests/test_agent_single_call_inputs.py apps/api/tests/test_agent_single_call_host.py apps/api/tests/test_agent_single_call_role.py apps/api/tests/test_agent_single_call_supervisor.py -W error
           sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_CONTROLLER_TEST=1 CIQ_AGENT_RECEIPT_PEER_TEST=1 CIQ_AGENT_PEER_DATABASE_TEST=1 CIQ_AGENT_NATIVE_JOURNEY_TEST=1 CIQ_AGENT_NATIVE_REVISION=${{ github.sha }} CIQ_AGENT_NATIVE_MANIFEST_SHA256="$CIQ_AGENT_NATIVE_MANIFEST_SHA256" TEST_DATABASE_URL=postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres apps/api/.venv/bin/python -m scripts.test_agent_native_journey
   agent-ledger:
     runs-on: ubuntu-latest

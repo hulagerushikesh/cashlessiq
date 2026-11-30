@@ -6,6 +6,7 @@ production external supervision. This fixture is not a production host entry.
 The reviewed ELF and original role owners are unchanged.
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -18,6 +19,7 @@ from scripts.test_agent_single_call_cgroup import emergency_cleanup
 
 from ciq_api.agent_single_call_host import PreparedSingleCallHost
 from ciq_api.agent_single_call_inputs import DeliveredSingleCallInputs
+from ciq_api.agent_single_call_lease import OwnedSingleCallHostLease
 from ciq_api.agent_single_call_runner import SingleCallPlan
 
 RUNTIME = Path("/opt/cashlessiq-agent")
@@ -164,6 +166,8 @@ class FixtureAllocator:
             host.authority.mode = "denied"  # Allocated waiter must never receive START.
         if self.fault == "inputs-allocation" and role == "provider":
             Path("/run/ciq-agent-provider/plan.json").chmod(0o640)
+        if self.fault == "lease-unlocked" and role == "provider":
+            fcntl.flock(host.lease._fd, fcntl.LOCK_UN)
         if self.fault == "allocation-ack" and role == "provider":
             raise OSError("DUMMY lost allocation ACK")
         return True
@@ -172,18 +176,30 @@ class FixtureAllocator:
 class NativeHost(PreparedSingleCallHost):
     """Shared host logic with explicitly synthetic authority/test allocation."""
 
-    def __init__(self, pin, fault=None, *, inputs=None):
+    def __init__(self, pin, fault=None, *, inputs=None, lease=None):
         self.processes = {}
         self.expected = {"network": os.readlink("/proc/self/ns/net"), "groups": {}}
         self.authority = FixtureAuthority(pin, fault)
         self.inputs, self.owns_inputs = inputs, False
+        self.lease, self.owns_lease = lease, False
         super().__init__(pin, inputs or self.authority, FixtureAllocator(self, fault))
 
     def deliver_inputs(self, custody, token):
-        assert self.inputs is None and not self.started
+        assert self.inputs is None and self.lease is None and not self.started
+        self.lease = OwnedSingleCallHostLease.acquire(self._pin, self.authority)
+        self.owns_lease = True
+        # Even another otherwise fresh coordinator cannot acquire this gate.
+        try:
+            competing = OwnedSingleCallHostLease.acquire(self._pin, self.authority)
+        except ValueError:
+            pass
+        else:
+            competing.close()
+            raise AssertionError("competing original host lease accepted")
+        assert self.lease.admit(self._pin) == "fresh"
         self.inputs = DeliveredSingleCallInputs.deliver(
             self._pin, SingleCallPlan.model_validate_json(json.dumps(custody)),
-            SecretStr(token), self.authority)
+            SecretStr(token), self.lease)
         self.owns_inputs = True
         self._authority = self.inputs
 
@@ -215,6 +231,8 @@ class NativeHost(PreparedSingleCallHost):
             # Every path is attempted, even if an earlier emergency cleanup fails.
             from contextlib import ExitStack
             with ExitStack() as cleanup:
+                if self.owns_lease:
+                    cleanup.callback(self.lease.close)  # Last, after all original/input releases.
                 if self.owns_inputs:
                     cleanup.callback(self.inputs.close)
                 for role, owner in self._owners.items():
