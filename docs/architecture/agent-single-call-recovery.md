@@ -8,7 +8,8 @@ database/login OIDs are required. Every transaction uses a new verified TLS/SCRA
 channel-bound connection and commits an exact challenge-bound enrollment probe
 before application SQL. The optional `connection.sql` extension checks effective
 restricted login attributes/memberships, enabled installation/principal, actual
-database identity, TLS and synchronous local commits. It creates no identities or
+database identity and synchronous local commits. The client and server login
+rules enforce TLS; the SQL probe alone is not a transport policy. It creates no identities or
 grants and is not a product migration. CA bytes are sealed in an original memfd;
 passwords are absent from URLs. Failure permanently denies that engine owner.
 

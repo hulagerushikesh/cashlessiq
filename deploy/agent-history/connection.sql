@@ -11,7 +11,6 @@ BEGIN
        OR current_setting('transaction_isolation') <> 'read committed'
        OR current_setting('synchronous_commit') <> 'on' OR current_setting('fsync') <> 'on'
        OR current_setting('server_version_num')::integer NOT BETWEEN 170000 AND 179999
-       OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl)
     THEN
         RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='single_call_history_connection_unavailable';
     END IF;

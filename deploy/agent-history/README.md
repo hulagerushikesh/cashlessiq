@@ -23,7 +23,7 @@ and retires it after the local chain. Protected platform authority, live connect
 enrollment, independent-store restore control and external supervision remain
 prerequisites. See [provisioning and acceptance](PROVISIONING.md).
 
-The optional inactive `connection.sql` extension supplies a restricted TLS-only
+The optional inactive `connection.sql` extension supplies a restricted enrolled
 identity probe. `AuthenticatedHistoryEngine` prepares a Linux/libpq >=17 connector
 with one pinned address, verified DNS name/CA, SCRAM channel binding, fresh
 NullPool connections and exact committed store/channel/database/login checks.
@@ -32,6 +32,9 @@ URLs. Failure permanently denies that engine owner; there is no fallback or retr
 This closes a prepared connection-creation gap, not deployment or credential
 delivery. Install with the same owner after `history.sql`; each admitted channel
 needs EXECUTE on `connection(uuid,text,text)` and no new table privileges.
+Require TLS at server login too: reviewed `hostssl ... scram-sha-256` rules plus
+explicit `hostnossl ... reject` rules before generic host rules. The SQL probe
+does not inspect connection statistics or replace server ingress policy.
 
 ## Protected enrollment and command separation
 

@@ -71,6 +71,26 @@ def tls(tmp_path_factory):
     remote_cert, remote_key = prefix + ".pem", prefix + ".key"
     root = create_engine(EXPECTED, isolation_level="AUTOCOMMIT")
     original = {}
+    hba = "/var/lib/postgresql/data/pg_hba.conf"
+    original_hba = run("docker", "exec", identifier, "cat", hba)
+    hba_copy = directory / "pg_hba.conf"
+    restricted = []
+
+    def replace_hba(raw):
+        hba_copy.write_bytes(raw)
+        hba_copy.chmod(0o644)
+        run("docker", "cp", str(hba_copy), identifier + ":" + hba)
+        run("docker", "exec", "--user", "0", identifier, "chown", "postgres:postgres", hba)
+        with root.connect() as db:
+            db.scalar(text("SELECT pg_reload_conf()"))
+        time.sleep(0.1)  # Fixture-only bounded reload handoff; no application retry.
+
+    def require_tls(role):
+        assert role.startswith(("ciq_history_", "ciq_host_")) and role.isidentifier()
+        restricted.append(role)
+        prefix = "".join("hostnossl all " + value + " 0.0.0.0/0 reject\n"
+                         for value in restricted).encode()
+        replace_hba(prefix + original_hba)
 
     def settings(values):
         with root.connect() as db:
@@ -97,10 +117,12 @@ def tls(tmp_path_factory):
             original = {name: db.scalar(text("SHOW " + name))
                         for name in ("ssl", "ssl_cert_file", "ssl_key_file")}
         settings({"ssl": "on", "ssl_cert_file": remote_cert, "ssl_key_file": remote_key})
-        yield SimpleNamespace(ca=ca.read_bytes(), root=root, settings=settings)
+        yield SimpleNamespace(ca=ca.read_bytes(), root=root, settings=settings,
+                              require_tls=require_tls)
     finally:
         try:
             if original:
+                replace_hba(original_hba)
                 settings(original)
         finally:
             root.dispose()
@@ -111,6 +133,8 @@ def tls(tmp_path_factory):
 @pytest.fixture
 def connected(tls, store):
     s = store
+    for role in s.roles.values():
+        tls.require_tls(role)
     with s.admin.begin() as db:
         raw = db.connection.driver_connection
         raw.execute(sql.SQL(PACKAGE.read_text()).format(
@@ -227,7 +251,7 @@ def test_actual_statement_deadline_fences_owner(connected):
     denied(engine)
 
 
-def test_raw_plaintext_enrollment_probe_is_denied_even_with_accidental_execute_grant(connected):
+def test_server_login_policy_denies_plaintext_even_with_enrollment_execute_grant(connected):
     s = connected.s
     from sqlalchemy.exc import DBAPIError
     clear = create_engine(s.engines["writer"].url, connect_args={"sslmode": "disable"})
@@ -253,6 +277,7 @@ def test_connection_identity_alone_does_not_enable_consent_or_dispatch(connected
 
 def test_actual_authority_lifecycle_through_authenticated_host_connection(tls, authority):
     s = authority
+    tls.require_tls(s.host_role)
     with s.admin.begin() as db:
         raw = db.connection.driver_connection
         raw.execute(sql.SQL(PACKAGE.read_text()).format(

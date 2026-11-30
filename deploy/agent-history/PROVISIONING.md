@@ -36,7 +36,12 @@ private plans in Git, build arguments, artifacts or application logs.
    writer append; recovery fence/latest; host host. No tables, internal functions,
    owner membership, DDL or TEMP. Each login also needs EXECUTE on
    `connection(uuid,text,text)`. Only the independent administrator enables consent.
-4. Authenticate the server and restricted login on every physical connection.
+4. Require reviewed `hostssl ... scram-sha-256` login rules and explicit
+   `hostnossl ... reject` rules before generic host rules for every admitted
+   channel/address. Validate effective HBA rules and reject plaintext logins.
+   The SQL identity probe is not a substitute for server ingress policy; do not
+   give its owner monitoring privileges to inspect other sessions' statistics.
+   Authenticate the server and restricted login on every physical connection.
    Require verified TLS names and separately protected CA material, no fallback,
    owner engine or automatic command retry. SQLAlchemy must hide parameters and
    disable echo. Protect server/proxy/audit logs too. PostgreSQL
