@@ -36,7 +36,8 @@ class IndependentSingleCallSession:
         self._lock = Lock()
 
     @classmethod
-    def prepare(cls, engine, pin, platform, allocator, *, store_id, attempt=None, **material):
+    def prepare(cls, engine, pin, platform, allocator, *, store_id, attempt=None,
+                material_factory=None, **material):
         owned = cls()
         try:
             if attempt is not None:
@@ -44,6 +45,12 @@ class IndependentSingleCallSession:
                 require(type(attempt) is OwnedSingleCallBoundary and attempt.check())
             owned._authority = ClaimedSingleCallAuthority.claim(
                 engine, pin, store_id=store_id, platform=platform)
+            if material_factory is not None:
+                require(callable(material_factory) and not material)
+                # The independent claim commits BEFORE protected private reads.
+                require(attempt is not None and attempt.check())
+                material = material_factory()
+                require(type(material) is dict and "attempt" not in material)
             owned._session = OwnedSingleCallSession.prepare(
                 pin, owned._authority, allocator,
                 **({"attempt": attempt} if attempt is not None else {}), **material)

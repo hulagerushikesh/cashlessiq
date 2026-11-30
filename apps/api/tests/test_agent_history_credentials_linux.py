@@ -88,10 +88,11 @@ def test_actual_exposed_or_mutable_descriptor_refused_and_closed(capsule, fault)
         os.fstat(fd)
 
 
-def test_actual_boundary_denial_does_not_touch_or_take_descriptor(capsule):
+def test_actual_boundary_denial_still_closes_transferred_descriptor(capsule):
     fd, _, boundary = capsule
     seal(fd)
     boundary.check.return_value = False
     with pytest.raises(ValueError, match="^"+m.ERROR+"$"):
         receive(capsule)
-    assert os.fstat(fd).st_nlink == 0
+    with pytest.raises(OSError):
+        os.fstat(fd)

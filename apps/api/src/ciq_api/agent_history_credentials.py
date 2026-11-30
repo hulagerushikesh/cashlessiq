@@ -32,8 +32,8 @@ class SealedHistoryCredentials:
     """Copy one bounded anonymous sealed FD, then close that transferred FD.
 
     Call only after original boundary acquisition, in serialized protected root
-    custody. The caller retains FD ownership on admission failure; ownership
-    transfers after the initial boundary/type checks. Never retry the capsule.
+    custody. A valid descriptor number transfers ownership on entry, including
+    on boundary denial; closing it is cleanup, never admission. Never retry it.
     Python strings cannot be securely erased; host dump/swap/clone exclusion and
     broker authentication remain requirements. Close releases references only.
     """
@@ -45,13 +45,13 @@ class SealedHistoryCredentials:
 
     @classmethod
     def receive(cls, descriptor, *, attempt, pin_sha256, enrollment_sha256):
-        # Do not touch a caller-supplied FD before accepting original custody.
-        require(sys.platform == "linux" and os.getresuid() == (0, 0, 0)
-                and os.getresgid() == (0, 0, 0)
-                and type(attempt) is OwnedSingleCallBoundary and attempt.check()
-                and type(descriptor) is int and descriptor >= 3)
+        require(type(descriptor) is int and descriptor >= 3)
         owned = cls()
         try:
+            # No read/inspection before original custody; cleanup still owns FD.
+            require(sys.platform == "linux" and os.getresuid() == (0, 0, 0)
+                    and os.getresgid() == (0, 0, 0)
+                    and type(attempt) is OwnedSingleCallBoundary and attempt.check())
             digest(pin_sha256)
             digest(enrollment_sha256)
             before = os.fstat(descriptor)

@@ -79,7 +79,7 @@ def test_copy_bound_capsule_without_path_lookup_and_release_original_fd(setup):
 
 
 @pytest.mark.parametrize("fault", ["boundary", "uid", "gid", "platform", "fd"])
-def test_caller_retains_descriptor_before_admission(setup, fault):
+def test_boundary_denial_only_closes_transferred_descriptor_without_reading(setup, fault):
     s, fd = setup, 777
     if fault == "boundary":
         s.attempt.check.return_value = False
@@ -94,7 +94,8 @@ def test_caller_retains_descriptor_before_admission(setup, fault):
     with pytest.raises(ValueError, match="^"+m.ERROR+"$"):
         m.SealedHistoryCredentials.receive(fd, attempt=s.attempt, pin_sha256="b"*64,
                                           enrollment_sha256="a"*64)
-    assert not s.closed and not s.os.fstat.called and not s.os.pread.called
+    assert s.closed == ([] if fault == "fd" else [777])
+    assert not s.os.fstat.called and not s.os.pread.called
 
 
 @pytest.mark.parametrize("key,value", [
