@@ -102,3 +102,15 @@ cgroup allocation policy requires review before installation; these raw groups
 are not installed systemd units. Durable retained-history/clock recovery and a
 separately approved provider attempt remain outstanding. Existing services and
 deployed application behavior are unchanged.
+
+## Optional externally supervised parent — 30 November
+
+A trusted caller may now supply the original `OwnedSingleCallBoundary`. Each role
+then duplicates that exact delegated service-root descriptor and freshly verifies
+its original identity, rather than opening shared `system.slice`. The role name,
+limits, one-shot handoff/kill and evidence-preserving cleanup do not change.
+Fenced admission still permits original-parent cleanup; the boundary must close
+last. No path string, replacement group or arbitrary parent adapter is accepted.
+See [whole-attempt supervision](agent-single-call-boundary.md). The default parent
+remains solely the existing component branch, not proof of a bounded production
+host; no shared ancestor policy is changed by either role helper.

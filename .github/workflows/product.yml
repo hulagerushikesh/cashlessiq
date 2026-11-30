@@ -114,6 +114,20 @@ jobs:
           CIQ_AGENT_NATIVE_MANIFEST_SHA256: ${{ needs.agent-debian-package.outputs.native_manifest_sha256 }}
           CIQ_AGENT_NATIVE_REVISION: ${{ github.sha }}
         run: sudo -n env PYTHONPATH=apps/api/src GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_NATIVE_MANIFEST_SHA256="$CIQ_AGENT_NATIVE_MANIFEST_SHA256" CIQ_AGENT_NATIVE_REVISION="$CIQ_AGENT_NATIVE_REVISION" unshare --net /usr/bin/python3 -m scripts.test_agent_single_call_launch
+  agent-attempt-supervision:
+    needs: agent-debian-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-native-${{ github.sha }}
+          path: output/agent-native/
+      - name: Entire attempt bounded outside coordinator, allocator and native waiters
+        env:
+          CIQ_AGENT_NATIVE_MANIFEST_SHA256: ${{ needs.agent-debian-package.outputs.native_manifest_sha256 }}
+        run: sudo -n env PYTHONPATH=apps/api/src GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_SINGLE_CALL_BOUNDARY_TEST=1 CIQ_AGENT_NATIVE_REVISION=${{ github.sha }} CIQ_AGENT_NATIVE_MANIFEST_SHA256="$CIQ_AGENT_NATIVE_MANIFEST_SHA256" /usr/bin/python3 -m scripts.test_agent_single_call_boundary
   agent-native-journey:
     needs: agent-debian-package
     runs-on: ubuntu-latest

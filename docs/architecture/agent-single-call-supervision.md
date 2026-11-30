@@ -410,3 +410,18 @@ now reserves fresh kernel identities and verifies recursive termination,
 including nested separate-session descendants in disposable CI. It supplies no
 process allocation or installed service policy and does not yet implement this
 coordinator's complete trusted host adapter.
+
+### Prepared enclosing external boundary — 30 November
+
+The optional original `OwnedSingleCallBoundary` branch now propagates through
+independent session, local session, shared host and role ownership. It places
+role groups inside a fresh Type=exec service whose manager owns startup/runtime
+and recursive retirement, including allocator calls and waiters before handoff.
+Fresh effective manager policy, InvocationID and original kernel handles govern
+admission. Denial never prevents cleanup of retained original roles.
+
+See [the external boundary](agent-single-call-boundary.md) for the exact inactive
+unit policy and disposable systemd acceptance. Default fixture sibling placement
+is unchanged and cannot be claimed as whole-attempt supervision. No production
+launcher/service or credentials are installed; independent-store rollback,
+protected platform enrollment and infrastructure STOP remain release gates.

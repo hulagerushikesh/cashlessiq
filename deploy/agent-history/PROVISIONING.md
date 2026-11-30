@@ -106,31 +106,28 @@ generation custody and no-live-snapshot/no-clone policy. OID/name/store UUID do
 not establish latestness. This detects a second host claim against retained
 original state, not every possible rollback of every system.
 
-## Bounded whole-host supervision: unresolved placement gate
+## Prepared whole-attempt supervision; production enrollment still pending
 
-The current role groups are directly under `/sys/fs/cgroup/system.slice` and
-are siblings of an ordinary coordinator service. `KillMode=control-group` on
-that service therefore does not cover them. Do not install a timeout-only unit
-and call the whole host bounded. The fixture's Popen allocator is test-only.
+The optional `OwnedSingleCallBoundary` branch now places the coordinator,
+allocator, original waiters and role groups inside one fresh original systemd
+service. The protected manager remains outside. It checks effective Type=exec,
+5 s startup / 38 s runtime / 2 s stop, recursive SIGKILL and no restart; original
+InvocationID and kernel-directory checks fence changed/recovered admission.
+It enables controllers only on its original empty delegated unit root.
 
-Choose and accept one concrete integration before adding a production entry:
+The default fixture branch still places roles beside an ordinary service under
+`system.slice`. It is not covered by that service's kill policy. A production
+entry MUST acquire the reviewed boundary first and pass it through every prepared
+owner; all allocator work must inherit its coordinator leaf. Never migrate work
+outside it, adopt old groups or restart an invocation. The prepared example
+references an intentionally absent coordinator and is not installed.
 
-- Put coordinator, allocator, waiters and role groups under an original-owned
-  attempt subtree supervised from outside; review controller delegation.
-- Retain sibling groups but hand an outside supervisor every original group
-  handle and waiter pidfd before potentially blocking allocation. A one-shot
-  deadline denies START, kills original groups, retires/reaps original waiters
-  and confirms quiet/EOF. No numeric-PID discovery, broad names or group adoption.
-
-For a systemd implementation, review Type=exec, bounded startup, an outer 45 s
-maximum and <=5 s stop escalation with SIGKILL, no automatic restart and no
-notification timeout extension. These are requirements, not installed settings.
-`RuntimeMaxSec` does not bound Type=oneshot; notify services can extend timeouts.
-Check the target's installed version and effective manager properties and test
-hangs before exec and in allocator/authority/privileged waiter. See
-[service timeout semantics](https://www.freedesktop.org/software/systemd/man/256/systemd.service.html).
-A same-kernel manager cannot guarantee completion of stuck kernel I/O; retain
-the separately managed infrastructure STOP backstop too.
+See the [whole-attempt boundary](../../docs/architecture/agent-single-call-boundary.md)
+for exact placement, lifecycle policy, disposable real-systemd acceptance and
+limits. No process timeout commits a remote fence or creates permission to retry.
+Independent quarantine/latestness custody is still required after abrupt death.
+Manager/host loss and uninterruptible kernel work also require a separately
+managed infrastructure STOP backstop; that provisioning is not supplied here.
 
 ## Production acceptance still required
 
@@ -140,9 +137,9 @@ the separately managed infrastructure STOP backstop too.
   retained: no runtime/private reads before denial of a second claim.
 - Independent-store rollback detected from custody outside that store, with
   ingress denied until latestness is established and terminal denial committed.
-- Entire allocator/loader/root-waiter/role lifecycle externally bounded, including
-  sibling groups; deadline, supervisor loss and cleanup uncertainty keep all
-  units held and do not create a second provider attempt.
+- Install and attest the prepared enclosing service with the protected production
+  launcher; test full live-host allocation/loader faults and manager/host loss.
+  Deadline and cleanup uncertainty keep units held, never a second provider call.
 - Protected OS/runtime/private credentials and governed source/provider acceptance.
 
 No application route or installed service selects this session. The agent remains

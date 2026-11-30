@@ -31,6 +31,7 @@ FIXED = (
     "docs/architecture/agent-single-call-product.md",
     "docs/architecture/agent-single-call-runtime.md",
     "docs/architecture/agent-single-call-supervision.md",
+    "docs/architecture/agent-single-call-boundary.md",
     "docs/architecture/agent-single-call-identity.md",
     "docs/architecture/agent-single-call-cgroup.md",
     "docs/architecture/agent-single-call-launch.md",
@@ -39,6 +40,7 @@ FIXED = (
     "deploy/agent-controller/native/single-call-launch.c",
     *(f"deploy/agent-controller/systemd/ciq-agent-{role}.service.example"
       for role in ("claim", "custody", "receipt")),
+    "deploy/agent-controller/systemd/ciq-single-attempt.service.example",
     "deploy/agent-controller/README.md",
     "deploy/agent-controller/python-downloads.json",
     "deploy/agent-controller/build-requirements.in",
