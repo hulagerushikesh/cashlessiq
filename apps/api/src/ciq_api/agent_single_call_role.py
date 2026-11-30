@@ -62,7 +62,7 @@ class OwnedSingleCallRole:
     Missing/uncertain ownership quarantines; close() alone proves no cleanup.
     """
 
-    def __init__(self, role, *, provider_pin=None):
+    def __init__(self, role, *, provider_pin=None, attempt=None):
         require(type(role) is str and role in READY)
         try:
             if role == "provider":
@@ -78,7 +78,8 @@ class OwnedSingleCallRole:
         self._role, self._pin = role, provider_pin
         self._incarnation = uuid4().hex
         # Retain all owners before anything can allocate resources/processes.
-        self._group = OwnedSingleCallCgroup(role)
+        self._group = (OwnedSingleCallCgroup(role) if attempt is None else
+                       OwnedSingleCallCgroup(role, attempt=attempt))
         self._launch = OwnedSingleCallLaunch()
         self._output = OwnedSingleCallOutput(role)
         self._used = self._prepared = self._offered = self._finished = False

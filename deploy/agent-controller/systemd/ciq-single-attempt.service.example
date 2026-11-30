@@ -1,0 +1,40 @@
+# INACTIVE REVIEW INPUT. Never enable/restart this file or reuse an invocation.
+# A trusted launcher must exclusively create ciq-single-attempt-<uuid32>.service.
+# approved-coordinator is deliberately NOT implemented or installed.
+# Acquire OwnedSingleCallBoundary FIRST, before credentials/SQL/private access.
+[Unit]
+Description=CashlessIQ single original bounded attempt (inactive example)
+
+[Service]
+Type=exec
+ExitType=main
+User=root
+Group=root
+Slice=system.slice
+Delegate=cpu memory pids
+ExecStart=/opt/cashlessiq-agent/approved-coordinator
+Restart=no
+RemainAfterExit=no
+NotifyAccess=none
+TimeoutStartSec=5s
+TimeoutStopSec=2s
+TimeoutStartFailureMode=kill
+TimeoutStopFailureMode=kill
+RuntimeMaxSec=38s
+RuntimeRandomizedExtraSec=0
+KillMode=control-group
+KillSignal=SIGKILL
+FinalKillSignal=SIGKILL
+SendSIGKILL=yes
+LimitCORE=0
+MemoryMax=768M
+MemorySwapMax=0
+TasksMax=128
+CPUQuota=100%
+UMask=0077
+WorkingDirectory=/
+StandardInput=null
+StandardOutput=null
+StandardError=null
+# Root coordinator needs original cgroup write access and privileged native exec.
+# These settings alone do not establish OS/runtime provenance or current consent.

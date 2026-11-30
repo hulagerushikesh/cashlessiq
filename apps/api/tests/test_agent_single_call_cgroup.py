@@ -314,3 +314,22 @@ def test_original_empty_group_descriptor_is_offered_once(kernel, monkeypatch, fa
         assert group.take_descriptor() == 20
     with pytest.raises(ValueError):
         group.take_descriptor()
+
+
+def test_enclosed_role_uses_only_original_delegated_parent_and_keeps_cleanup(kernel, monkeypatch):
+    from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+    attempt = OwnedSingleCallBoundary()
+    attempt.duplicate_parent = Mock(return_value=10)
+    attempt.verify_parent = Mock()
+    forbidden = Mock(side_effect=AssertionError('shared ancestor must not be opened'))
+    monkeypatch.setattr(m, 'open_parent', forbidden)
+    group = m.OwnedSingleCallCgroup('custody', attempt=attempt)
+    group.prepare()
+    attempt.duplicate_parent.assert_called_once_with()
+    assert group.resource_limited() and group.quiescent()
+    attempt._fenced = True  # Denial cannot prevent retiring original roles.
+    assert group.stop() and kernel.written == [(32, b'1\n')]
+    assert attempt.verify_parent.call_count > 1
+    assert all(call.args == (10, (1, 10)) for call in attempt.verify_parent.call_args_list)
+    forbidden.assert_not_called()
+    group.close()

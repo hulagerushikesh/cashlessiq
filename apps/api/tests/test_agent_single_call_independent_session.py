@@ -151,3 +151,18 @@ def test_fork_loss_precedes_inherited_locks_or_owners(setup, monkeypatch):
     monkeypatch.setattr(m, "os", os)
     assert owned.close()
     released(s)
+
+
+def test_boundary_denial_precedes_remote_claim_and_all_local_material(setup):
+    from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+    s, r = setup, setup.runtime
+    attempt = OwnedSingleCallBoundary()
+    attempt.check = Mock(return_value=False)
+    with pytest.raises(ValueError, match=m.ERROR):
+        m.IndependentSingleCallSession.prepare(
+            s.engine, r.pin, r.authority, s.host.allocator, store_id=s.store,
+            custody=r.custody, token=r.token, record=r.record, record_sha256=r.digest,
+            attempt=attempt, **VALUES)
+    s.engine.begin.assert_not_called()
+    assert not r.opened and not s.events
+    s.host.allocator.allocate.assert_not_called()

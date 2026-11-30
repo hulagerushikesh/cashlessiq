@@ -36,13 +36,17 @@ class IndependentSingleCallSession:
         self._lock = Lock()
 
     @classmethod
-    def prepare(cls, engine, pin, platform, allocator, *, store_id, **material):
+    def prepare(cls, engine, pin, platform, allocator, *, store_id, attempt=None, **material):
         owned = cls()
         try:
+            if attempt is not None:
+                from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+                require(type(attempt) is OwnedSingleCallBoundary and attempt.check())
             owned._authority = ClaimedSingleCallAuthority.claim(
                 engine, pin, store_id=store_id, platform=platform)
             owned._session = OwnedSingleCallSession.prepare(
-                pin, owned._authority, allocator, **material)
+                pin, owned._authority, allocator,
+                **({"attempt": attempt} if attempt is not None else {}), **material)
             return owned
         except BaseException as error:
             try:

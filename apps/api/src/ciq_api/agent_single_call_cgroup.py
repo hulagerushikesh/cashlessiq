@@ -70,8 +70,12 @@ class OwnedSingleCallCgroup:
     All methods require serialized calls under that host's exclusive lease.
     """
 
-    def __init__(self, role):
+    def __init__(self, role, *, attempt=None):
         require(type(role) is str and role in {"receipt", "provider", "custody"})
+        if attempt is not None:
+            from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+            require(type(attempt) is OwnedSingleCallBoundary)
+        self._attempt = attempt
         self._limits = resource_limits(role)
         self._name = "ciq-single-call-" + uuid4().hex + "-" + role
         self._parent = self._group = None
@@ -97,9 +101,12 @@ class OwnedSingleCallCgroup:
     def _verify(self):
         require(self._ready and self._parent is not None and self._group is not None)
         require(kernel_file(self._parent, directory=True) == self._parent_identity)
-        current = os.stat(PARENT, follow_symlinks=False)
-        require(stat.S_ISDIR(current.st_mode)
-                and (current.st_dev, current.st_ino) == self._parent_identity)
+        if self._attempt is None:
+            current = os.stat(PARENT, follow_symlinks=False)
+            require(stat.S_ISDIR(current.st_mode)
+                    and (current.st_dev, current.st_ino) == self._parent_identity)
+        else:
+            self._attempt.verify_parent(self._parent, self._parent_identity)
         require(kernel_file(self._group, directory=True) == self._identity)
         current = os.stat(self.name, dir_fd=self._parent, follow_symlinks=False)
         require(stat.S_ISDIR(current.st_mode)
@@ -122,7 +129,8 @@ class OwnedSingleCallCgroup:
         self._used = True
         try:
             require(sys.platform == "linux" and os.getresuid() == (0, 0, 0))
-            self._parent = open_parent()
+            self._parent = (open_parent() if self._attempt is None else
+                            self._attempt.duplicate_parent())
             self._parent_identity = kernel_file(self._parent, directory=True)
             # mkdir is exclusive. An existing name is never adopted or killed.
             # A later failure retains the name for trusted operator review.

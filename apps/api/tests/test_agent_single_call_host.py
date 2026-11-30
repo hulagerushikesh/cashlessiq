@@ -280,3 +280,32 @@ def test_legacy_or_corrupt_pin_is_refused_before_any_authority_or_allocation(set
             m.PreparedSingleCallHost(pin, s.authority, s.allocator)
     s.authority.admit.assert_not_called()
     s.allocator.allocate.assert_not_called()
+
+
+def test_enclosed_host_passes_only_original_boundary_to_each_role(setup, monkeypatch):
+    from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+    s = setup
+    attempt = OwnedSingleCallBoundary()
+    attempt.check = Mock(return_value=True)
+    constructor = m.OwnedSingleCallRole
+    forwarded = []
+    def owner(role, *, provider_pin, attempt):
+        forwarded.append(attempt)
+        return constructor(role, provider_pin=provider_pin)
+    monkeypatch.setattr(m, 'OwnedSingleCallRole', owner)
+    # Preserve the fixture's original host used to assert ownership transfer.
+    s.host._attempt = attempt
+    assert SingleCallSupervisor(s.host).run() == SupervisionResult('published', True)
+    assert forwarded == [attempt] * 3 and attempt.check.call_count > 3
+
+
+def test_enclosing_manager_denial_is_terminal_before_allocator(setup):
+    from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+    s = setup
+    attempt = OwnedSingleCallBoundary()
+    attempt.check = Mock(return_value=False)
+    s.host._attempt = attempt
+    assert not s.host.check()
+    attempt.check.return_value = True
+    assert not s.host.check()
+    s.allocator.allocate.assert_not_called()

@@ -197,3 +197,17 @@ def test_creator_pid_loss_denies_without_touching_inherited_owners(setup, monkey
     session._lock = original_lock
     assert session.close()
     released(s)
+
+
+def test_enclosing_manager_denial_precedes_independent_authority_and_runtime(setup):
+    from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+    s, r = setup, setup.runtime
+    attempt = OwnedSingleCallBoundary()
+    attempt.check = Mock(return_value=False)
+    with pytest.raises(ValueError, match=m.ERROR):
+        m.OwnedSingleCallSession.prepare(
+            r.pin, r.authority, s.host.allocator, custody=r.custody, token=r.token,
+            record=r.record, record_sha256=r.digest, attempt=attempt, **VALUES)
+    r.authority.admit.assert_not_called()
+    assert not r.opened
+    s.host.allocator.allocate.assert_not_called()

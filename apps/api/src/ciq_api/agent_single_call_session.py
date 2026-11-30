@@ -41,7 +41,7 @@ class OwnedSingleCallSession:
     """
 
     def __init__(self):
-        self._pin = self._authority = self._pid = self._host = None
+        self._pin = self._authority = self._pid = self._host = self._attempt = None
         self._owned = []
         self._lock, self._used = Lock(), False
         self._ready = self._fenced = self._closed = False
@@ -51,7 +51,7 @@ class OwnedSingleCallSession:
     def prepare(cls, pin: ReviewedCallPin, authority: RuntimeHostAuthority,
                 allocator: NativeAllocator, *, custody: SingleCallPlan, token: SecretStr,
                 record: bytes, record_sha256: str, revision: str,
-                wheel_manifest_sha256: str, native_manifest_sha256: str):
+                wheel_manifest_sha256: str, native_manifest_sha256: str, attempt=None):
         session = cls()
         try:
             require(type(pin) is ReviewedCallPin)
@@ -65,6 +65,10 @@ class OwnedSingleCallSession:
                                   request_sha256=pin.request_sha256,
                                   token=token.get_secret_value())
             session._pin, session._authority, session._pid = pin, authority, os.getpid()
+            if attempt is not None:
+                from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+                require(type(attempt) is OwnedSingleCallBoundary and attempt.check())
+            session._attempt = attempt
             require(session.admit(pin) == "fresh")  # BEFORE runtime reads or any publication.
             runtime = OwnedSingleCallRuntime.prepare(
                 pin, session, record=record, record_sha256=record_sha256, revision=revision,
@@ -75,7 +79,8 @@ class OwnedSingleCallSession:
             session._owned.append(lease)
             inputs = DeliveredSingleCallInputs.deliver(pin, custody, token, lease)
             session._owned.append(inputs)
-            host = PreparedSingleCallHost(pin, inputs, allocator)
+            host = PreparedSingleCallHost(
+                pin, inputs, allocator, **({"attempt": attempt} if attempt is not None else {}))
             session._host = host
             session._owned.append(host)
             require(host.check())
@@ -102,6 +107,7 @@ class OwnedSingleCallSession:
             return "denied"
         try:
             require(self._pid == os.getpid() and type(pin) is ReviewedCallPin and pin == self._pin)
+            require(self._attempt is None or self._attempt.check())
             answer = self._authority.admit(pin)
             require(type(answer) is str and answer == "fresh")
             return "fresh"

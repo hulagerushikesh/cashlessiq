@@ -61,7 +61,8 @@ class PreparedSingleCallHost:
     are implemented and admitted. No product/service entry selects it.
     """
 
-    def __init__(self, pin: ReviewedCallPin, authority: HostAuthority, allocator: NativeAllocator):
+    def __init__(self, pin: ReviewedCallPin, authority: HostAuthority, allocator: NativeAllocator,
+                 *, attempt=None):
         try:
             require(type(pin) is ReviewedCallPin)
             self._pin = ReviewedCallPin.model_validate(
@@ -69,6 +70,10 @@ class PreparedSingleCallHost:
             require(self._pin.protocol == "prepared-single-provider-call-v2")
         except Exception:
             raise ValueError(ERROR) from None
+        if attempt is not None:
+            from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+            require(type(attempt) is OwnedSingleCallBoundary and attempt.check())
+        self._attempt = attempt
         self._authority, self._allocator = authority, allocator
         self._owners: dict[Role, OwnedSingleCallRole] = {}
         self._fenced = self._closed = False
@@ -77,6 +82,7 @@ class PreparedSingleCallHost:
         if self._fenced or self._closed:
             return False
         try:
+            require(self._attempt is None or self._attempt.check())
             admitted = self._authority.admit(self._pin)
             require(type(admitted) is str and admitted == "fresh")
             return True
@@ -96,7 +102,8 @@ class PreparedSingleCallHost:
             require(type(role) is str and len(self._owners) < len(ROLES)
                     and role == ROLES[len(self._owners)] and self.check())
             owner = OwnedSingleCallRole(
-                role, provider_pin=self._pin if role == "provider" else None)
+                role, provider_pin=self._pin if role == "provider" else None,
+                **({"attempt": self._attempt} if self._attempt is not None else {}))
             self._owners[role] = owner  # Cleanup ownership BEFORE prepare or allocation.
             owner.prepare()
             require(self.check())
