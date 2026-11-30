@@ -37,7 +37,9 @@ load balancer, Kubernetes cluster or larger VM is part of this proposal.
 Do not bind this role project-wide or give it to the product app, history server,
 database owner, backup service or a default VM service account. Select the actual
 object-level condition/binding and validate permissions against the live API.
-Credential/token delivery to the trusted root coordinator is still unimplemented;
+The sealed-descriptor consumer and inactive root composition are prepared in
+[the protected entry contract](../../../docs/architecture/agent-protected-entry.md).
+Actual authenticated broker delivery to the trusted root coordinator is unimplemented;
 it must not use a broadly reachable metadata identity, product-restored files,
 environment variables, command arguments, static user-managed keys or CI secrets.
 No OAuth acquisition helper is installed by these inputs.
@@ -70,8 +72,11 @@ No OAuth acquisition helper is installed by these inputs.
    GCS witness, authenticated SQL engines and composed session. Inject only
    `WitnessedHistoryEngine` for every writer/recovery/host command. Acquire credentials
    without exposing them to other processes. Preserve original owner ordering and
-   close witness/SQL/boundary LAST. The example coordinator is still absent: no
-   installed entry presently does this.
+   close witness/SQL/boundary LAST. `ProtectedSingleCallSession` prepares this
+   ownership order with lazy private material after the committed claim. The
+   example executable/authenticated broker is still absent: no installed entry
+   presently does this. Accept real credential isolation and the full native
+   journey; component fixtures are insufficient.
 7. With fictional input and no provider activation, accept actual current-object
    GET, generation AND metageneration CAS, conflict/lost ACK, missing object, OAuth
    expiry/revocation, certificate failure, exact-object scope and hostile old-copy

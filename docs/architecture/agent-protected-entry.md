@@ -1,0 +1,97 @@
+# Prepared protected entry composition — 30 November 2026
+
+`ProtectedSingleCallSession` joins the previously separate boundary, credential,
+authenticated history, outside checkpoint and local session owners. It is an
+inactive Python entry for trusted root integration. No application route/job,
+command-line executable, credential broker, enrollment, installer, service or
+provider activation selects it. The unit's `approved-coordinator` executable is
+still absent; this is not a deployed production launcher.
+
+## Acquisition and retirement
+
+1. Acquire the original `OwnedSingleCallBoundary` first. All later callbacks,
+   connections and allocators remain beneath its original coordinator leaf.
+2. Validate the independently selected full pin and three restricted SQL profiles
+   in writer/recovery/host order. They must share one TLS name/address/port,
+   database OID/name, store UUID and CA digest, with distinct login OIDs/names.
+   The witness profile must select that same store and exact full-pin digest.
+3. Invoke the separately authenticated broker under the original boundary. It
+   returns one transferred anonymous sealed descriptor, never a pathname,
+   environment variable, command argument, static key or default metadata token.
+4. `SealedHistoryCredentials.receive` verifies Linux root custody and the current
+   original boundary before reading anything. It requires a regular anonymous
+   root:root 0600, non-inheritable descriptor of at most 16 KiB and all four seals:
+   WRITE, GROW, SHRINK and SEAL. Bounded `pread` ignores shared file offsets;
+   original identity is checked again, excluding access time. The descriptor is
+   closed exactly once on success, denial, malformed input or cancellation.
+   Ownership transfers for valid descriptor numbers >=3 even if admission fails;
+   callers must not close or reuse the transferred number afterward.
+5. Require canonical duplicate-free JSON, exact protocol, disabled activation,
+   exact full-pin and independently computed enrollment digests, three bounded
+   SQL passwords and a bounded OAuth token. Issuance may be at most five seconds
+   old; at least 45 seconds and at most 300 seconds of validity must remain.
+   These times and digests are broker assertions, **not signed approval evidence**.
+6. Construct the fixed authenticated GCS witness, then three authenticated SQL
+   engines, each behind `WitnessedHistoryEngine`. There is no raw-engine or
+   `attempt=None` branch in this entry. The token supplier rechecks creator PID,
+   original boundary, expiry and wall/monotonic drift on every HTTP request. It
+   does not refresh or mint credentials; expiry is terminal.
+7. `IndependentSingleCallSession` commits the outside/SQL host claim before
+   invoking the lazy private-material callback or preparing any local runtime,
+   lease, inputs or role. That trusted callback receives only guarded writer
+   and recovery channels, never underlying SQL engines. It cannot replace
+   the original boundary. These callbacks are protected implementation code,
+   not user plugins, HTTP input or an isolation boundary against malicious Python.
+8. Run once. Retire local owners and the remote claim before guarded wrappers,
+   authenticated engines, witness, credential references and boundary, in reverse
+   acquisition order. Attempt every retained owner even after an ordinary error
+   or cancellation; preserve cancellation. Uncertain cleanup returns quarantine.
+   Releasing handles is not outside-store denial or proof that the unit stopped;
+   PID 1 owns whole-subtree retirement; independent STOP covers host loss.
+
+Failure before confirmed claim never invokes the private-material callback.
+Failure after confirmed claim attempts remote retirement before closing its
+connections. Lost acknowledgments/pending checkpoints are not retried, reset or
+re-enrolled. No result creates fresh consent, refunds units, retracts a published
+comparison or permits a second provider call.
+
+## Custody remains mandatory
+
+Seals prevent later byte/size mutation; they do not authenticate the creator,
+endpoint, password, token or approval. The broker must authenticate the current
+original invocation and independently accepted enrollment. A same-root attacker
+can make another perfectly sealed capsule. The interface supplies no broker
+server, peer authentication, cloud impersonation or secret-manager resource.
+
+Credential bytes become Python strings and the SQL connector retains its
+password. Clearing references is not secure erasure. Exclude privileged memory
+inspection, dumps, swap, restored capsule files and live-memory clones. Restrict
+descriptor delivery and never pass these FDs to the three role processes.
+Credential bodies and tokens are not emitted to logs or Git.
+
+## Acceptance and next integration gate
+
+Offline tests join actual checkpoint/claim adapters with synthetic broker,
+transport and local owners. Disposable Linux checks use real anonymous memfd
+seals and join actual sealed delivery, TLS/SCRAM, enrolled identity, restricted
+PostgreSQL commands and the outside checkpoint protocol. The outside store and
+boundary are fixtures in this joined test; record progression is manually driven
+with fictional inputs. Separate systemd/native jobs retain their original scope.
+Exact-source CI must pass before reporting acceptance.
+
+Still required before provisioning/activation:
+
+- A protected executable and authenticated broker delivery, current platform/OS
+  policy and effective credential isolation. Nothing may acquire credentials
+  before the boundary or migrate work outside it.
+- Receipt/provider integration of independent issued/observed history, then the
+  complete clinical/provider journey under this entry and original unit.
+- Actual private SQL and GCS IAM/current-object CAS, off-host restore/denial,
+  and manager/host-loss infrastructure STOP acceptance.
+- Real-network latency within the existing two-second host sample and 38-second
+  attempt. This composition does not relax either deadline.
+- Exact resource/custody selection, fresh cost/window approval, governed source
+  and provider acceptance, and a separate release/migration/restore handoff.
+
+No paid resources, Mac containers or production services are needed for these
+offline and disposable-CI checks. The agent remains inactive.

@@ -103,6 +103,9 @@ outside head. Cases include missing claims, later phases, terminal retirement,
 outside denial and cursor-only advancement after a no-op check.
 
 The outside fixture is in memory, not production GCS or off-host durability.
+The [protected entry composition](agent-protected-entry.md) joins the sealed
+credential consumer, authenticated channels and witness before lazy private
+material. Its broker, executable and actual credential isolation remain absent.
 Production credential delivery, effective IAM/ingress, independently retained
 checkpoint enrollment, real cloud rollback/denial tests, protected full launcher
 and manager/host-loss STOP remain uninstalled. The agent stays inactive.

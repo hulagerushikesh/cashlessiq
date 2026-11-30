@@ -59,10 +59,16 @@ including actual startup hang, blocked authority, coordinator death and runtime
 deadline cleanup of the coordinator, blocked allocator, original native waiters
 and nested role descendants. The same-source preview also passed. It remains
 uninstalled in production; manager/host-loss STOP is a separate pending gate.
-The next prepared extension adds outside SQL rollback checkpoints, a fixed
-authenticated Cloud Storage CAS adapter and deny-first off-host review inputs.
-Its exact-source SQL restore/ambiguity acceptance must pass before reporting it
-accepted. It creates no resources, enrollment, credentials or activation.
+The outside rollback checkpoint extension passed all twelve jobs and same-source
+preview at `79a434a` in
+[run 46460395499](https://github.com/hulagerushikesh/cashlessiq/actions/runs/46460395499),
+including 24 actual SQL restore/ambiguity/concurrency cases. The outside store is
+an in-memory conditional fixture, not live GCS or off-host durability.
+The fixed authenticated GCS adapter and deny-first provisioning inputs are prepared.
+The next [protected entry composition](../architecture/agent-protected-entry.md)
+joins sealed credential consumption, authenticated channels and lazy private
+material after committed independent claim. Exact-source joined Linux checks
+must pass before reporting acceptance. No broker/executable is installed.
 No production authority server, restore hook, live connection enrollment, credentials
 or external whole-attempt supervisor is provisioned. The
 [deployment plan](../../deploy/agent-history/PROVISIONING.md) records the pending
@@ -73,7 +79,7 @@ example is not a protected installed launcher or manager/host-loss backstop.
 
 | Goal | Completion means | Current position |
 | --- | --- | --- |
-| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | The assembled session, joined native runtime, terminal product quarantine, independent history and original host claims passed CI. The authenticated connector passed actual TLS CI. Enclosing external supervision is prepared for exact-source acceptance. Live endpoint enrollment/current platform policy, protected host/service provisioning, credentials, off-host custody and restore enforcement before ingress remain unfinished. |
+| 1. Complete agent integration | One reviewed synthetic attempt runs through the trusted host, three processes, restricted SQL, retained issue, HTTPS and advisory publication; failures cannot create a second call or change a human decision. | The assembled session, joined native runtime, terminal product quarantine, independent history and original host claims passed CI. The authenticated connector passed actual TLS CI. Enclosing external supervision passed exact-source CI; it is not installed. Live endpoint enrollment/current platform policy, protected host/service provisioning, credentials, off-host custody and restore enforcement before ingress remain unfinished. |
 | 2. Validate the governed source and provider | Current app request and approved policy match the governed source; exact provider identity/model are reviewed; citations, amounts, latency and interrupted calls are checked. | Still pending fresh source/provider acceptance. Existing captures and synthetic responses do not satisfy this goal. |
 | 3. Deploy and jointly test the integrated MVP | An approved build passes migrations/restore, runs at `cashlessiq-test.hulage.in`, and owner/engineering compare suggestions with deterministic calculations and human decisions. | Hosting foundation exists. Fresh image deployment and integrated acceptance remain. A workflow-only preview can be tested before the agent is ready. |
 | 4. Prepare for customers | Production identity, real-data handling/storage, malware scanning, monitoring/support and agreed operational policies pass acceptance. | Later milestone; outside the current synthetic private-testing release. Marketing/SEO and commercial rollout follow a separate product plan. |
@@ -86,12 +92,11 @@ reliable launch date.
 
 ## Next engineering sequence
 
-1. Accept prepared outside rollback checkpoints on exact-source CI, including
-   actual same-database restores with unchanged database/login OIDs, cursor-only
-   progress, state mismatch, concurrent CAS, lost ACKs and outside denial. Retain
-   all passing process/history/TLS/native checks; keep Mac Docker off.
-2. Complete protected connection/credential acquisition, current platform
-   policy and production launcher enrollment. Provision independent custody only
+1. Accept the prepared sealed credential/entry composition, including joined
+   TLS/SCRAM, current checkpoints, deferred private access and failure cleanup.
+   Retain passing process/history/restore checks; keep Mac Docker off.
+2. Complete authenticated broker delivery, current platform policy, independent
+   receipt/provider history integration and the protected executable/full journey. Provision independent custody only
    after exact service/cost approval. Classify restores before ingress and exclude
    live-memory clone/restore; a prior fresh answer cannot replace current authority.
 3. Run governed source/provider acceptance once its exact inputs, identities,
