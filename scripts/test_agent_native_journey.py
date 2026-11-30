@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from time import monotonic, sleep
@@ -60,7 +61,7 @@ def inside(payload):
     import pytest
     from single_call_native_fixture import prepare_runtime
     with ExitStack() as cleanup:
-        protect_fixture_opt(cleanup)
+        protect_fixture_opt(cleanup, Path(os.environ["CIQ_FIXTURE_OPT_ALIAS_ROOT"]))
         RUNTIME.mkdir(mode=0o755)
         cleanup.callback(RUNTIME.rmdir)
         mount("-t", "tmpfs", "-o", "size=512m,mode=755,nosuid,nodev",
@@ -91,7 +92,7 @@ def main():
         return
     if sys.argv[1:]:
         raise SystemExit("Native journey accepts no operator selectors")
-    identifier, child = None, None
+    identifier, child, alias = None, None, None
     try:
         docker("pull", "postgres:17-bookworm", timeout=120)
         identifier = docker(
@@ -131,12 +132,14 @@ def main():
             sleep(0.2)
         state = json.loads(docker("inspect", identifier).stdout)[0]["State"]
         assert state["Running"] and not state["OOMKilled"] and state["Pid"] > 0
+        alias = tempfile.TemporaryDirectory(prefix="ciq-native-opt-")
         child = subprocess.Popen(("nsenter", "--net=/proc/" + str(state["Pid"]) + "/ns/net",
                                   "unshare", "--mount", "--propagation", "private",
                                   sys.executable, "-m", "scripts.test_agent_native_journey",
                                   "--inside"), cwd=ROOT, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 env={**os.environ, "CIQ_NATIVE_PARENT_MOUNT_NS":
+                                 env={**os.environ, "CIQ_FIXTURE_OPT_ALIAS_ROOT": alias.name,
+                                      "CIQ_NATIVE_PARENT_MOUNT_NS":
                                       os.readlink("/proc/self/ns/mnt")})
         try:
             output, _ = child.communicate(timeout=180)
@@ -156,6 +159,10 @@ def main():
         if child is not None and child.poll() is None:
             child.terminate()
             child.communicate(timeout=15)
+        if alias is not None:
+            # Only the parent's unmounted view, after private child exit. Never
+            # recursively clean a tool bind inside the child's mount namespace.
+            alias.cleanup()
         if identifier:
             docker("rm", "-f", identifier)
             assert not docker("ps", "-aq", "--no-trunc", "--filter", "id=" + identifier).stdout

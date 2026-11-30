@@ -71,14 +71,19 @@ def failure_coordinates(error):
     return points[-6:]
 
 
-def protect_fixture_opt(cleanup):
+def protect_fixture_opt(cleanup, base):
     """Private namespace only: do not chmod/chown the runner's shared /opt.
 
     Hosted runner /opt is writable by its runner user. Preserve tool visibility
     through an original bind alias, then shadow only this child's /opt with a
     fresh protected tmpfs. These tool aliases are outside runtime attestation.
+    The outer process owns the fresh empty base and removes it ONLY after this
+    private namespace exits. Loaded libraries can keep its original bind busy;
+    never recursively delete through a live mount, force/lazy unmount or change
+    shared tools. The kernel releases that private alias at namespace exit.
     """
-    base = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="ciq-runtime-opt-")))
+    assert base.is_dir() and not base.is_symlink() and not list(base.iterdir())
+    assert base.stat().st_uid == 0 and base.stat().st_mode & 0o7777 == 0o700
     # Public tool aliases must remain traversable after role UID loss. The
     # hosted interpreter may link OS libraries from its original tool prefix.
     # This changes only our fresh fixture ancestor, never shared tool/cache modes.
@@ -87,7 +92,6 @@ def protect_fixture_opt(cleanup):
     original = base / "original"
     original.mkdir(mode=0o755)
     mount("--bind", "/opt", original)
-    cleanup.callback(unmount, original)
     names = sorted(path.name for path in original.iterdir())
     assert len(names) <= 64 and "cashlessiq-agent" not in names
     mount("-t", "tmpfs", "-o", "size=1m,mode=755,nosuid,nodev", "ciq-private-opt", "/opt")
@@ -115,7 +119,7 @@ def inside():
 
     authority = SyntheticAuthority()
     with ExitStack() as cleanup:
-        protect_fixture_opt(cleanup)
+        protect_fixture_opt(cleanup, Path(os.environ["CIQ_FIXTURE_OPT_ALIAS_ROOT"]))
         INSTALL.mkdir(mode=0o755)
         cleanup.callback(INSTALL.rmdir)
         mount("-t", "tmpfs", "-o", "size=2m,mode=755,nosuid,nodev", "ciq-runtime-test", INSTALL)
@@ -230,11 +234,14 @@ def main():
         return
     if sys.argv[1:]:
         raise SystemExit("Runtime mount acceptance accepts no operator selectors")
-    result = subprocess.run(("unshare", "--mount", "--propagation", "private", sys.executable,
-                             "-m", "scripts.test_agent_single_call_runtime", "--inside"),
-                            cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=35,
-                            env={**os.environ, "CIQ_RUNTIME_TEST_PARENT_MOUNT_NS":
-                                 os.readlink("/proc/self/ns/mnt")})
+    # Parent cleanup sees no child-private mount and runs after child retirement.
+    with tempfile.TemporaryDirectory(prefix="ciq-runtime-opt-") as alias:
+        result = subprocess.run(("unshare", "--mount", "--propagation", "private", sys.executable,
+                                 "-m", "scripts.test_agent_single_call_runtime", "--inside"),
+                                cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=35,
+                                env={**os.environ, "CIQ_FIXTURE_OPT_ALIAS_ROOT": alias,
+                                     "CIQ_RUNTIME_TEST_PARENT_MOUNT_NS":
+                                     os.readlink("/proc/self/ns/mnt")})
     import re
     lines = result.stdout.decode(errors="replace").splitlines()
     diagnostic = re.compile(
