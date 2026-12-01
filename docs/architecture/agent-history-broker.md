@@ -139,11 +139,13 @@ fixtures, the conditional outside store is in memory, and local record advances
 are manually driven by a dummy local session. This does not test real GCS, a live
 issuer, native role allocation, receipt-before-ACK mirroring or provider I/O.
 
-The native receipt process still needs an authenticated coordinator bridge that
-commits independent issued/observed records **before their receipt ACKs**. Remote
-SQL credentials in the network-isolated receipt role or post-provider mirroring
-would not satisfy this gate. Then accept the complete native clinical/provider
-journey under the original unit, protected entry and authenticated delivery.
+The [prepared receipt history barrier](agent-receipt-history-bridge.md) now joins
+local COMMIT, independent capture, guarded outside/SQL COMMIT and receipt ACK.
+Separate original-unit cases use real UIDs/pidfds/cgroup membership and actual
+TLS/SCRAM history writes, including lost ACKs. Their direct test role staging and
+synthetic custody commands do not exercise the native START gate, clinical SQL
+or provider HTTPS. The complete native clinical/provider journey under the
+original unit, protected entry and authenticated delivery remains required.
 Keep the two-second host sample and 38-second attempt limits. Real off-host
 SQL/GCS IAM, rollback/denial, host-loss STOP and fresh paid approval follow.
 Activation remains disabled.

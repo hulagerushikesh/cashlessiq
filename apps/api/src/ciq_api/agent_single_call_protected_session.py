@@ -30,8 +30,8 @@ class ProtectedSingleCallSession:
     """Acquire boundary FIRST; release session, wrappers, SQL, witness, credentials,
     then boundary LAST. No default/raw-engine or unbounded attempt branch.
 
-    Receipt/provider history mirroring, current platform attestation and the
-    live credential issuer are still deployment gates. A successful test of this assembly
+    Full native receipt/provider acceptance, current platform attestation and the
+    live credential issuer remain deployment gates. A successful test of this assembly
     is not acceptance of a production clinical/provider journey.
     """
 

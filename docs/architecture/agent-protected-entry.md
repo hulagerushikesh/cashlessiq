@@ -45,7 +45,14 @@ still absent; this is not a deployed production launcher.
    and recovery channels, never underlying SQL engines. It cannot replace
    the original boundary. These callbacks are protected implementation code,
    not user plugins, HTTP input or an isolation boundary against malicious Python.
-8. Run once. Retire local owners and the remote claim before guarded wrappers,
+8. Require the material callback's admitted journal directory FD and separately
+   selected ready-record digest. Inject the original guarded writer/store into
+   the local session's receipt bridge. Prepare it after runtime/lease and before
+   private inputs. Publish the v2 receipt plan; missing bridge material cannot
+   fall back to local-only history. The serialized host loop mirrors independently
+   captured issued/observed records before their receipt ACKs. See
+   [the receipt history barrier](agent-receipt-history-bridge.md).
+9. Run once. Retire local owners and the remote claim before guarded wrappers,
    authenticated engines, witness, credential references and boundary, in reverse
    acquisition order. Attempt every retained owner even after an ordinary error
    or cancellation; preserve cancellation. Uncertain cleanup returns quarantine.
@@ -84,14 +91,19 @@ with fictional inputs. Separate systemd/native jobs retain their original scope.
 An additional original-unit scenario joins real broker launch/retirement with
 that same authenticated-history fixture; the local records and outside store
 remain simulated. Exact-source CI must pass before reporting acceptance.
+Additional original-unit cases exercise the actual receipt UID, original role
+cgroup/pidfd, kernel peer authentication and TLS/SCRAM history barrier, including
+outside denial and lost ACKs. Direct fixture role staging bypasses the native
+START gate; the custody client sends synthetic receipt commands without clinical
+SQL or provider HTTPS. These are not full native-journey acceptance.
 
 Still required before provisioning/activation:
 
 - An installed protected coordinator and live credential issuer, current platform/OS
   policy and effective credential isolation. Nothing may acquire credentials
   before the boundary or migrate work outside it.
-- Receipt/provider integration of independent issued/observed history, then the
-  complete clinical/provider journey under this entry and original unit.
+- Complete native clinical/provider journey under this entry, original unit and
+  prepared receipt history barrier. Its narrower receipt cases do not prove that.
 - Actual private SQL and GCS IAM/current-object CAS, off-host restore/denial,
   and manager/host-loss infrastructure STOP acceptance.
 - Real-network latency within the existing two-second host sample and 38-second
@@ -101,8 +113,9 @@ Still required before provisioning/activation:
 
 [The authenticated broker relay](agent-history-broker.md) now prepares fixed-FD
 executable delivery and a once-only owned launch/retirement callback. It consumes
-an already issued capsule; the actual issuer, installed coordinator, native history
-bridge and full joined production journey remain pending.
+an already issued capsule; the actual issuer, installed coordinator and full
+joined production journey remain pending. The receipt history barrier is prepared
+and requires separate complete-native and off-host acceptance.
 
 No paid resources, Mac containers or production services are needed for these
 offline and disposable-CI checks. The agent remains inactive.

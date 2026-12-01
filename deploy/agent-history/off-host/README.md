@@ -39,8 +39,9 @@ database owner, backup service or a default VM service account. Select the actua
 object-level condition/binding and validate permissions against the live API.
 The sealed-descriptor consumer and inactive root composition are prepared in
 [the protected entry contract](../../../docs/architecture/agent-protected-entry.md).
-Actual authenticated broker delivery to the trusted root coordinator is unimplemented;
-it must not use a broadly reachable metadata identity, product-restored files,
+Owned authenticated broker launch/delivery/retirement and the receipt history
+barrier are prepared, but the live credential issuer and installed coordinator
+remain absent. Issuance must not use a broadly reachable metadata identity, product-restored files,
 environment variables, command arguments, static user-managed keys or CI secrets.
 No OAuth acquisition helper is installed by these inputs.
 
@@ -74,8 +75,9 @@ No OAuth acquisition helper is installed by these inputs.
    without exposing them to other processes. Preserve original owner ordering and
    close witness/SQL/boundary LAST. `ProtectedSingleCallSession` prepares this
    ownership order with lazy private material after the committed claim. The
-   example executable/authenticated broker is still absent: no installed entry
-   presently does this. Accept real credential isolation and the full native
+   example coordinator executable is still absent; the prepared broker relay
+   consumes already issued credentials. No installed entry presently joins this
+   with a live issuer. Accept real credential isolation, the receipt barrier and the full native
    journey; component fixtures are insufficient.
 7. With fictional input and no provider activation, accept actual current-object
    GET, generation AND metageneration CAS, conflict/lost ACK, missing object, OAuth
