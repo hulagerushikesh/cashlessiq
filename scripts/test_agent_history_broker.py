@@ -65,15 +65,10 @@ def exchange(attempt, mode):
     process = imposter = None
     pidfd = impostor_fd = None
     try:
-        # Test-only handoff shim. Public FD numbers only; no credentials/JSON in
-        # argv/env. The actual isolated runner entry reads its fixed slots.
-        shim = ("import os,fcntl; originals="+repr((server.fileno(), config, private))+"; "
-            "copies=[fcntl.fcntl(fd,fcntl.F_DUPFD_CLOEXEC,20) for fd in originals]; "
-            "[os.close(fd) for fd in originals]; "
-            "[os.dup2(fd,target,inheritable=False) for fd,target in zip(copies,(3,4,5))]; "
-            "[os.close(fd) for fd in copies]; "
-            "from ciq_api.agent_history_broker_runner import main; raise SystemExit(main())")
-        process = subprocess.Popen((sys.executable, "-I", "-B", "-c", shim),
+        # Actual executable's descriptor handoff; public numbers only. No shim.
+        process = subprocess.Popen((sys.executable, "-I", "-B", "-m",
+            "ciq_api.agent_history_broker_runner", "--fds",
+            *map(str, (server.fileno(), config, private))),
             pass_fds=(server.fileno(), config, private), cwd="/", env={"LANG": "C.UTF-8"},
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         pidfd = os.pidfd_open(process.pid)
@@ -130,6 +125,64 @@ def exchange(attempt, mode):
                 os.close(fd)
 
 
+def owned_exchange(attempt, mode):
+    from ciq_api.agent_history_broker_launch import OwnedBrokerAcquisition
+    from ciq_api.agent_history_credentials import SealedHistoryCredentials
+
+    identities, issued = [], []
+    def issue(selected):
+        issued.append(True)
+        if mode == "cancel":
+            raise KeyboardInterrupt()
+        now = int(time())
+        doc = {"protocol": "single-call-history-credentials-v1",
+            "pin_sha256": selected["pin_sha256"],
+            "enrollment_sha256": selected["enrollment_sha256"],
+            "issued_at": now-(10 if mode == "stale" else 0), "expires_at": now+120,
+            "passwords": {name: "DUMMY-owned-broker-password-"+name
+                          for name in ("writer", "recovery", "host")},
+            "access_token": "DUMMY-owned-broker-oauth-token", "activation": "disabled",
+            "dispatch_allowed": False}
+        source = capsule(doc, sealed=mode != "unsealed")
+        identities.append((os.fstat(source).st_dev, os.fstat(source).st_ino))
+        return source
+    owner = OwnedBrokerAcquisition(issue)
+    assert not issued  # Construction must not launch or issue before the boundary.
+    delivered = False
+    try:
+        fd = owner(attempt, "a"*64, "b"*64)
+        delivered = True
+        # These proofs precede content consumption, SQL and any role START.
+        assert attempt.broker_retired()
+        assert Path(f"/proc/self/task/{os.getpid()}/children").read_bytes() == b""
+        credentials = SealedHistoryCredentials.receive(fd, attempt=attempt,
+            pin_sha256="a"*64, enrollment_sha256="b"*64)
+        try:
+            assert mode == "success"
+            assert credentials.password("host") == "DUMMY-owned-broker-password-host"
+        finally:
+            credentials.close()
+    except ValueError:
+        assert mode not in ("success", "cancel"), "owned broker launch failed"
+    except KeyboardInterrupt:
+        assert mode == "cancel"
+    assert delivered == (mode in ("success", "stale")) and len(issued) == 1
+    try:
+        owner(attempt, "a"*64, "b"*64)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("owned launch reused")
+    owner.close()
+    assert len(issued) == 1 and attempt.broker_retired()
+    for name in os.listdir("/proc/self/fd"):
+        try:
+            item = os.fstat(int(name))
+        except OSError:
+            continue
+        assert (item.st_dev, item.st_ino) not in identities
+
+
 def inside(directory):
     from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
     attempt = OwnedSingleCallBoundary.acquire()
@@ -137,7 +190,10 @@ def inside(directory):
         for index, mode in enumerate(("success", "binding", "imposter", "stale", "unsealed")):
             exchange(attempt, mode)
             (directory / "progress").write_text(str(index+1))  # Public test count only.
-        (directory / "result").write_text("5")
+        for index, mode in enumerate(("success", "stale", "unsealed", "cancel"), start=6):
+            owned_exchange(attempt, mode)
+            (directory / "progress").write_text(str(index))
+        (directory / "result").write_text("9")
     finally:
         attempt.close()
 
@@ -160,7 +216,8 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--inside":
         inside(Path(sys.argv[2]))
         return
-    assert len(sys.argv) == 1
+    joined = sys.argv[1:] == ["--joined"]
+    assert len(sys.argv) == 1 or joined
     nonce = uuid4().hex
     unit = "ciq-single-attempt-"+nonce+".service"
     target = Path("/run/systemd/system") / unit
@@ -169,11 +226,29 @@ def main():
     try:
         directory.mkdir(mode=0o700)
         command = f"{sys.executable} -I -B {Path(__file__).resolve()} --inside {directory}"
+        extra = ""
+        if joined:
+            # Public disposable fixture coordinates only. Never accept a private
+            # deployment endpoint, credential or arbitrary systemd environment.
+            database = os.environ.get("TEST_DATABASE_URL")
+            container = os.environ.get("CIQ_AGENT_RECOVERY_CONTAINER", "")
+            assert database == ("postgresql+psycopg://postgres:"
+                                "ciq-disposable-agent-ledger@127.0.0.1:5432/postgres")
+            assert len(container) == 64 and all(c in "0123456789abcdef" for c in container)
+            test = ("apps/api/tests/test_agent_single_call_protected_session_linux.py::"
+                    "test_owned_broker_and_real_boundary_join_authenticated_history_before_material")
+            command = f"{sys.executable} -I -B -m pytest {ROOT / test} -s -W error"
+            extra = ("CIQ_AGENT_CONTROLLER_TEST=1 CIQ_HISTORY_CREDENTIAL_TEST=1 "
+                     "CIQ_HISTORY_BROKER_JOIN=1 CIQ_AGENT_RECOVERY_CONTAINER="+container+
+                     " TEST_DATABASE_URL="+database)
         content = SOURCE.read_text().replace(
             "ExecStart=/opt/cashlessiq-agent/approved-coordinator", "ExecStart="+command)
         content += ("\nEnvironment=GITHUB_ACTIONS=true "
                     "GITHUB_REPOSITORY=hulagerushikesh/cashlessiq "
-                    "CIQ_HISTORY_BROKER_TEST=1\n")
+                    "CIQ_HISTORY_BROKER_TEST=1 "+extra+"\n")
+        if joined:
+            # Only fixed diagnostic markers/counts from this dummy-data test.
+            content += f"WorkingDirectory={ROOT}\nStandardOutput=file:{directory / 'result'}\n"
         with target.open("x") as stream:
             stream.write(content)
         run("/usr/bin/systemctl", "daemon-reload")
@@ -187,12 +262,24 @@ def main():
         progress_file = directory / "progress"
         progress = progress_file.read_text() if progress_file.exists() else "0"
         assert (directory / "result").exists(), "broker acceptance incomplete after "+progress
-        assert (directory / "result").read_text() == "5"
+        result = (directory / "result").read_text()
+        if joined:
+            assert "1 passed" in result and "1 failed" not in result, result[-8000:]
+            assert "PASS: original unit and owned broker" in result
+        else:
+            assert result == "9"
         assert final == {"ActiveState": "inactive", "SubState": "dead", "MainPID": "0",
                          "ControlGroup": "", "Result": "success", "NRestarts": "0"}
         assert not path.exists()
-        print("PASS: 5 actual isolated broker exchanges under original systemd boundary")
-        print("PASS: same-unit pidfds, kernel sender credentials, sealed FD cleanup, no restart")
+        if joined:
+            print("PASS: original unit + owned broker + sealed consumer + TLS/SCRAM + history")
+            print("SCOPE: synthetic issuer, conditional-store fixture, "
+                  "manually driven local records")
+        else:
+            print("PASS: 9 actual broker scenarios under original systemd boundary")
+            print("PASS: owned lazy launch, runner FD handoff, reap before transfer, no reuse")
+            print("PASS: same-unit pidfds, kernel sender credentials, "
+                  "sealed FD cleanup, no restart")
     finally:
         if target.exists():
             run("/usr/bin/systemctl", "stop", unit, check=False)

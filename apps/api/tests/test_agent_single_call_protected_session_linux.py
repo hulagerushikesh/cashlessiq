@@ -1,6 +1,7 @@
-"""Joined real seals/TLS/SCRAM/checkpoint SQL; dummy boundary, GCS and local roles.
+"""Joined seals/TLS/SCRAM/checkpoint SQL; GCS and local roles remain fixtures.
 
-No production broker, actual GCS IAM, provider or native role launch is tested.
+One separately bounded CI scenario also uses the actual boundary and owned broker
+executable. No live issuer, GCS IAM, provider or native role launch is tested.
 """
 
 import os
@@ -35,6 +36,7 @@ from test_agent_single_call_history_store_linux import store as store
 from ciq_api import agent_single_call_history_store as history
 from ciq_api import agent_single_call_protected_session as m
 from ciq_api.agent_contracts import canonical_json
+from ciq_api.agent_history_broker_launch import OwnedBrokerAcquisition
 from ciq_api.agent_history_connection import HistoryConnectionProfile
 from ciq_api.agent_history_credentials import enrollment_digest
 from ciq_api.agent_history_gcs_witness import GCSWitnessProfile
@@ -72,14 +74,17 @@ def joined(witnessed, tls, monkeypatch):
         hashlib.sha256(s.pin.canonical().encode()).hexdigest(), hashlib.sha256(tls.ca).hexdigest())
     s.witness.close = Mock(return_value=False)
     monkeypatch.setattr(m, "GCSHistoryWitness", lambda *a, **kw: s.witness)
-    boundary = OwnedSingleCallBoundary()
-    boundary.check = Mock(return_value=True)  # Actual systemd covered independently.
-    boundary.close = Mock(return_value=False)
-    monkeypatch.setattr(m.OwnedSingleCallBoundary, "acquire", Mock(return_value=boundary))
+    real_broker = os.environ.get("CIQ_HISTORY_BROKER_JOIN") == "1"
+    boundary = None
+    if not real_broker:
+        boundary = OwnedSingleCallBoundary()
+        boundary.check = Mock(return_value=True)
+        boundary.close = Mock(return_value=False)
+        monkeypatch.setattr(m.OwnedSingleCallBoundary, "acquire", Mock(return_value=boundary))
     state = SimpleNamespace(profiles=tuple(profiles), witness=witness, fault=None,
                             descriptors=[], material=Mock(), local=Mock(), authority=None)
     def broker(attempt, pin_sha, enrollment_sha):
-        assert attempt is boundary
+        assert attempt is state.boundary
         assert enrollment_sha == enrollment_digest(state.profiles, state.witness)
         now = int(time.time())
         doc = {"protocol": "single-call-history-credentials-v1", "pin_sha256": pin_sha,
@@ -103,6 +108,16 @@ def joined(witnessed, tls, monkeypatch):
             raise
         state.descriptors.append(fd)
         return fd
+    def acquire(attempt, pin_sha, enrollment_sha):
+        if not real_broker:
+            return broker(attempt, pin_sha, enrollment_sha)
+        state.boundary = attempt
+        callback = OwnedBrokerAcquisition(lambda selected: broker(attempt,
+            selected["pin_sha256"], selected["enrollment_sha256"]))
+        fd = callback(attempt, pin_sha, enrollment_sha)
+        assert attempt.broker_retired()  # Before consumer, connections or claim.
+        state.broker_retired = True
+        return fd
     def material(**channels):
         state.material()
         if state.fault == "material-cancel":
@@ -110,7 +125,7 @@ def joined(witnessed, tls, monkeypatch):
         state.channels = channels
         return {}
     def local_prepare(pin, authority, allocator, **kwargs):
-        assert kwargs["attempt"] is boundary
+        assert kwargs["attempt"] is state.boundary
         assert authority.admit(pin) == "fresh"
         state.authority = authority
         return state.local
@@ -129,10 +144,29 @@ def joined(witnessed, tls, monkeypatch):
     state.local.close.return_value = True
     state.prepare = lambda: m.ProtectedSingleCallSession.prepare(s.pin,
         history_profiles=state.profiles, witness_profile=state.witness,
-        history_ca_pem=tls.ca, witness_ca_pem=tls.ca, acquire_credentials=broker,
+        history_ca_pem=tls.ca, witness_ca_pem=tls.ca, acquire_credentials=acquire,
         material_factory=material, platform=s.platform, allocator=Mock())
     state.s, state.boundary = s, boundary
     return state
+
+
+@pytest.mark.skipif(os.environ.get("CIQ_HISTORY_BROKER_JOIN") != "1",
+                    reason="requires its own original disposable systemd unit")
+def test_owned_broker_and_real_boundary_join_authenticated_history_before_material(joined):
+    state, s = joined, joined.s
+    owner = state.prepare()
+    assert state.broker_retired and type(state.boundary) is OwnedSingleCallBoundary
+    assert state.boundary.check() and state.material.call_count == 1
+    assert owner.run() == SupervisionResult("published", True)
+    assert state.boundary._closed and state.local.close.call_count == 1
+    with s.admin.begin() as db:
+        assert db.scalar(text("SELECT count(*) FROM ciq_agent_history.host_claim")) == 1
+        assert db.scalar(text("SELECT count(*) FROM ciq_agent_history.record")) == 3
+        assert db.scalar(text("SELECT fenced FROM ciq_agent_history.attempt")) is True
+        assert db.scalar(text("SELECT sequence FROM ciq_agent_history.checkpoint")) == 7
+    assert s.witness.current.head.sequence == 7 and s.witness.current.head.status == "ready"
+    print("PASS: original unit and owned broker join sealed consumer, TLS/SCRAM and history")
+    print("SCOPE: synthetic issuer, conditional-store fixture, manually driven local records")
 
 
 def test_sealed_delivery_authenticated_claim_and_history_share_current_cursor(joined):
