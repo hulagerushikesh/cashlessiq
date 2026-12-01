@@ -216,7 +216,10 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--inside":
         inside(Path(sys.argv[2]))
         return
-    joined = sys.argv[1:] == ["--joined"]
+    bridge = (sys.argv[1][len("--bridge-"):] if len(sys.argv) == 2
+              and sys.argv[1].startswith("--bridge-") else None)
+    assert bridge is None or bridge in {"success", "outside", "issue-ack", "observe-ack"}
+    joined = sys.argv[1:] == ["--joined"] or bridge is not None
     assert len(sys.argv) == 1 or joined
     nonce = uuid4().hex
     unit = "ciq-single-attempt-"+nonce+".service"
@@ -237,10 +240,15 @@ def main():
             assert len(container) == 64 and all(c in "0123456789abcdef" for c in container)
             test = ("apps/api/tests/test_agent_single_call_protected_session_linux.py::"
                     "test_owned_broker_and_real_boundary_join_authenticated_history_before_material")
+            if bridge is not None:
+                test = ("apps/api/tests/test_agent_single_call_protected_session_linux.py::"
+                        "test_receipt_barrier_commits_actual_journal_before_ack_under_original_unit")
             command = f"{sys.executable} -I -B -m pytest {ROOT / test} -s -W error"
             extra = ("CIQ_AGENT_CONTROLLER_TEST=1 CIQ_HISTORY_CREDENTIAL_TEST=1 "
                      "CIQ_HISTORY_BROKER_JOIN=1 CIQ_AGENT_RECOVERY_CONTAINER="+container+
                      " TEST_DATABASE_URL="+database)
+            if bridge is not None:
+                extra += " CIQ_HISTORY_BRIDGE_JOIN="+bridge
         content = SOURCE.read_text().replace(
             "ExecStart=/opt/cashlessiq-agent/approved-coordinator", "ExecStart="+command)
         content += ("\nEnvironment=GITHUB_ACTIONS=true "
@@ -272,9 +280,15 @@ def main():
                          "ControlGroup": "", "Result": "success", "NRestarts": "0"}
         assert not path.exists()
         if joined:
-            print("PASS: original unit + owned broker + sealed consumer + TLS/SCRAM + history")
-            print("SCOPE: synthetic issuer, conditional-store fixture, "
-                  "manually driven local records")
+            if bridge is not None:
+                print("PASS: original unit + owned broker + real receipt barrier + TLS/SCRAM: "
+                      +bridge)
+                print("SCOPE: synthetic issuer, conditional-store fixture, "
+                      "direct test role staging; no clinical/provider journey")
+            else:
+                print("PASS: original unit + owned broker + sealed consumer + TLS/SCRAM + history")
+                print("SCOPE: synthetic issuer, conditional-store fixture, "
+                      "manually driven local records")
         else:
             print("PASS: 9 actual broker scenarios under original systemd boundary")
             print("PASS: owned lazy launch, runner FD handoff, reap before transfer, no reuse")
