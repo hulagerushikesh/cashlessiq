@@ -62,7 +62,7 @@ class PreparedSingleCallHost:
     """
 
     def __init__(self, pin: ReviewedCallPin, authority: HostAuthority, allocator: NativeAllocator,
-                 *, attempt=None):
+                 *, attempt=None, receipt_history=None):
         try:
             require(type(pin) is ReviewedCallPin)
             self._pin = ReviewedCallPin.model_validate(
@@ -74,6 +74,10 @@ class PreparedSingleCallHost:
             from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
             require(type(attempt) is OwnedSingleCallBoundary and attempt.check())
         self._attempt = attempt
+        if receipt_history is not None:
+            from ciq_api.agent_single_call_history_bridge import OwnedReceiptHistoryBridge
+            require(type(receipt_history) is OwnedReceiptHistoryBridge and attempt is not None)
+        self._receipt_history = receipt_history  # Borrowed; session closes AFTER role retirement.
         self._authority, self._allocator = authority, allocator
         self._owners: dict[Role, OwnedSingleCallRole] = {}
         self._fenced = self._closed = False
@@ -131,6 +135,10 @@ class PreparedSingleCallHost:
     def observe(self, role: Role):
         try:
             require(type(role) is str and role in self._owners and self.check())
+            if self._receipt_history is not None:
+                # Serialized with every host/authority call. Receipt blocks on
+                # this independent COMMIT before allowing custody/provider I/O.
+                self._receipt_history.poll(self._owners.get("receipt"))
             value = self._owners[role].observe()
             require(self.check())
             # A zero-exit waiter remains pending until both EOFs and original

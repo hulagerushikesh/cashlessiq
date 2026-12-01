@@ -185,6 +185,22 @@ class OwnedSingleCallCgroup:
         except Exception:
             return False
 
+    def sole_member(self, pid):
+        """Authenticate a connected peer against this ORIGINAL role leaf.
+
+        The supplied kernel peer PID is an identity check only, never cleanup
+        authority. The caller must retain a live original pidfd across this check
+        and the exchange. No PID enumeration, migration, signalling or adoption.
+        """
+        require(type(pid) is int and pid > 1 and not self._stopping
+                and self.resource_limited())
+        expected = f"{pid}\n".encode()
+        self._verify()
+        require(self._read("cgroup.procs") == expected)
+        self._verify()
+        require(self._read("cgroup.procs") == expected)
+        return True
+
     def stop(self):
         if self._stopping:
             return self._clean and self.quiescent()

@@ -74,7 +74,7 @@ class DeliveredSingleCallInputs:
 
     @classmethod
     def deliver(cls, pin: ReviewedCallPin, custody: SingleCallPlan,
-                token: SecretStr, authority: InputHostAuthority):
+                token: SecretStr, authority: InputHostAuthority, *, receipt_history=None):
         """Publish once from protected in-memory material; never print/return it.
 
         The caller authenticates the source and actual credential/identity
@@ -97,8 +97,14 @@ class DeliveredSingleCallInputs:
                                   request_sha256=pin.request_sha256,
                                   token=token.get_secret_value())
             canonical = json.loads(pin.canonical())
+            receipt = {"protocol": "ciq-single-call-receipt-v1", "pin": canonical}
+            if receipt_history is not None:
+                from ciq_api.agent_single_call_history_bridge import HistoryBridgeBinding
+                require(type(receipt_history) is HistoryBridgeBinding)
+                receipt = {"protocol": "ciq-single-call-receipt-v2", "pin": canonical,
+                           "history": receipt_history.model_dump(mode="json")}
             plans = (
-                canonical_json({"protocol": "ciq-single-call-receipt-v1", "pin": canonical}),
+                canonical_json(receipt),
                 canonical_json({**custody.model_dump(mode="json", exclude={"password", "pin"}),
                                 "password": custody.password.get_secret_value(), "pin": canonical}),
                 canonical_json({"protocol": "ciq-private-provider-v2", "pin": canonical}),

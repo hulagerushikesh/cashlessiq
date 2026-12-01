@@ -75,10 +75,22 @@ class ProtectedSingleCallSession:
                 channels[profile.channel] = wrapper
             # No raw engine is supplied to the material callback or session.
             # IndependentSession invokes private material AFTER committed claim.
+            def material():
+                selected = material_factory(writer=channels["writer"],
+                                            recovery=channels["recovery"])
+                require(type(selected) is dict and "receipt_history" not in selected)
+                selected = dict(selected)
+                # A protected entry has NO local-only receipt fallback. The
+                # factory supplies an admitted original directory and separately
+                # selected ready digest; it cannot substitute the guarded writer.
+                selected["receipt_history"] = {
+                    "writer": channels["writer"], "store_id": witness_profile.store_id,
+                    "journal_directory_fd": selected.pop("journal_directory_fd"),
+                    "ready_sha256": selected.pop("ready_sha256")}
+                return selected
             owned._session = IndependentSingleCallSession.prepare(
                 channels["host"], pin, platform, allocator, store_id=witness_profile.store_id,
-                attempt=attempt, material_factory=lambda: material_factory(
-                    writer=channels["writer"], recovery=channels["recovery"]))
+                attempt=attempt, material_factory=material)
             return owned
         except BaseException as error:
             try:

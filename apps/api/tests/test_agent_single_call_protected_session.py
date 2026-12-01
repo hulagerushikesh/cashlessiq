@@ -119,7 +119,7 @@ def setup(monkeypatch):
         assert all(type(value) is WitnessedHistoryEngine for value in kwargs.values())
         if s.material_fault is not None:
             raise s.material_fault
-        return {}
+        return {"journal_directory_fd": 991, "ready_sha256": "d"*64}
     s.material = Mock(side_effect=material)
     s.prepare = lambda: m.ProtectedSingleCallSession.prepare(pin,
         history_profiles=s.sql, witness_profile=s.profile, history_ca_pem=b"DUMMY SQL CA",
@@ -149,6 +149,9 @@ def test_boundary_first_both_stores_before_private_material_and_boundary_last(se
         assert wrapper._engine is engine and wrapper._witness is s.witness
         assert wrapper._channel == channel
     assert s.local_prepare.call_args.kwargs["attempt"] is s.attempt
+    barrier = s.local_prepare.call_args.kwargs["receipt_history"]
+    assert barrier == {"writer": s.wrappers[0], "store_id": s.profile.store_id,
+                       "journal_directory_fd": 991, "ready_sha256": "d"*64}
     assert owner.run() == SupervisionResult("published", True)
     assert closed(s) == ["close-local", "close-wrapper-host", "close-sql-host",
         "close-wrapper-recovery", "close-sql-recovery", "close-wrapper-writer",
@@ -258,6 +261,17 @@ def test_profile_or_pin_substitution_never_requests_credentials(setup):
 def test_invalid_factory_result_cannot_override_original_boundary(setup):
     s = setup
     s.material.side_effect = lambda **kw: {"attempt": OwnedSingleCallBoundary()}
+    with pytest.raises(ValueError):
+        s.prepare()
+    assert not s.local_prepare.called
+    assert s.events.count("claim") == s.events.count("retire") == 1
+
+
+@pytest.mark.parametrize("material", [{}, {"receipt_history": {}},
+    {"journal_directory_fd": 991}, {"ready_sha256": "d"*64}])
+def test_protected_entry_has_no_local_only_receipt_fallback(setup, material):
+    s = setup
+    s.material.side_effect = lambda **kw: material
     with pytest.raises(ValueError):
         s.prepare()
     assert not s.local_prepare.called

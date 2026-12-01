@@ -194,6 +194,12 @@ class OwnedSingleCallRole:
         require(not self._closed)
         return self._group.quiescent()
 
+    def receipt_member(self, pid):
+        """Check a live kernel peer in the original, already STARTed receipt role."""
+        require(self._role == "receipt" and self._authorized and not self._failed
+                and not self._stopping and not self._closed)
+        return self._group.sole_member(pid)
+
     @staticmethod
     def _poll(predicate):
         origin = previous = monotonic()

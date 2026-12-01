@@ -333,3 +333,25 @@ def test_enclosed_role_uses_only_original_delegated_parent_and_keeps_cleanup(ker
     assert all(call.args == (10, (1, 10)) for call in attempt.verify_parent.call_args_list)
     forbidden.assert_not_called()
     group.close()
+
+
+@pytest.mark.parametrize("members", [b"", b"701\n", b"700\n701\n", b"700\n700\n"])
+def test_connected_peer_requires_sole_original_group_member(kernel, monkeypatch, members):
+    group = m.OwnedSingleCallCgroup("receipt")
+    group.prepare()
+    original = group._read
+    group._read = lambda name: members if name == "cgroup.procs" else original(name)
+    with pytest.raises(ValueError):
+        group.sole_member(700)
+    assert not kernel.written  # Peer authentication cannot signal or kill a PID.
+
+
+def test_connected_peer_checks_both_original_membership_reads(kernel):
+    group = m.OwnedSingleCallCgroup("receipt")
+    group.prepare()
+    original, values = group._read, iter([b"700\n", b"700\n", b"700\n", b"701\n"])
+    group._read = lambda name: next(values) if name == "cgroup.procs" else original(name)
+    assert group.sole_member(700)
+    with pytest.raises(ValueError):
+        group.sole_member(700)
+    assert not kernel.written

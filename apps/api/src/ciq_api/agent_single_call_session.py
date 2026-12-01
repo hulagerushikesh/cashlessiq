@@ -51,7 +51,8 @@ class OwnedSingleCallSession:
     def prepare(cls, pin: ReviewedCallPin, authority: RuntimeHostAuthority,
                 allocator: NativeAllocator, *, custody: SingleCallPlan, token: SecretStr,
                 record: bytes, record_sha256: str, revision: str,
-                wheel_manifest_sha256: str, native_manifest_sha256: str, attempt=None):
+                wheel_manifest_sha256: str, native_manifest_sha256: str, attempt=None,
+                receipt_history=None):
         session = cls()
         try:
             require(type(pin) is ReviewedCallPin)
@@ -77,10 +78,18 @@ class OwnedSingleCallSession:
             session._owned.append(runtime)
             lease = OwnedSingleCallHostLease.acquire(pin, runtime)
             session._owned.append(lease)
-            inputs = DeliveredSingleCallInputs.deliver(pin, custody, token, lease)
+            bridge = None
+            if receipt_history is not None:
+                from ciq_api.agent_single_call_history_bridge import OwnedReceiptHistoryBridge
+                require(type(receipt_history) is dict and attempt is not None)
+                bridge = OwnedReceiptHistoryBridge.prepare(pin, attempt=attempt, **receipt_history)
+                session._owned.append(bridge)
+            inputs = DeliveredSingleCallInputs.deliver(pin, custody, token, lease,
+                **({"receipt_history": bridge.binding} if bridge is not None else {}))
             session._owned.append(inputs)
             host = PreparedSingleCallHost(
-                pin, inputs, allocator, **({"attempt": attempt} if attempt is not None else {}))
+                pin, inputs, allocator, **({"attempt": attempt} if attempt is not None else {}),
+                **({"receipt_history": bridge} if bridge is not None else {}))
             session._host = host
             session._owned.append(host)
             require(host.check())

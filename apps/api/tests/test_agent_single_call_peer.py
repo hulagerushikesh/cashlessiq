@@ -385,3 +385,28 @@ def test_receipt_endpoint_path_guards(monkeypatch, fault):
             peer._path(connected=True)
     else:
         peer._path(connected=True)
+
+
+@pytest.mark.parametrize("phase", ["issued", "observed"])
+@pytest.mark.parametrize("fail", [False, True])
+def test_independent_barrier_follows_local_commit_and_precedes_receipt_ack(ipc, phase, fail):
+    if phase == "observed":
+        ipc["journal"].issue(now=datetime.now(UTC))
+    calls = []
+    def commit(command):
+        calls.append(command)
+        assert ipc["journal"].status().phase == phase
+        if fail:
+            raise OSError("DUMMY independent history uncertainty")
+    server = ipc["start"]()
+    server._history_commit = commit  # Fixture installs before any client connects.
+    client = peer.SingleCallReceiptClient(ipc["pin"])
+    call = client.issue if phase == "issued" else lambda: client.observe(
+        DIGEST, provider_run_id="opaque-id", usage=USAGE)
+    if fail:
+        denied(call)
+    else:
+        assert call() is None
+    ipc["finish"]()
+    assert calls == [phase]
+    assert ipc["journal"].status().phase == phase  # Never rolled back after lost outside ACK.

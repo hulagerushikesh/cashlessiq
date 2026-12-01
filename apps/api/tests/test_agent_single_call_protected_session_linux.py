@@ -123,7 +123,10 @@ def joined(witnessed, tls, monkeypatch):
         if state.fault == "material-cancel":
             raise KeyboardInterrupt()
         state.channels = channels
-        return {}
+        # This fixture still mocks the local session. No receipt bridge/journal
+        # is exercised here; actual native/bridge acceptance is a separate gate.
+        return {"journal_directory_fd": 991,
+                "ready_sha256": hashlib.sha256(s.records[0]).hexdigest()}
     def local_prepare(pin, authority, allocator, **kwargs):
         assert kwargs["attempt"] is state.boundary
         assert authority.admit(pin) == "fresh"
@@ -147,7 +150,30 @@ def joined(witnessed, tls, monkeypatch):
         history_ca_pem=tls.ca, witness_ca_pem=tls.ca, acquire_credentials=acquire,
         material_factory=material, platform=s.platform, allocator=Mock())
     state.s, state.boundary = s, boundary
+    state.acquire, state.ca = acquire, tls.ca
     return state
+
+
+@pytest.mark.skipif(not os.environ.get("CIQ_HISTORY_BRIDGE_JOIN"),
+                    reason="requires its own original disposable systemd unit")
+def test_receipt_barrier_commits_actual_journal_before_ack_under_original_unit(joined, monkeypatch):
+    from contextlib import ExitStack
+
+    from receipt_history_linux_fixture import fixture
+    mode = os.environ["CIQ_HISTORY_BRIDGE_JOIN"]
+    with ExitStack() as cleanup:
+        fixture(joined, monkeypatch, mode, cleanup)
+        owner = joined.prepare()
+        result = owner.run()
+        assert joined.broker_retired and joined.boundary._closed
+        assert joined.local.close.call_count == 1
+        assert result == (SupervisionResult("published", True) if mode == "success" else
+                          SupervisionResult("quarantined", False) if mode == "outside" else
+                          SupervisionResult("unavailable", True))
+        assert joined.bridge_records == {"outside": 1, "issue-ack": 2}.get(mode, 3)
+    print("PASS: original unit and owned broker join real receipt barrier and TLS/SCRAM history")
+    print("SCOPE: synthetic issuer, conditional-store fixture, "
+          "direct test role staging; no provider")
 
 
 @pytest.mark.skipif(os.environ.get("CIQ_HISTORY_BROKER_JOIN") != "1",

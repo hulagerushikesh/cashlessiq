@@ -240,10 +240,12 @@ class SingleCallReceiptPeer:
     overall clinical deadline. Commit/ack ambiguity never authorizes retry.
     """
 
-    def __init__(self, journal: SingleCallJournal):
+    def __init__(self, journal: SingleCallJournal, *, history_commit=None):
         try:
             _require(type(journal) is SingleCallJournal)
+            _require(history_commit is None or callable(history_commit))
             self._journal = journal
+            self._history_commit = history_commit
             self._lock, self._used, self._listener = Lock(), False, None
         except Exception:
             raise ValueError(ERROR) from None
@@ -288,6 +290,8 @@ class SingleCallReceiptPeer:
                                                  provider_run_id=observation.provider_run_id,
                                                  usage=observation.usage)
                 status = self._journal.status()  # Recheck retained pin, including status requests.
+                if request.command != "status" and self._history_commit is not None:
+                    self._history_commit(status.phase)  # Outside COMMIT BEFORE receipt ACK.
                 _send(connection, _RESPONSE, _Response(
                     version="single-call-status-v1", pin_sha256=request.pin_sha256,
                     command=request.command, status=status,
@@ -336,6 +340,8 @@ class SingleCallReceiptPeer:
                         self._journal.observe_digest(observation.response_sha256,
                             provider_run_id=observation.provider_run_id, usage=observation.usage)
                     status = self._journal.status()
+                    if self._history_commit is not None:
+                        self._history_commit(status.phase)
                     _send(connection, _RESPONSE, _Response(
                         version="single-call-status-v1", pin_sha256=request.pin_sha256,
                         command=command, status=status,
