@@ -113,10 +113,19 @@ def test_custody_wires_exact_original_adapter_and_disposes_on_all_outcomes(
 
 
 @pytest.mark.parametrize("phase", ["ready", "issued", "observed"])
-def test_receipt_uses_existing_history_and_only_ready_can_bind(values, monkeypatch, phase):
-    plan = receipt.ReceiptPlan.model_validate_json(json.dumps(
-        {"protocol": "ciq-single-call-receipt-v1", "pin": values["pin"]},
-    ))
+@pytest.mark.parametrize("witnessed", [False, True])
+def test_receipt_uses_existing_history_and_only_ready_can_bind(
+    values, monkeypatch, phase, witnessed,
+):
+    doc = {"protocol": "ciq-single-call-receipt-v1", "pin": values["pin"]}
+    if witnessed:
+        doc["protocol"] = "ciq-single-call-receipt-v2"
+        doc["pin"].update(protocol="prepared-single-provider-call-v2", address_ipv4="1.1.1.1")
+        doc["history"] = {"unit": "ciq-single-attempt-"+"a"*32+".service",
+            "invocation": "b"*32, "coordinator_pid": 12345,
+            "nonce": "c"*64, "ready_sha256": "d"*64}
+    model = receipt.WitnessedReceiptPlan if witnessed else receipt.ReceiptPlan
+    plan = model.model_validate_json(json.dumps(doc))
     calls = []
     monkeypatch.setattr(receipt, "_guard", lambda uid: calls.append(("uid", uid)))
     monkeypatch.setattr(receipt, "read_private", lambda path, bound:
@@ -131,9 +140,23 @@ def test_receipt_uses_existing_history_and_only_ready_can_bind(values, monkeypat
             calls.append("status")
             return SimpleNamespace(phase=phase)
 
+    class History:
+        def __init__(self, pin, binding, directory):
+            assert pin == plan.pin and binding == plan.history and directory == 777
+            calls.append("history")
+
+        def commit(self, phase):
+            pass
+
+        def close(self):
+            calls.append("history-close")
+
     class Peer:
-        def __init__(self, journal):
+        def __init__(self, journal, *, history_commit=None):
             assert type(journal) is Journal
+            assert (history_commit is not None) == witnessed
+            if witnessed:
+                assert type(history_commit.__self__) is History
             calls.append("peer")
 
         def bind(self):
@@ -147,11 +170,19 @@ def test_receipt_uses_existing_history_and_only_ready_can_bind(values, monkeypat
 
     monkeypatch.setattr(receipt, "SingleCallJournal", Journal)
     monkeypatch.setattr(receipt, "SingleCallReceiptPeer", Peer)
-    monkeypatch.setattr(receipt.os, "write", lambda fd, raw:
-                        calls.append(("ready", fd, raw)) or len(raw))
+    monkeypatch.setattr(receipt, "ReceiptHistoryClient", History)
+    original_os = receipt.os
+    monkeypatch.setattr(receipt, "os", SimpleNamespace(
+        O_RDONLY=original_os.O_RDONLY, O_DIRECTORY=original_os.O_DIRECTORY,
+        O_NOFOLLOW=original_os.O_NOFOLLOW, O_CLOEXEC=original_os.O_CLOEXEC,
+        open=lambda path, flags: calls.append(("directory", path)) or 777,
+        close=lambda fd: calls.append(("directory-close", fd)),
+        write=lambda fd, raw: calls.append(("ready", fd, raw)) or len(raw)))
     if phase == "ready":
         assert receipt.serve(plan) is None
-        assert calls[-5:] == ["peer", "bind", ("ready", 1, receipt.READY), "pair", "close"]
+        assert calls[4:] == ([("directory", receipt.JOURNAL), "history"] if witnessed else []) + [
+            "peer", "bind", ("ready", 1, receipt.READY), "pair", "close"] + (
+                ["history-close", ("directory-close", 777)] if witnessed else [])
     else:
         with pytest.raises(ValueError):
             receipt.serve(plan)
