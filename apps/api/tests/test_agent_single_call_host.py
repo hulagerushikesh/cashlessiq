@@ -309,3 +309,30 @@ def test_enclosing_manager_denial_is_terminal_before_allocator(setup):
     attempt.check.return_value = True
     assert not s.host.check()
     s.allocator.allocate.assert_not_called()
+
+
+@pytest.mark.parametrize("fault", [None, OSError("DUMMY uncertain history"), KeyboardInterrupt()])
+def test_serialized_history_barrier_uses_original_receipt_owner_before_observation(setup, fault):
+    s = setup
+    s.host.start("receipt")
+    barrier = Mock()
+    events = []
+    def poll(owner):
+        assert owner is s.owners["receipt"]
+        events.append("history")
+        if fault is not None:
+            raise fault
+        return False
+    barrier.poll.side_effect = poll
+    s.host._receipt_history = barrier
+    original = s.owners["receipt"].observe
+    s.owners["receipt"].observe = lambda: (events.append("observe"), original())[-1]
+    if fault is None:
+        s.host.observe("receipt")
+        assert events == ["history", "observe"]
+    else:
+        error = KeyboardInterrupt if isinstance(fault, KeyboardInterrupt) else ValueError
+        with pytest.raises(error):
+            s.host.observe("receipt")
+        assert events == ["history"] and not s.host.check()
+    assert s.host.close()

@@ -41,12 +41,17 @@ def fixture(state, monkeypatch, mode, cleanup):
     JOURNAL.parent.mkdir(mode=0o700)
     os.chown(JOURNAL.parent, 53003, 53003)
     # Explicit fixture enrollment BEFORE protected entry/broker/claim.
-    code = ("from pathlib import Path\n"
+    # TEST ONLY: start the private CI interpreter as root, load public modules,
+    # then irreversibly drop identities before any journal/IPC operation. The
+    # cached interpreter is not traversable by fixture UIDs. Never chmod shared
+    # caches; the native job separately accepts post-drop fixed-path exec.
+    code = ("import os\nfrom pathlib import Path\n"
         "from ciq_api.agent_single_call_journal import SingleCallJournal,ReviewedCallPin\n"
+        "os.setgroups([])\nos.setresgid(53003,53003,53003)\nos.setresuid(53003,53003,53003)\n"
         f"SingleCallJournal.provision(Path({str(JOURNAL)!r}),"
         f"ReviewedCallPin.model_validate_json({s.pin.model_dump_json()!r}))\n")
     result = subprocess.run((sys.executable, "-I", "-B", "-c", code), cwd="/",
-        env={"LANG": "C.UTF-8"}, user=53003, group=53003, extra_groups=[],
+        env={"LANG": "C.UTF-8"},
         stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
     assert result.returncode == 0 and not result.stdout and not result.stderr
     directory = os.open(JOURNAL, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -95,6 +100,7 @@ def run(state, mode, monkeypatch):
             "pin": s.pin.model_dump(mode="json"), "history": local.binding.model_dump(mode="json")})
         prefix = "import os,sys,resource\nresource.setrlimit(resource.RLIMIT_CORE,(0,0))\n"
         receipt = prefix + f'''
+from ciq_api.agent_single_call_receipt_runner import serve,WitnessedReceiptPlan
 fd=os.open('cgroup.procs',os.O_WRONLY,dir_fd={group})
 assert os.write(fd,(str(os.getpid())+'\\n').encode())>0
 os.close(fd)
@@ -102,15 +108,14 @@ os.close({group})
 os.setgroups([])
 os.setresgid(53003,53003,53003)
 os.setresuid(53003,53003,53003)
-from ciq_api.agent_single_call_receipt_runner import serve,WitnessedReceiptPlan
 serve(WitnessedReceiptPlan.model_validate_json({plan!r}))
 '''
         custody = prefix + f'''
+from ciq_api.agent_single_call_peer import SingleCallReceiptClient
+from ciq_api.agent_single_call_journal import ReviewedCallPin,ReportedTokenUsage
 os.setgroups([])
 os.setresgid(53002,53002,53002)
 os.setresuid(53002,53002,53002)
-from ciq_api.agent_single_call_peer import SingleCallReceiptClient
-from ciq_api.agent_single_call_journal import ReviewedCallPin,ReportedTokenUsage
 client=SingleCallReceiptClient(ReviewedCallPin.model_validate_json({s.pin.model_dump_json()!r}))
 client.issue()
 os.write(1,b'issue-ack\\n')

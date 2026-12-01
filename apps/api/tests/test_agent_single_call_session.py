@@ -211,3 +211,58 @@ def test_enclosing_manager_denial_precedes_independent_authority_and_runtime(set
     r.authority.admit.assert_not_called()
     assert not r.opened
     s.host.allocator.allocate.assert_not_called()
+
+
+@pytest.mark.parametrize("fail_inputs", [False, True])
+def test_bridge_owned_before_v2_delivery_and_closed_after_host_inputs(
+    setup, monkeypatch, fail_inputs,
+):
+    from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
+    from ciq_api.agent_single_call_history_bridge import (
+        HistoryBridgeBinding,
+        OwnedReceiptHistoryBridge,
+    )
+    s, r, events = setup, setup.runtime, []
+    attempt = OwnedSingleCallBoundary()
+    attempt.check = Mock(return_value=True)
+    bridge = OwnedReceiptHistoryBridge()
+    bridge.binding = HistoryBridgeBinding(unit="ciq-single-attempt-"+"a"*32+".service",
+        invocation="b"*32, coordinator_pid=os.getpid(), nonce="c"*64, ready_sha256="d"*64)
+    bridge.close = Mock(side_effect=lambda: events.append("bridge-close") or False)
+    def acquire(*args, **kwargs):
+        assert not r.paths[0].exists()
+        events.append("bridge-prepare")
+        return bridge
+    monkeypatch.setattr(OwnedReceiptHistoryBridge, "prepare", acquire)
+    deliver = m.DeliveredSingleCallInputs.deliver
+    def inputs(*args, **kwargs):
+        events.append("inputs-deliver")
+        assert kwargs["receipt_history"] is bridge.binding
+        if fail_inputs:
+            raise OSError("DUMMY input delivery failure")
+        value = deliver(*args, **kwargs)
+        close = value.close
+        value.close = lambda: (events.append("inputs-close"), close())[-1]
+        return value
+    monkeypatch.setattr(m.DeliveredSingleCallInputs, "deliver", inputs)
+    def prepare():
+        return m.OwnedSingleCallSession.prepare(r.pin, r.authority, s.host.allocator,
+            custody=r.custody, token=r.token, record=r.record, record_sha256=r.digest,
+            attempt=attempt, receipt_history={"dummy": True}, **VALUES)
+    if fail_inputs:
+        with pytest.raises(ValueError):
+            prepare()
+        assert events == ["bridge-prepare", "inputs-deliver", "bridge-close"]
+    else:
+        import json
+        session = prepare()
+        assert len(session._owned) == 5 and session._host._receipt_history is bridge
+        assert json.loads(r.paths[0].read_text())["protocol"] == "ciq-single-call-receipt-v2"
+        host_close = session._host.close
+        session._host.close = lambda: (events.append("host-close"), host_close())[-1]
+        assert session.close()
+        assert events == ["bridge-prepare", "inputs-deliver", "host-close", "inputs-close",
+                          "bridge-close"]
+    assert bridge.close.call_count == 1
+    s.host.allocator.allocate.assert_not_called()
+    released(s)
