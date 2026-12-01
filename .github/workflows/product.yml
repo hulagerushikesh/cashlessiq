@@ -185,6 +185,14 @@ jobs:
         run: sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_CREDENTIAL_TEST=1 apps/api/.venv/bin/python -m pytest apps/api/tests/test_agent_history_credentials_linux.py -W error
       - name: Actual owned broker launch and retirement under original systemd boundary
         run: sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_BROKER_TEST=1 apps/api/.venv/bin/python -m scripts.test_agent_history_broker
+      - name: Receipt barriers before ACK with actual UIDs, original groups and authenticated history
+        env:
+          CIQ_AGENT_RECOVERY_CONTAINER: ${{ job.services.postgres.id }}
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres
+        run: |
+          for mode in success outside issue-ack observe-ack; do
+            sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_BROKER_TEST=1 CIQ_AGENT_RECOVERY_CONTAINER="$CIQ_AGENT_RECOVERY_CONTAINER" TEST_DATABASE_URL="$TEST_DATABASE_URL" apps/api/.venv/bin/python -m scripts.test_agent_history_broker "--bridge-$mode"
+          done
       - name: Populated encrypted agent-ledger restore and duplicate-submission guards
         env:
           CIQ_AGENT_RECOVERY_CONTAINER: ${{ job.services.postgres.id }}
@@ -233,14 +241,6 @@ jobs:
           CIQ_AGENT_RECOVERY_CONTAINER: ${{ job.services.postgres.id }}
           TEST_DATABASE_URL: postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres
         run: sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_BROKER_TEST=1 CIQ_AGENT_RECOVERY_CONTAINER="$CIQ_AGENT_RECOVERY_CONTAINER" TEST_DATABASE_URL="$TEST_DATABASE_URL" apps/api/.venv/bin/python -m scripts.test_agent_history_broker --joined
-      - name: Receipt barriers before ACK with actual UIDs, original groups and authenticated history
-        env:
-          CIQ_AGENT_RECOVERY_CONTAINER: ${{ job.services.postgres.id }}
-          TEST_DATABASE_URL: postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:5432/postgres
-        run: |
-          for mode in success outside issue-ack observe-ack; do
-            sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY=hulagerushikesh/cashlessiq CIQ_HISTORY_BROKER_TEST=1 CIQ_AGENT_RECOVERY_CONTAINER="$CIQ_AGENT_RECOVERY_CONTAINER" TEST_DATABASE_URL="$TEST_DATABASE_URL" apps/api/.venv/bin/python -m scripts.test_agent_history_broker "--bridge-$mode"
-          done
   agent-transport-isolation:
     runs-on: ubuntu-latest
     timeout-minutes: 6

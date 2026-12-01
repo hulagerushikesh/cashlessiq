@@ -6,6 +6,7 @@ SQL or HTTPS. Its direct Popen/cgroup staging is TEST ONLY, not a production gat
 """
 
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -34,9 +35,11 @@ def fixture(state, monkeypatch, mode, cleanup):
         assert not path.exists() and not path.is_symlink()
     for path in ROOTS:
         path.mkdir(mode=0o755)
+        path.chmod(0o755)  # Original unit's 0077 umask must not hide fixture ancestors.
         cleanup.callback(shutil.rmtree, path)
     ipc = ROOTS[0] / "ipc"
     ipc.mkdir(mode=0o755)
+    ipc.chmod(0o755)
     os.chown(ipc, 53003, 53003)
     JOURNAL.parent.mkdir(mode=0o700)
     os.chown(JOURNAL.parent, 53003, 53003)
@@ -53,7 +56,14 @@ def fixture(state, monkeypatch, mode, cleanup):
     result = subprocess.run((sys.executable, "-I", "-B", "-c", code), cwd="/",
         env={"LANG": "C.UTF-8"},
         stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
-    assert result.returncode == 0 and not result.stdout and not result.stderr
+    if result.returncode or result.stdout or result.stderr:
+        raw = result.stderr[:8192].decode(errors="replace")
+        tags = [name for name in ("PermissionError", "ModuleNotFoundError", "ValueError",
+                                  "ImportError", "SyntaxError") if name in raw]
+        sites = re.findall(r'/((?:agent_[a-z_]+)\.py)\", line ([0-9]{1,5})', raw)
+        raise AssertionError("synthetic journal enrollment failed: "
+            +str(result.returncode)+":"+",".join(tags)+":"
+            +",".join(name+":"+line for name, line in sites[-4:]))
     directory = os.open(JOURNAL, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     cleanup.callback(os.close, directory)
     ready = capture_single_call_history(directory, owner_uid=53003, pin=s.pin).record
