@@ -1,8 +1,10 @@
 # Prepared authenticated credential relay — 1 December 2026
 
 The inactive `agent_history_broker_runner` executable delivers one already issued,
-fresh sealed capsule to the original coordinator. `BrokerDelivery` fits
-`ProtectedSingleCallSession`'s acquisition callback. No application route, job,
+fresh sealed capsule to the original coordinator. `OwnedBrokerAcquisition` now
+lazily launches the relay and proves original-child retirement before returning
+its response FD to `ProtectedSingleCallSession`. `BrokerDelivery` remains the
+lower-level transport-only callback. No application route, job,
 installer or enabled service selects either. The production coordinator,
 credential issuer and accepted deployment/platform authority remain absent.
 
@@ -30,6 +32,12 @@ The launcher transfers these inherited descriptor slots:
 | 4 | Anonymous root:root 0600, fully sealed canonical public binding |
 | 5 | Anonymous root:root 0600, fully sealed fresh credential capsule |
 
+The owned launcher uses `--fds SOCKET BINDING CAPSULE` with three distinct public
+descriptor numbers. The runner marks them non-inheritable, duplicates all three
+above slot 5 before closing any original, then remaps to slots 3–5. Partial failure
+retains all remaining handles for cleanup. This replaces the previous CI-only
+handoff shim; no capsule bytes, passwords, tokens or JSON enter argv/environment.
+
 The public binding has exactly `pin_sha256`, `enrollment_sha256`, `unit`,
 `invocation`, `coordinator_pid`, `activation: disabled`, and
 `dispatch_allowed: false`. It selects independently accepted inputs; never
@@ -47,6 +55,43 @@ coordinator freshly rechecks its retained boundary. Readiness strings and socket
 paths are not identity. Privileged credential spoofing, root compromise, hostile
 kernels, memory access, descriptor theft and live cloning remain excluded; this
 does not isolate code from a hostile administrator.
+
+## Owned lazy launch and retirement
+
+Constructing `OwnedBrokerAcquisition(issue)` performs no issuance, filesystem or
+process work. The protected session invokes it only after acquiring its original
+boundary and validating the profiles. It consumes the trusted `issue(selected)`
+callback once, passing independently selected public binding coordinates. The
+callback must transfer one already issued sealed FD, and must clean up anything
+it fails to transfer. It is trusted root implementation, not a user plugin or a
+live issuer implementation supplied by this module.
+
+The launcher checks an otherwise empty original coordinator leaf, validates
+source metadata without reading its contents, creates the sealed public binding
+and enables SO_PASSCRED on both connected socket endpoints. It requires one
+thread and default SIGCHLD handling, and starts only the current interpreter with
+`-I -B -m ciq_api.agent_history_broker_runner`. It supplies only the three handles,
+clean LANG environment, `/` working directory and null standard streams. There
+is no `preexec_fn`, shell, arbitrary executable selector or output pipe. The
+current interpreter, loader and module installation still require independent
+accepted platform custody; this does not provide an installed coordinator.
+
+The original process handle and pidfd are retained immediately. Actual parentage
+is checked before exchange, and the parent closes its source/binding/server
+copies. After authenticated delivery, the response remains owned until the
+original child exits **zero**, is reaped, its pidfd reports exit/hangup, and a
+fresh check of the original cgroup contains only this coordinator. Only then may
+the session consume the capsule, open history connections or allocate roles.
+
+There is a four-second monotonic launch/exchange/normal-retirement budget. It
+cannot preempt blocked process creation or kernel operations: the original
+38-second manager boundary is acquired first and remains mandatory. Any failure
+withholds/closes the response, attempts one original-pidfd SIGKILL and a bounded
+one-second reap, and attempts every retained socket/FD release. No numeric-PID
+kill or process discovery is permitted. If original pidfd acquisition or reaping
+cannot be confirmed, PID 1 must retire the original unit; no capsule is released.
+Cancellation is preserved. Closing an unused callback only consumes the source;
+it starts or issues nothing. There is no retry, refresh, reinstall or activation.
 
 ## One exchange, no issuance or retry
 
@@ -81,7 +126,18 @@ creates an actual unit from the reviewed policy, acquires its original boundary
 and executes the isolated relay with public dummy capsules. It checks successful
 transfer, mismatched enrollment, a different live same-unit root PID, stale
 content and an unsealed source. Children/unit must retire without restart. The
-FD remapping shim and issuer are test-only. No cloud, SQL or provider is contacted.
+issuer is test-only. Four additional scenarios use the owned launcher: valid
+delivery, stale content rejected by the consumer, unsealed source rejected before
+launch, and issuer cancellation. They verify no reuse, original-child retirement
+before consumption and no leaked source descriptor. These nine scenarios contact
+no cloud, SQL or provider.
+
+A separate original-unit CI scenario joins the actual boundary, owned launcher,
+isolated runner and sealed consumer with TLS/SCRAM, restricted history commands
+and outside checkpoint protocol. Enrollment and credentials are disposable test
+fixtures, the conditional outside store is in memory, and local record advances
+are manually driven by a dummy local session. This does not test real GCS, a live
+issuer, native role allocation, receipt-before-ACK mirroring or provider I/O.
 
 The native receipt process still needs an authenticated coordinator bridge that
 commits independent issued/observed records **before their receipt ACKs**. Remote

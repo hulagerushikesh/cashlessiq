@@ -15,7 +15,10 @@ still absent; this is not a deployed production launcher.
    in writer/recovery/host order. They must share one TLS name/address/port,
    database OID/name, store UUID and CA digest, with distinct login OIDs/names.
    The witness profile must select that same store and exact full-pin digest.
-3. Invoke the separately authenticated broker under the original boundary. It
+3. Invoke the separately authenticated broker under the original boundary. The
+   prepared `OwnedBrokerAcquisition` callback lazily launches the isolated relay,
+   proves original-child zero exit/reap and an otherwise empty coordinator leaf,
+   then transfers the response. Its trusted credential issuer is still external. It
    returns one transferred anonymous sealed descriptor, never a pathname,
    environment variable, command argument, static key or default metadata token.
 4. `SealedHistoryCredentials.receive` verifies Linux root custody and the current
@@ -60,8 +63,9 @@ comparison or permits a second provider call.
 Seals prevent later byte/size mutation; they do not authenticate the creator,
 endpoint, password, token or approval. The broker must authenticate the current
 original invocation and independently accepted enrollment. A same-root attacker
-can make another perfectly sealed capsule. The interface supplies no broker
-server, peer authentication, cloud impersonation or secret-manager resource.
+can make another perfectly sealed capsule. The prepared relay authenticates
+delivery from the original root peer; cloud impersonation, secret-manager access
+and independently accepted issuance remain deployment responsibilities.
 
 Credential bytes become Python strings and the SQL connector retains its
 password. Clearing references is not secure erasure. Exclude privileged memory
@@ -77,11 +81,13 @@ seals and join actual sealed delivery, TLS/SCRAM, enrolled identity, restricted
 PostgreSQL commands and the outside checkpoint protocol. The outside store and
 boundary are fixtures in this joined test; record progression is manually driven
 with fictional inputs. Separate systemd/native jobs retain their original scope.
-Exact-source CI must pass before reporting acceptance.
+An additional original-unit scenario joins real broker launch/retirement with
+that same authenticated-history fixture; the local records and outside store
+remain simulated. Exact-source CI must pass before reporting acceptance.
 
 Still required before provisioning/activation:
 
-- A protected executable and authenticated broker delivery, current platform/OS
+- An installed protected coordinator and live credential issuer, current platform/OS
   policy and effective credential isolation. Nothing may acquire credentials
   before the boundary or migrate work outside it.
 - Receipt/provider integration of independent issued/observed history, then the
@@ -94,8 +100,8 @@ Still required before provisioning/activation:
   and provider acceptance, and a separate release/migration/restore handoff.
 
 [The authenticated broker relay](agent-history-broker.md) now prepares fixed-FD
-executable delivery and a once-only acquisition callback. It consumes an already
-issued capsule; the actual issuer, protected coordinator launcher, native history
+executable delivery and a once-only owned launch/retirement callback. It consumes
+an already issued capsule; the actual issuer, installed coordinator, native history
 bridge and full joined production journey remain pending.
 
 No paid resources, Mac containers or production services are needed for these

@@ -1,4 +1,4 @@
-"""Inactive protected entry composition; no CLI, broker, installer or activation.
+"""Inactive protected entry composition; no coordinator, issuer or activation.
 
 The systemd launcher, authenticated credential broker, enrollment/consent and
 current platform authority must be independently supplied and accepted. Nothing
@@ -31,7 +31,7 @@ class ProtectedSingleCallSession:
     then boundary LAST. No default/raw-engine or unbounded attempt branch.
 
     Receipt/provider history mirroring, current platform attestation and the
-    real broker are still deployment gates. A successful test of this assembly
+    live credential issuer are still deployment gates. A successful test of this assembly
     is not acceptance of a production clinical/provider journey.
     """
 
