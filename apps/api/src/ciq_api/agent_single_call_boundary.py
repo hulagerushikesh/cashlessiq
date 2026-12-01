@@ -228,6 +228,16 @@ class OwnedSingleCallBoundary:
         require(self.check())
         return self._name, self._invocation, self._pid
 
+    def broker_retired(self):
+        """Before role allocation, only the original coordinator may remain.
+
+        The caller separately reaps the original child and checks its pidfd.
+        Never discover, adopt or signal a PID read from this retained cgroup.
+        """
+        require(self.check())
+        require(self._read("cgroup.procs", fd=self._coordinator) == f"{self._pid}\n".encode())
+        return True
+
     def close(self):
         require(self._pid == os.getpid())  # BEFORE touching inherited handles.
         if self._closed:

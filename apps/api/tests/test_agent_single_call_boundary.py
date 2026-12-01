@@ -182,3 +182,22 @@ def test_empty_commands_require_actual_typed_arrays_not_missing_show_text(
     assert argv[6] == ('/org/freedesktop/systemd1/unit/ciq_2dsingle_2dattempt_2d'
                        + 'a' * 32 + '_2eservice')
     assert argv[8:] == m.COMMANDS
+
+
+@pytest.mark.parametrize('population', [b'', b'999\n', b'999\n1000\n'])
+def test_broker_retirement_requires_only_original_coordinator(monkeypatch, population):
+    owned, _, _ = ready(monkeypatch)
+    owned._read = Mock(side_effect=lambda name, **kw: population if kw.get('fd') == 30
+                       else b'' if name == 'cgroup.procs' else b'cpu memory pids\n')
+    with pytest.raises(ValueError, match=m.ERROR):
+        owned.broker_retired()
+    owned._read.assert_called_with('cgroup.procs', fd=30)
+
+
+def test_broker_retirement_uses_retained_original_leaf_after_fresh_boundary_check(monkeypatch):
+    owned, _, probe = ready(monkeypatch)
+    owned._read = Mock(side_effect=lambda name, **kw: f'{os.getpid()}\n'.encode()
+        if kw.get('fd') == 30 else b'' if name == 'cgroup.procs' else b'cpu memory pids\n')
+    assert owned.broker_retired()
+    assert probe.called
+    owned._read.assert_called_with('cgroup.procs', fd=30)
