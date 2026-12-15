@@ -58,9 +58,48 @@ def setup(monkeypatch):
     return s
 
 
-def receive(s):
+def receive(s, **kwargs):
     return m.SealedHistoryCredentials.receive(777, attempt=s.attempt, pin_sha256="b"*64,
-        enrollment_sha256=m.enrollment_digest(*profiles()))
+        enrollment_sha256=m.enrollment_digest(*profiles()), **kwargs)
+
+
+def bound_document(s):
+    from ciq_api.agent_history_broker import binding
+    coordinates = ('ciq-single-attempt-'+'a'*32+'.service', 'b'*32, os.getpid())
+    s.attempt.broker_binding = Mock(return_value=coordinates)
+    selected = binding(s.doc['pin_sha256'], s.doc['enrollment_sha256'], *coordinates)
+    s.doc.update(protocol='single-call-history-credentials-v2', nonce='e'*64,
+                 invocation_sha256=hashlib.sha256(canonical_json(selected).encode()).hexdigest())
+    return coordinates
+
+
+def test_v2_requires_independently_selected_current_original_invocation(setup):
+    s = setup
+    bound_document(s)
+    owner = receive(s, invocation_bound=True)
+    assert owner.access_token() == s.doc['access_token'] and s.closed == [777]
+    assert s.attempt.broker_binding.call_count == 1
+
+
+@pytest.mark.parametrize('fault', ['unit', 'invocation', 'pid', 'nonce',
+                                 'downgrade', 'auto-detect'])
+def test_v2_replay_downgrade_or_implicit_negotiation_is_denied_and_fd_closed(setup, fault):
+    s = setup
+    unit, invocation, pid = bound_document(s)
+    if fault == 'unit':
+        unit = 'ciq-single-attempt-'+'f'*32+'.service'
+    elif fault == 'invocation':
+        invocation = 'f'*32
+    elif fault == 'pid':
+        pid += 1
+    elif fault == 'nonce':
+        s.doc['nonce'] = 'invalid'
+    elif fault == 'downgrade':
+        s.doc = document()
+    s.attempt.broker_binding.return_value = (unit, invocation, pid)
+    with pytest.raises(ValueError, match='^'+m.ERROR+'$'):
+        receive(s, invocation_bound=fault != 'auto-detect')
+    assert s.closed == [777]
 
 
 def test_copy_bound_capsule_without_path_lookup_and_release_original_fd(setup):

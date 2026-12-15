@@ -15,10 +15,16 @@ import fcntl
 import time
 from unittest.mock import Mock
 
+from pydantic import SecretStr
 from test_agent_history_credentials import document
 
 from ciq_api import agent_history_credentials as m
 from ciq_api.agent_contracts import canonical_json
+from ciq_api.agent_history_broker import binding
+from ciq_api.agent_history_issuer import (
+    HistoryCredentialGrant,
+    OwnedHistoryCredentialIssuer,
+)
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
 
 
@@ -96,3 +102,45 @@ def test_actual_boundary_denial_still_closes_transferred_descriptor(capsule):
         receive(capsule)
     with pytest.raises(OSError):
         os.fstat(fd)
+
+
+@pytest.mark.parametrize('replay', [False, True])
+def test_actual_issuer_seals_and_bound_consumer_rejects_other_invocation(replay):
+    boundary = OwnedSingleCallBoundary()
+    boundary.check = Mock(return_value=True)  # Real unit is exercised in joined native CI.
+    coordinates = ('ciq-single-attempt-'+'a'*32+'.service', 'b'*32, os.getpid())
+    boundary.broker_binding = Mock(return_value=coordinates)
+    def backend(request):
+        now = int(time.time())
+        return HistoryCredentialGrant(request.sha256, now, now+120,
+            tuple(SecretStr('DUMMY-issuer-only-password-'+c) for c in m.CHANNELS),
+            SecretStr('DUMMY-issuer-only-oauth'))
+    issuer = OwnedHistoryCredentialIssuer(boundary, pin_sha256='c'*64,
+        enrollment_sha256='d'*64, issue=backend, admit=lambda: 'fresh')
+    fd = issuer(binding('c'*64, 'd'*64, *coordinates))
+    try:
+        with pytest.raises(ValueError):
+            issuer(binding('c'*64, 'd'*64, *coordinates))
+        for mutate in (lambda: os.pwrite(fd, b'x', 0), lambda: os.ftruncate(fd, 0)):
+            with pytest.raises(OSError):
+                mutate()
+        if replay:
+            boundary.broker_binding.return_value = (coordinates[0], 'f'*32, coordinates[2])
+        # receive takes ownership even on replay denial; relinquish our number
+        # BEFORE the call, never close a possibly recycled number afterwards.
+        transferred, fd = fd, None
+        if replay:
+            with pytest.raises(ValueError, match='^'+m.ERROR+'$'):
+                m.SealedHistoryCredentials.receive(transferred, attempt=boundary,
+                    pin_sha256='c'*64, enrollment_sha256='d'*64, invocation_bound=True)
+        else:
+            owner = m.SealedHistoryCredentials.receive(transferred, attempt=boundary,
+                pin_sha256='c'*64, enrollment_sha256='d'*64, invocation_bound=True)
+            assert owner.password('host') == 'DUMMY-issuer-only-password-host'
+            owner.close()
+        with pytest.raises(OSError):
+            os.fstat(transferred)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        issuer.close()

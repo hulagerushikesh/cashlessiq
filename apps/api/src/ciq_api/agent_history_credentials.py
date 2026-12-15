@@ -28,6 +28,53 @@ def require(value):
         raise ValueError(ERROR)
 
 
+def credential_document(raw, *, pin_sha256, enrollment_sha256, wall,
+                        invocation_sha256=None):
+    """Validate exact canonical bytes, without retaining/logging private values.
+
+    A v2 consumer independently selects its current invocation digest; never
+    infer the required protocol or original invocation from incoming bytes.
+    This validation alone is not issuer authentication or credential minting.
+    """
+    require(type(raw) is bytes and 1 <= len(raw) <= MAX_BYTES)
+    def pairs(items):
+        answer = {}
+        for key, value in items:
+            require(key not in answer)
+            answer[key] = value
+        return answer
+    doc = json.loads(raw, object_pairs_hook=pairs)
+    fields = {"protocol", "pin_sha256", "enrollment_sha256", "issued_at", "expires_at",
+              "passwords", "access_token", "activation", "dispatch_allowed"}
+    bound = invocation_sha256 is not None
+    if bound:
+        digest(invocation_sha256)
+        fields |= {"invocation_sha256", "nonce"}
+    require(type(doc) is dict and set(doc) == fields)
+    require(canonical_json(doc).encode() == raw
+            and doc["protocol"] == ("single-call-history-credentials-v2" if bound else
+                                    "single-call-history-credentials-v1")
+            and doc["pin_sha256"] == pin_sha256
+            and doc["enrollment_sha256"] == enrollment_sha256
+            and doc["activation"] == "disabled" and doc["dispatch_allowed"] is False
+            and type(doc["issued_at"]) is int and type(doc["expires_at"]) is int)
+    if bound:
+        require(doc["invocation_sha256"] == invocation_sha256)
+        digest(doc["nonce"])
+    require(0 <= wall-doc["issued_at"] <= 5
+            and 45 <= doc["expires_at"]-wall <= 300
+            and doc["expires_at"]-doc["issued_at"] <= 300)
+    passwords = doc["passwords"]
+    require(type(passwords) is dict and set(passwords) == set(CHANNELS))
+    for password in passwords.values():
+        require(type(password) is str and 16 <= len(password.encode()) <= 1024
+                and "\x00" not in password)
+    token = doc["access_token"]
+    require(type(token) is str and 16 <= len(token) <= 8192
+            and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token))
+    return doc
+
+
 class SealedHistoryCredentials:
     """Copy one bounded anonymous sealed FD, then close that transferred FD.
 
@@ -44,7 +91,8 @@ class SealedHistoryCredentials:
         self._passwords = self._token = self._attempt = None
 
     @classmethod
-    def receive(cls, descriptor, *, attempt, pin_sha256, enrollment_sha256):
+    def receive(cls, descriptor, *, attempt, pin_sha256, enrollment_sha256,
+                invocation_bound=False):
         require(type(descriptor) is int and descriptor >= 3)
         owned = cls()
         try:
@@ -54,6 +102,12 @@ class SealedHistoryCredentials:
                     and type(attempt) is OwnedSingleCallBoundary and attempt.check())
             digest(pin_sha256)
             digest(enrollment_sha256)
+            require(type(invocation_bound) is bool)
+            invocation_sha = None
+            if invocation_bound:
+                from ciq_api.agent_history_broker import binding
+                selected = binding(pin_sha256, enrollment_sha256, *attempt.broker_binding())
+                invocation_sha = hashlib.sha256(canonical_json(selected).encode()).hexdigest()
             before = os.fstat(descriptor)
             require(stat.S_ISREG(before.st_mode) and before.st_uid == before.st_gid == 0
                     and stat.S_IMODE(before.st_mode) == 0o600 and before.st_nlink == 0
@@ -69,37 +123,12 @@ class SealedHistoryCredentials:
             require(len(raw) == before.st_size
                     and identity(os.fstat(descriptor)) == identity(before))
 
-            def pairs(items):
-                answer = {}
-                for key, value in items:
-                    require(key not in answer)
-                    answer[key] = value
-                return answer
-
-            doc = json.loads(raw, object_pairs_hook=pairs)
-            require(type(doc) is dict and set(doc) == {
-                "protocol", "pin_sha256", "enrollment_sha256", "issued_at", "expires_at",
-                "passwords", "access_token", "activation", "dispatch_allowed"})
-            require(canonical_json(doc).encode() == raw
-                    and doc["protocol"] == "single-call-history-credentials-v1"
-                    and doc["pin_sha256"] == pin_sha256
-                    and doc["enrollment_sha256"] == enrollment_sha256
-                    and doc["activation"] == "disabled" and doc["dispatch_allowed"] is False
-                    and type(doc["issued_at"]) is int and type(doc["expires_at"]) is int)
             wall, mono = time.time(), time.monotonic()
-            require(0 <= wall-doc["issued_at"] <= 5
-                    and 45 <= doc["expires_at"]-wall <= 300
-                    and doc["expires_at"]-doc["issued_at"] <= 300)
-            passwords = doc["passwords"]
-            require(type(passwords) is dict and set(passwords) == set(CHANNELS))
-            for password in passwords.values():
-                require(type(password) is str and 16 <= len(password.encode()) <= 1024
-                        and "\x00" not in password)
-            token = doc["access_token"]
-            require(type(token) is str and 16 <= len(token) <= 8192
-                    and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token))
+            doc = credential_document(raw, pin_sha256=pin_sha256,
+                enrollment_sha256=enrollment_sha256, wall=wall, invocation_sha256=invocation_sha)
             require(attempt.check())
-            owned._passwords, owned._token, owned._attempt = passwords, token, attempt
+            owned._passwords, owned._token = doc["passwords"], doc["access_token"]
+            owned._attempt = attempt
             owned._wall, owned._mono, owned._expires = wall, mono, doc["expires_at"]
             owned._closed = False
             return owned
