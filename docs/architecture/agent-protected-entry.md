@@ -1,4 +1,7 @@
-# Prepared protected entry composition — 30 November 2026
+# Prepared protected entry composition
+
+Updated 15 December 2026. The composition remains inactive. The complete native
+CI acceptance below is distinct from production issuance and off-host acceptance.
 
 `ProtectedSingleCallSession` joins the previously separate boundary, credential,
 authenticated history, outside checkpoint and local session owners. It is an
@@ -97,13 +100,55 @@ outside denial and lost ACKs. Direct fixture role staging bypasses the native
 START gate; the custody client sends synthetic receipt commands without clinical
 SQL or provider HTTPS. These are not full native-journey acceptance.
 
+### Complete native acceptance — 15 December
+
+`scripts.test_agent_protected_native` adds a guarded disposable acceptance path.
+The outer fixture verifies the retained native build, creates an unrouted
+network-none PostgreSQL service and prepares a fresh public runtime on its own
+read-only filesystem. It then exclusively creates four original service units,
+one each for success, outside denial, lost issued ACK and lost observed ACK.
+The unchanged unit policy bounds each attempt to 38 seconds; the longer outer
+fixture deadline covers setup and four separate units, not a larger attempt.
+
+Each unit's main process enters the fixture's original mount/network namespace
+before Python starts. Its actual `ProtectedSingleCallSession` acquires its own
+boundary first, launches/retires the actual broker, consumes sealed credentials,
+authenticates all three history connections with TLS/SCRAM, and commits its
+independent claim before private material preparation. It does not substitute
+the local session or directly stage role processes into cgroups. Actual local
+runtime/lease/input delivery, native START, permanent identity transition, all
+three role runners, clinical SQL and pinned HTTPS are joined to the actual
+before-ACK receipt history bridge.
+
+The shared native fixture now retains the complete role path beneath the
+original enclosing unit for its public kernel assertions. Its public assertion
+file is explicitly readable after UID loss despite the unit's 0077 umask. These
+are fixture changes, not changes to production admission or private-file modes.
+
+Assertions require actual captured phase/digest equality, exact independent
+record counts, zero provider requests before confirmed issued history, zero
+candidate publications after lost observed acknowledgement, one successful
+publication on success, unchanged human-review/audit/outbox state, original
+role cleanup, remote-retirement outcome, no owner reuse and final original-unit
+retirement without restart. Only completed green exact-source CI establishes
+acceptance; adding this test or passing offline checks alone does not.
+
+The credential issuer, platform consent/provenance and conditional outside store
+remain synthetic. The test allocator uses fixed native handoffs under the
+original externally bounded unit; it is not an installed production allocator.
+The provider is an ephemeral TLS fixture on an unrouted loopback address, not
+Snowflake. Public test runtime hooks and trust roots are deliberately included
+in its fixture inventory, not accepted as release/OS provenance. No production
+coordinator or issuer is installed by this harness.
+
 Still required before provisioning/activation:
 
 - An installed protected coordinator and live credential issuer, current platform/OS
   policy and effective credential isolation. Nothing may acquire credentials
   before the boundary or migrate work outside it.
-- Complete native clinical/provider journey under this entry, original unit and
-  prepared receipt history barrier. Its narrower receipt cases do not prove that.
+- Completed exact-source acceptance of the complete native clinical/provider
+  fixture above, followed by installed coordinator/issuer/platform acceptance.
+  The narrower receipt cases alone do not prove the complete journey.
 - Actual private SQL and GCS IAM/current-object CAS, off-host restore/denial,
   and manager/host-loss infrastructure STOP acceptance.
 - Real-network latency within the existing two-second host sample and 38-second
