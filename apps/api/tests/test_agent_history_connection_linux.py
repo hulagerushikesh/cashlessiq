@@ -42,7 +42,17 @@ PACKAGE = Path(__file__).resolve().parents[3] / "deploy/agent-history/connection
 
 def run(*args):
     result = subprocess.run(args, capture_output=True, timeout=10)
-    assert result.returncode == 0, "Disposable TLS setup failed (redacted)"
+    # Public fixed operation/status only; never print command arguments, paths,
+    # generated credentials or arbitrary Docker/OpenSSL diagnostics.
+    operation = next((part for part in args if part in {
+        "inspect", "cp", "cat", "chown", "chmod", "rm", "req", "x509"}), "command")
+    tags = [tag for tag, phrase in (
+        ("missing", b"No such file"), ("denied", b"Permission denied"),
+        ("container", b"No such container"), ("daemon", b"connect to the Docker daemon"),
+        ("readonly", b"Read-only file system"), ("space", b"No space left"))
+        if phrase.lower() in result.stderr[:8192].lower()]
+    assert result.returncode == 0, ("Disposable TLS setup failed (redacted): "
+        +operation+":"+str(result.returncode)+":"+",".join(tags))
     return result.stdout
 
 
