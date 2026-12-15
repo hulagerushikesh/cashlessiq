@@ -164,7 +164,7 @@ def main(*, protected=False):
                 print(line)
         protected_passes = sum(line.startswith("PASS: protected native original-unit acceptance:")
                                for line in output.decode(errors="replace").splitlines())
-        if (child.returncode or (protected and protected_passes != 4)
+        if (child.returncode or (protected and protected_passes != 5)
                 or (not protected and passed != 24)):
             raise RuntimeError("Native joined journey acceptance failed")
     finally:

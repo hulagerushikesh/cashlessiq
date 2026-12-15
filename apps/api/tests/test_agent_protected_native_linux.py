@@ -24,7 +24,6 @@ import subprocess
 from contextlib import ExitStack
 from pathlib import Path
 from time import monotonic
-from types import SimpleNamespace
 from uuid import uuid4
 
 # The isolated unit intentionally omits cwd from Python's search path. Only this
@@ -36,8 +35,8 @@ from pydantic import SecretStr
 from single_call_fixtures import response_bytes
 from single_call_native_fixture import (
     EXPECTED,
-    FixtureAllocator,
     admission_coordinates,
+    record_allocation_expectations,
     runtime_review,
     stage_runtime_hooks,
 )
@@ -59,6 +58,7 @@ from test_agent_single_call_product_linux import single_call_material as single_
 from test_agent_single_call_protected_session_linux import joined as joined
 
 from ciq_api import agent_single_call_history_bridge as barrier
+from ciq_api.agent_single_call_allocator import SupervisedNativeAllocator
 from ciq_api.agent_single_call_history_files import capture_single_call_history
 from ciq_api.agent_single_call_protected_session import ProtectedSingleCallSession
 from ciq_api.agent_single_call_runner import SingleCallPlan
@@ -89,7 +89,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
     clinical = recovery_operator.target
     snapshot, _, pin, body = single_call_material
     mode = os.environ["CIQ_PROTECTED_NATIVE_MODE"]
-    assert mode in {"success", "outside", "issue-ack", "observe-ack"}
+    assert mode in {"success", "outside", "issue-ack", "observe-ack", "allocation-ack"}
     started = monotonic()
     def progress(stage):
         print("PUBLIC: protected native phase: "+mode+":"+stage+":"
@@ -99,9 +99,17 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
     # Undo ONLY the old joined fixture's local-session substitution. Every
     # protected, independent, local, host and native role method is now actual.
     monkeypatch.setattr(OwnedSingleCallSession, "prepare", REAL_PREPARE)
-    allocation = SimpleNamespace(processes={}, expected={
-        "network": os.readlink("/proc/self/ns/net"), "groups": {}})
-    allocator = FixtureAllocator(allocation, None)
+    expected = {"network": os.readlink("/proc/self/ns/net"), "groups": {}}
+    allocate = SupervisedNativeAllocator.allocate
+    def inspect_allocation(allocator, role, invocation):
+        # Observe public kernel expectations, then execute the actual production
+        # allocator unchanged. No fixture Popen, PID/reaper or success substitute.
+        record_allocation_expectations(expected, role, invocation)
+        answer = allocate(allocator, role, invocation)
+        if mode == "allocation-ack" and role == "provider":
+            raise OSError("DUMMY lost actual native allocation ACK")
+        return answer
+    monkeypatch.setattr(SupervisedNativeAllocator, "allocate", inspect_allocation)
     token = "DUMMY-protected-native-"+uuid4().hex
     response = response_bytes(snapshot, pin.operation_id)
     with ExitStack() as cleanup:
@@ -182,7 +190,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
                     history_profiles=state.profiles, witness_profile=state.witness,
                     history_ca_pem=state.ca, witness_ca_pem=state.ca,
                     acquire_credentials=state.acquire, material_factory=material,
-                    platform=history.platform, allocator=allocator)
+                    platform=history.platform)
             except Exception as error:
                 raise AssertionError("protected native preparation coordinates: "
                                      + admission_coordinates(error)) from None
@@ -190,16 +198,15 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
             progress("prepared")
             local = owner._session._session
             host = local._host
+            allocator = owner._owned[1]
+            assert type(allocator) is SupervisedNativeAllocator
+            assert allocator._attempt is state.boundary
             assert EXPECTED.exists() is False  # No allocator has run before run().
             progress("running")
             answer = owner.run()
             progress("finished")
-            # Original role owners own/reap the waiter pidfds. The fixture must
-            # not let Popen destruction perform another numeric-PID wait.
-            for role, child in allocation.processes.items():
-                status = host._owners[role].collected_status
-                assert status is not None
-                child.returncode = status.exit_code
+            assert all(value.collected_status is not None for value in host._owners.values())
+            assert allocator._closed and allocator._attempt is None
             assert answer == (SupervisionResult("published", True) if mode == "success" else
                               SupervisionResult("quarantined", False) if mode == "outside" else
                               SupervisionResult("unavailable", True)), (
@@ -207,18 +214,20 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
                 ":"+str(local.failure_site)+":"+",".join(
                     role+":"+str(value.collected_status) for role, value in host._owners.items()))
             assert state.broker_retired and state.boundary._closed and local._closed
-            assert list(host._owners) == list(ROLES)
+            assert list(host._owners) == list(ROLES[:2] if mode == "allocation-ack" else ROLES)
             assert all(value._closed and value._clean for value in host._owners.values())
             assert not state.local.run.called and not state.local.close.called
             assert state.material.call_count == 1
             record = capture_single_call_history(directory, owner_uid=53003, pin=pin).record
             phase = barrier.recovery.retained_history(
                 record, barrier.recovery.digest(record), pin).phase
-            assert phase == ("observed" if mode in {"success", "observe-ack"} else "issued")
+            assert phase == ("observed" if mode in {"success", "observe-ack"} else
+                             "ready" if mode == "allocation-ack" else "issued")
             with history.admin.connect() as db:
                 records = db.execute(text("SELECT raw,sha256 FROM ciq_agent_history.record "
                                           "ORDER BY sequence")).all()
-                assert len(records) == {"outside": 1, "issue-ack": 2}.get(mode, 3)
+                assert len(records) == {"outside": 1, "allocation-ack": 1,
+                                        "issue-ack": 2}.get(mode, 3)
                 if mode != "outside":
                     assert records[-1] == (record.decode(), barrier.recovery.digest(record))
                 assert db.scalar(text("SELECT count(*) FROM ciq_agent_history.host_claim")) == 1
@@ -228,8 +237,9 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
             assert server.connections == server.requests == calls
             assert server.names == [pin.hostname]*calls
             assert server.errors == [] and server.handshake_failures == 0
-            assert rows(clinical) == (("published", 1) if mode == "success"
-                                      else ("checkpointed", 0))
+            assert rows(clinical) == (("published", 1) if mode == "success" else
+                                     ("staged", 0) if mode == "allocation-ack" else
+                                     ("checkpointed", 0))
             with clinical.admin.connect() as db:
                 assert before == [db.scalar(text(f'SELECT count(*) FROM "{name}"'))
                                   for name in tables]
@@ -246,11 +256,5 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
         finally:
             if owner is not None:
                 owner.close()
-            if local is not None:
-                for role, child in allocation.processes.items():
-                    status = local._host._owners[role].collected_status
-                    # Never use a possibly recycled numeric PID on fixture
-                    # unwinding. Original unit remains the independent backstop.
-                    child.returncode = status.exit_code if status is not None else 125
             EXPECTED.unlink(missing_ok=True)
     print("PASS: complete protected native journey: "+mode)

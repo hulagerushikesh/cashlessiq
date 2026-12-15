@@ -14,6 +14,9 @@ still absent; this is not a deployed production launcher.
 
 1. Acquire the original `OwnedSingleCallBoundary` first. All later callbacks,
    connections and allocators remain beneath its original coordinator leaf.
+   When no explicit trusted allocator is supplied, prepare
+   `SupervisedNativeAllocator` with that same borrowed boundary. Its creation
+   starts nothing; it is retained for fencing before the boundary is released.
 2. Validate the independently selected full pin and three restricted SQL profiles
    in writer/recovery/host order. They must share one TLS name/address/port,
    database OID/name, store UUID and CA digest, with distinct login OIDs/names.
@@ -105,8 +108,11 @@ SQL or provider HTTPS. These are not full native-journey acceptance.
 `scripts.test_agent_protected_native` adds a guarded disposable acceptance path.
 The outer fixture verifies the retained native build, creates an unrouted
 network-none PostgreSQL service and prepares a fresh public runtime on its own
-read-only filesystem. It then exclusively creates four original service units,
-one each for success, outside denial, lost issued ACK and lost observed ACK.
+read-only filesystem. It then exclusively creates five original service units,
+one each for success, outside denial, lost issued ACK, lost observed ACK and
+lost provider-allocation ACK. The last case allocates the real native waiter,
+then withholds its allocation acknowledgement: START is denied, custody never
+starts, history stays ready, and no provider request or comparison is created.
 The unchanged unit policy bounds each attempt to 38 seconds; the longer outer
 fixture deadline covers setup and four separate units, not a larger attempt.
 
@@ -136,21 +142,60 @@ The privileged unit disables pytest's cache provider so its 0077 umask cannot
 create root-only checkout cache directories for later unprivileged regressions.
 
 The credential issuer, platform consent/provenance and conditional outside store
-remain synthetic. The test allocator uses fixed native handoffs under the
-original externally bounded unit; it is not an installed production allocator.
+remain synthetic. The joined test now selects the actual default supervised
+allocator. A fixture observer records only public kernel assertions, then calls
+the original allocation method; it cannot substitute a launch or success value.
+The older standalone 24-scenario fixture retains its own test allocator.
 The provider is an ephemeral TLS fixture on an unrouted loopback address, not
 Snowflake. Public test runtime hooks and trust roots are deliberately included
 in its fixture inventory, not accepted as release/OS provenance. No production
 coordinator or issuer is installed by this harness.
+
+### Fixed supervised native allocation
+
+`SupervisedNativeAllocator` supplies the previously missing production allocation
+adapter; it is not an installed coordinator or authority. It requires the exact
+already acquired boundary, Linux root custody, default SIGCHLD handling and
+current effective unit policy. The creator PID is checked before its lock.
+Roles are consumed once in receipt/provider/custody order. Any malformed handoff,
+allocation fault, cancellation, changed descriptor or post-launch boundary denial
+permanently fences the adapter. There is no launch retry.
+
+Only the actual in-process `NativeInvocation` is accepted: the fixed native
+binary/role/descriptor command, two distinct original pass descriptors and two
+separate blocking write pipes, all non-inheritable and outside standard I/O.
+The cgroup descriptor must name a cgroup2 directory directly beneath the retained
+original unit. The adapter checks descriptor identity before and after allocation.
+It borrows every handoff descriptor; the host still releases handoffs in finally.
+
+The launch uses null stdin, the separate supplied writers, close_fds, exactly the
+two pass FDs, cwd `/`, only `LANG=C.UTF-8`, and a new session. It has no shell,
+preexec hook, selectable executable, inherited environment or private credential
+FD. The role's kernel-authenticated original waiter pidfd remains the sole
+post-launch observation/reaping authority. The Popen subclass deliberately has
+no destructor poll or registration with the global delayed numeric-PID reaper;
+no returncode is fabricated. Popen retains its own failed-exec housekeeping.
+Trusted coordinator code must exclude competing child reapers.
+
+The returned true value acknowledges allocation only. The host still checks
+current authority, receives and authenticates the original gate, verifies the
+role group and independently sends START. If allocation blocks or its ACK is
+lost, the already retained role and PID 1 remain responsible for retirement.
+Closing this adapter only fences/releases its borrowed reference; it cannot
+claim cleanup, close the original boundary or reclaim a process by PID/name.
+This does not widen the unchanged 38-second unit policy or establish host-loss
+STOP, live issuer approval or current platform provenance.
 
 Still required before provisioning/activation:
 
 - An installed protected coordinator and live credential issuer, current platform/OS
   policy and effective credential isolation. Nothing may acquire credentials
   before the boundary or migrate work outside it.
-- Completed exact-source acceptance of the complete native clinical/provider
+- Green exact-source acceptance of the updated complete native clinical/provider
   fixture above, followed by installed coordinator/issuer/platform acceptance.
-  The narrower receipt cases alone do not prove the complete journey.
+  The earlier four-scenario complete-native baseline passed on `9bec762`; new
+  source still needs its own acceptance. Narrower receipt cases alone do not
+  prove the complete journey.
 - Actual private SQL and GCS IAM/current-object CAS, off-host restore/denial,
   and manager/host-loss infrastructure STOP acceptance.
 - Real-network latency within the existing two-second host sample and 38-second
@@ -161,8 +206,8 @@ Still required before provisioning/activation:
 [The authenticated broker relay](agent-history-broker.md) now prepares fixed-FD
 executable delivery and a once-only owned launch/retirement callback. It consumes
 an already issued capsule; the actual issuer, installed coordinator and full
-joined production journey remain pending. The receipt history barrier is prepared
-and requires separate complete-native and off-host acceptance.
+joined production journey remain pending. The receipt history barrier has a
+complete-native fixture baseline; actual off-host acceptance remains pending.
 
 No paid resources, Mac containers or production services are needed for these
 offline and disposable-CI checks. The agent remains inactive.

@@ -191,6 +191,22 @@ class FixtureAuthority:
         return self.mode
 
 
+def record_allocation_expectations(expected, role, invocation):
+    """Public kernel assertions only; never launch, admit or alter an outcome."""
+    # Derive the public cgroup name from the already-owned handoff FD. No
+    # component is allowed to replace the production owner or gate methods.
+    # Preserve an enclosing original unit when this fixture is composed with
+    # ProtectedSingleCallSession. Basename-only checks fit the old standalone
+    # job but incorrectly reject /system.slice/<unit>/<original role>.
+    group = str(Path(os.readlink("/proc/self/fd/" + str(invocation.pass_fds[0])))
+                .relative_to("/sys/fs/cgroup/system.slice"))
+    expected["groups"][role] = group
+    EXPECTED.write_text(json.dumps(expected))
+    # Only public fixture assertions live here. The original enclosing unit
+    # uses UMask=0077; every post-drop role must still read these assertions.
+    EXPECTED.chmod(0o644)
+
+
 class FixtureAllocator:
     """Unbounded test Popen only; the shared host retains original cleanup."""
 
@@ -199,18 +215,7 @@ class FixtureAllocator:
 
     def allocate(self, role, invocation):
         host = self.host
-        # Derive the public cgroup name from the already-owned handoff FD. No
-        # component is allowed to replace the production owner or gate methods.
-        # Preserve an enclosing original unit when this fixture is composed with
-        # ProtectedSingleCallSession. Basename-only checks fit the old standalone
-        # job but incorrectly reject /system.slice/<unit>/<original role>.
-        group = str(Path(os.readlink("/proc/self/fd/" + str(invocation.pass_fds[0])))
-                    .relative_to("/sys/fs/cgroup/system.slice"))
-        host.expected["groups"][role] = group
-        EXPECTED.write_text(json.dumps(host.expected))
-        # Only public fixture assertions live here. The original enclosing unit
-        # uses UMask=0077; every post-drop role must still read these assertions.
-        EXPECTED.chmod(0o644)
+        record_allocation_expectations(host.expected, role, invocation)
         host.processes[role] = subprocess.Popen(
             invocation.argv, stdin=subprocess.DEVNULL,
             stdout=invocation.stdout, stderr=invocation.stderr,

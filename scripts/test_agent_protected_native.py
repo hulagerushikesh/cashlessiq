@@ -17,8 +17,8 @@ from uuid import uuid4
 from scripts import test_agent_history_broker as units
 from scripts import test_agent_native_journey as native
 
-MODES = ("success", "outside", "issue-ack", "observe-ack")
-PUBLIC = re.compile(r"PUBLIC: protected native phase: (success|outside|issue-ack|observe-ack):"
+MODES = ("success", "outside", "issue-ack", "observe-ack", "allocation-ack")
+PUBLIC = re.compile(r"PUBLIC: protected native phase: ("+"|".join(MODES)+r"):"
                     r"(entered|journal|prepare|material|reviewed|prepared|running|finished):[0-9.]+")
 TEST = ("apps/api/tests/test_agent_protected_native_linux.py::"
         "test_original_unit_native_journey_commits_history_before_dispatch_and_publication")
