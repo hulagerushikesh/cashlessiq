@@ -1,7 +1,7 @@
-"""Inactive protected entry composition; no coordinator, issuer or activation.
+"""Protected entry composition; no installed executable or activation.
 
-The systemd launcher, authenticated credential broker, enrollment/consent and
-current platform authority must be independently supplied and accepted. Nothing
+The systemd launcher, live credential backend, enrollment/consent and current
+platform authority must be independently supplied and accepted. Nothing
 imports this from application routes/jobs. All callbacks are trusted root code.
 """
 
@@ -9,9 +9,11 @@ import hashlib
 import os
 from threading import Lock
 
+from ciq_api.agent_history_broker_launch import OwnedBrokerAcquisition
 from ciq_api.agent_history_connection import AuthenticatedHistoryEngine
 from ciq_api.agent_history_credentials import SealedHistoryCredentials, enrollment_digest
 from ciq_api.agent_history_gcs_witness import GCSHistoryWitness
+from ciq_api.agent_history_issuer import OwnedHistoryCredentialIssuer
 from ciq_api.agent_history_witness import WitnessedHistoryEngine
 from ciq_api.agent_single_call_allocator import SupervisedNativeAllocator
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
@@ -31,8 +33,8 @@ class ProtectedSingleCallSession:
     """Acquire boundary FIRST; release session, wrappers, SQL, witness, credentials,
     then boundary LAST. No default/raw-engine or unbounded attempt branch.
 
-    Full native receipt/provider acceptance, current platform attestation and the
-    live credential issuer remain deployment gates. A successful test of this assembly
+    Current platform attestation, live credential backend and off-host acceptance
+    remain deployment gates. A successful fixture test of this assembly
     is not acceptance of a production clinical/provider journey.
     """
 
@@ -44,57 +46,31 @@ class ProtectedSingleCallSession:
 
     @classmethod
     def prepare(cls, pin, *, history_profiles, witness_profile, history_ca_pem,
-                witness_ca_pem, acquire_credentials, material_factory, platform, allocator=None):
+                witness_ca_pem, material_factory, platform, acquire_credentials=None,
+                credential_source=None, allocator=None):
+        return cls.prepare_selected(lambda attempt: {
+            "pin": pin, "history_profiles": history_profiles, "witness_profile": witness_profile,
+            "history_ca_pem": history_ca_pem, "witness_ca_pem": witness_ca_pem,
+            "material_factory": material_factory, "platform": platform,
+            "acquire_credentials": acquire_credentials, "credential_source": credential_source,
+            "allocator": allocator})
+
+    @classmethod
+    def prepare_selected(cls, select):
+        """Select enrollment only AFTER acquiring the original outer boundary.
+
+        The trusted selector must be inert before this call and return plain
+        constructor arguments, never create an unretained resource. _compose
+        owns issuer/broker/session resources before the next operation can fail.
+        """
         owned = cls()
         try:
             attempt = OwnedSingleCallBoundary.acquire()
             owned._owned.append(attempt)
-            if allocator is None:
-                allocator = SupervisedNativeAllocator.prepare(attempt)
-                owned._owned.append(allocator)
-            pin, _ = inputs(pin, witness_profile.store_id)
-            pin_sha = hashlib.sha256(pin.canonical().encode()).hexdigest()
-            enrollment_sha = enrollment_digest(history_profiles, witness_profile)
-            require(witness_profile.pin_sha256 == pin_sha and callable(acquire_credentials)
-                    and callable(material_factory) and attempt.check())
-            # Broker acquisition itself inherits the same bounded coordinator
-            # leaf. No callback may delegate work to an unsupervised service.
-            fd = acquire_credentials(attempt, pin_sha, enrollment_sha)
-            credentials = SealedHistoryCredentials.receive(fd, attempt=attempt,
-                pin_sha256=pin_sha, enrollment_sha256=enrollment_sha)
-            owned._owned.append(credentials)
-            require(attempt.check())
-            witness = GCSHistoryWitness(witness_profile, ca_pem=witness_ca_pem,
-                                       access_token=credentials.access_token)
-            owned._owned.append(witness)
-            channels = {}
-            for profile in history_profiles:
-                require(attempt.check())
-                engine = AuthenticatedHistoryEngine.prepare(profile, ca_pem=history_ca_pem,
-                    password=credentials.password(profile.channel))
-                owned._owned.append(engine)
-                wrapper = WitnessedHistoryEngine(engine, witness, pin,
-                    store_id=witness_profile.store_id, channel=profile.channel)
-                owned._owned.append(wrapper)
-                channels[profile.channel] = wrapper
-            # No raw engine is supplied to the material callback or session.
-            # IndependentSession invokes private material AFTER committed claim.
-            def material():
-                selected = material_factory(writer=channels["writer"],
-                                            recovery=channels["recovery"])
-                require(type(selected) is dict and "receipt_history" not in selected)
-                selected = dict(selected)
-                # A protected entry has NO local-only receipt fallback. The
-                # factory supplies an admitted original directory and separately
-                # selected ready digest; it cannot substitute the guarded writer.
-                selected["receipt_history"] = {
-                    "writer": channels["writer"], "store_id": witness_profile.store_id,
-                    "journal_directory_fd": selected.pop("journal_directory_fd"),
-                    "ready_sha256": selected.pop("ready_sha256")}
-                return selected
-            owned._session = IndependentSingleCallSession.prepare(
-                channels["host"], pin, platform, allocator, store_id=witness_profile.store_id,
-                attempt=attempt, material_factory=material)
+            require(callable(select) and attempt.check())
+            selected = select(attempt)
+            require(type(selected) is dict and "attempt" not in selected and attempt.check())
+            owned._compose(attempt, **selected)
             return owned
         except BaseException as error:
             try:
@@ -105,6 +81,59 @@ class ProtectedSingleCallSession:
             if not isinstance(error, Exception):
                 raise
             raise ValueError(ERROR) from None
+
+    def _compose(self, attempt, *, pin, history_profiles, witness_profile, history_ca_pem,
+                 witness_ca_pem, material_factory, platform, acquire_credentials=None,
+                 credential_source=None, allocator=None):
+        if allocator is None:
+            allocator = SupervisedNativeAllocator.prepare(attempt)
+            self._owned.append(allocator)
+        pin, _ = inputs(pin, witness_profile.store_id)
+        pin_sha = hashlib.sha256(pin.canonical().encode()).hexdigest()
+        enrollment_sha = enrollment_digest(history_profiles, witness_profile)
+        require(witness_profile.pin_sha256 == pin_sha and callable(material_factory)
+                and (credential_source is None) != (acquire_credentials is None)
+                and attempt.check())
+        bound = credential_source is not None
+        if bound:
+            issuer = OwnedHistoryCredentialIssuer(attempt, pin_sha256=pin_sha,
+                enrollment_sha256=enrollment_sha, issue=credential_source,
+                admit=lambda: platform.admit(pin))
+            self._owned.append(issuer)
+            acquire_credentials = OwnedBrokerAcquisition(issuer)
+            self._owned.append(acquire_credentials)
+        require(callable(acquire_credentials))
+        fd = acquire_credentials(attempt, pin_sha, enrollment_sha)
+        credentials = SealedHistoryCredentials.receive(fd, attempt=attempt,
+            pin_sha256=pin_sha, enrollment_sha256=enrollment_sha,
+            **({"invocation_bound": True} if bound else {}))
+        self._owned.append(credentials)
+        require(attempt.check())
+        witness = GCSHistoryWitness(witness_profile, ca_pem=witness_ca_pem,
+                                   access_token=credentials.access_token)
+        self._owned.append(witness)
+        channels = {}
+        for profile in history_profiles:
+            require(attempt.check())
+            engine = AuthenticatedHistoryEngine.prepare(profile, ca_pem=history_ca_pem,
+                password=credentials.password(profile.channel))
+            self._owned.append(engine)
+            wrapper = WitnessedHistoryEngine(engine, witness, pin,
+                store_id=witness_profile.store_id, channel=profile.channel)
+            self._owned.append(wrapper)
+            channels[profile.channel] = wrapper
+        def material():
+            selected = material_factory(writer=channels["writer"], recovery=channels["recovery"])
+            require(type(selected) is dict and "receipt_history" not in selected)
+            selected = dict(selected)
+            selected["receipt_history"] = {
+                "writer": channels["writer"], "store_id": witness_profile.store_id,
+                "journal_directory_fd": selected.pop("journal_directory_fd"),
+                "ready_sha256": selected.pop("ready_sha256")}
+            return selected
+        self._session = IndependentSingleCallSession.prepare(
+            channels["host"], pin, platform, allocator, store_id=witness_profile.store_id,
+            attempt=attempt, material_factory=material)
 
     def run(self):
         require(os.getpid() == self._pid)  # BEFORE inherited synchronization.
