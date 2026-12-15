@@ -51,7 +51,7 @@ def run_original_unit():
             # operator; no clinical/provider work runs in that outer operator.
             command = (f"/usr/bin/nsenter --net=/proc/{os.getpid()}/ns/net "
                 f"--mount=/proc/{os.getpid()}/ns/mnt {sys.executable} -I -B -m pytest "
-                f"{native.ROOT / TEST} -x --tb=short -s -W error")
+                f"{native.ROOT / TEST} -x --tb=short -s -p no:cacheprovider -W error")
             content = units.SOURCE.read_text().replace(
                 "ExecStart=/opt/cashlessiq-agent/approved-coordinator", "ExecStart="+command)
             content += ("\nEnvironment=GITHUB_ACTIONS=true "

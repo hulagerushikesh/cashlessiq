@@ -132,6 +132,8 @@ publication on success, unchanged human-review/audit/outbox state, original
 role cleanup, remote-retirement outcome, no owner reuse and final original-unit
 retirement without restart. Only completed green exact-source CI establishes
 acceptance; adding this test or passing offline checks alone does not.
+The privileged unit disables pytest's cache provider so its 0077 umask cannot
+create root-only checkout cache directories for later unprivileged regressions.
 
 The credential issuer, platform consent/provenance and conditional outside store
 remain synthetic. The test allocator uses fixed native handoffs under the
