@@ -159,7 +159,8 @@ def runtime_review():
 def admission_coordinates(error):
     """Bounded public coordinates only, never private exception text or locals."""
     allowed = {"agent_runtime_inventory.py", *("agent_single_call_" + name + ".py"
-               for name in ("session", "runtime", "lease", "inputs", "host"))}
+               for name in ("session", "runtime", "lease", "inputs", "host",
+                            "protected_session", "independent_session", "history_bridge"))}
     points, seen = [], set()
     for _ in range(8):
         if error is None or id(error) in seen:
@@ -207,6 +208,9 @@ class FixtureAllocator:
                     .relative_to("/sys/fs/cgroup/system.slice"))
         host.expected["groups"][role] = group
         EXPECTED.write_text(json.dumps(host.expected))
+        # Only public fixture assertions live here. The original enclosing unit
+        # uses UMask=0077; every post-drop role must still read these assertions.
+        EXPECTED.chmod(0o644)
         host.processes[role] = subprocess.Popen(
             invocation.argv, stdin=subprocess.DEVNULL,
             stdout=invocation.stdout, stderr=invocation.stderr,

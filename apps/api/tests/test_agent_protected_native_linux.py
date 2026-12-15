@@ -26,11 +26,17 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+# The isolated unit intentionally omits cwd from Python's search path. Only this
+# opted-in public CI fixture imports fixed repository harness helpers; production
+# runners still use their installed isolated interpreter without this addition.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 from pydantic import SecretStr
 from single_call_fixtures import response_bytes
 from single_call_native_fixture import (
     EXPECTED,
     FixtureAllocator,
+    admission_coordinates,
     runtime_review,
     stage_runtime_hooks,
 )
@@ -160,11 +166,15 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
             monkeypatch.setattr(barrier, "append_single_call_history", deny_outside)
         owner, local = None, None
         try:
-            owner = ProtectedSingleCallSession.prepare(pin,
-                history_profiles=state.profiles, witness_profile=state.witness,
-                history_ca_pem=state.ca, witness_ca_pem=state.ca,
-                acquire_credentials=state.acquire, material_factory=material,
-                platform=history.platform, allocator=allocator)
+            try:
+                owner = ProtectedSingleCallSession.prepare(pin,
+                    history_profiles=state.profiles, witness_profile=state.witness,
+                    history_ca_pem=state.ca, witness_ca_pem=state.ca,
+                    acquire_credentials=state.acquire, material_factory=material,
+                    platform=history.platform, allocator=allocator)
+            except Exception as error:
+                raise AssertionError("protected native preparation coordinates: "
+                                     + admission_coordinates(error)) from None
             cleanup.callback(owner.close)
             local = owner._session._session
             host = local._host
