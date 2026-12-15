@@ -142,7 +142,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
         custody = SingleCallPlan.model_validate({
             "protocol": "ciq-single-call-custody-v1", "database": clinical.admin.url.database,
             "database_oid": database_oid, "login": clinical.login, "login_oid": login_oid,
-            "password": clinical.runtime.url.password, "pin": pin.model_dump(mode="json")})
+            "password": clinical.runtime.url.password, "pin": pin})
         servers = []
         def material(**channels):
             progress("material")
