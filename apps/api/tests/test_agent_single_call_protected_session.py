@@ -132,6 +132,60 @@ def closed(s):
     return [event for event in s.events if event.startswith("close-")]
 
 
+def default_allocator_prepare(s):
+    return m.ProtectedSingleCallSession.prepare(s.pin,
+        history_profiles=s.sql, witness_profile=s.profile, history_ca_pem=b"DUMMY SQL CA",
+        witness_ca_pem=b"DUMMY HTTPS CA", acquire_credentials=s.acquire,
+        material_factory=s.material, platform=s.platform)
+
+
+def test_default_allocator_borrows_original_boundary_and_closes_after_session(setup, monkeypatch):
+    s = setup
+    allocator = Mock()
+    allocator.close.side_effect = lambda: s.events.append("close-allocator")
+    def prepare(attempt):
+        assert attempt is s.attempt and s.events == ["boundary"]
+        s.events.append("allocator")
+        return allocator
+    monkeypatch.setattr(m.SupervisedNativeAllocator, "prepare", prepare)
+    owner = default_allocator_prepare(s)
+    assert s.local_prepare.call_args.args[2] is allocator
+    assert s.events.index("allocator") < s.events.index("broker")
+    assert owner.run() == SupervisionResult("published", True)
+    assert closed(s)[-2:] == ["close-allocator", "close-boundary"]
+    assert s.events.index("retire") < s.events.index("close-allocator")
+
+
+@pytest.mark.parametrize("failure", ["allocator", "broker", "close-allocator"])
+def test_default_allocator_failure_does_not_lose_boundary_or_borrowed_owners(
+    setup, monkeypatch, failure,
+):
+    s = setup
+    allocator = Mock()
+    def release():
+        s.events.append("close-allocator")
+        if failure == "close-allocator":
+            raise OSError("PRIVATE cleanup")
+    allocator.close.side_effect = release
+    def prepare(attempt):
+        assert attempt is s.attempt
+        if failure == "allocator":
+            raise OSError("PRIVATE allocation")
+        return allocator
+    monkeypatch.setattr(m.SupervisedNativeAllocator, "prepare", prepare)
+    if failure == "broker":
+        s.acquire.side_effect = OSError("PRIVATE credential acquisition")
+    if failure == "close-allocator":
+        assert default_allocator_prepare(s).run() == SupervisionResult("quarantined", False)
+    else:
+        with pytest.raises(ValueError, match="^"+m.ERROR+"$"):
+            default_allocator_prepare(s)
+    assert closed(s)[-1] == "close-boundary"
+    assert allocator.close.call_count == int(failure != "allocator")
+    if failure == "allocator":
+        assert not s.acquire.called
+
+
 def test_boundary_first_both_stores_before_private_material_and_boundary_last(setup):
     s = setup
     owner = s.prepare()

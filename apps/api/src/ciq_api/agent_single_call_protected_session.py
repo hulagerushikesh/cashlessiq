@@ -13,6 +13,7 @@ from ciq_api.agent_history_connection import AuthenticatedHistoryEngine
 from ciq_api.agent_history_credentials import SealedHistoryCredentials, enrollment_digest
 from ciq_api.agent_history_gcs_witness import GCSHistoryWitness
 from ciq_api.agent_history_witness import WitnessedHistoryEngine
+from ciq_api.agent_single_call_allocator import SupervisedNativeAllocator
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
 from ciq_api.agent_single_call_history_store import inputs
 from ciq_api.agent_single_call_independent_session import IndependentSingleCallSession
@@ -43,11 +44,14 @@ class ProtectedSingleCallSession:
 
     @classmethod
     def prepare(cls, pin, *, history_profiles, witness_profile, history_ca_pem,
-                witness_ca_pem, acquire_credentials, material_factory, platform, allocator):
+                witness_ca_pem, acquire_credentials, material_factory, platform, allocator=None):
         owned = cls()
         try:
             attempt = OwnedSingleCallBoundary.acquire()
             owned._owned.append(attempt)
+            if allocator is None:
+                allocator = SupervisedNativeAllocator.prepare(attempt)
+                owned._owned.append(allocator)
             pin, _ = inputs(pin, witness_profile.store_id)
             pin_sha = hashlib.sha256(pin.canonical().encode()).hexdigest()
             enrollment_sha = enrollment_digest(history_profiles, witness_profile)
