@@ -7,6 +7,7 @@ the provider is ephemeral unrouted HTTPS, not Snowflake. Nothing is installed.
 """
 
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -17,6 +18,8 @@ from scripts import test_agent_history_broker as units
 from scripts import test_agent_native_journey as native
 
 MODES = ("success", "outside", "issue-ack", "observe-ack")
+PUBLIC = re.compile(r"PUBLIC: protected native phase: (success|outside|issue-ack|observe-ack):"
+                    r"(entered|journal|prepare|material|reviewed|prepared|running|finished):[0-9.]+")
 TEST = ("apps/api/tests/test_agent_protected_native_linux.py::"
         "test_original_unit_native_journey_commits_history_before_dispatch_and_publication")
 
@@ -73,10 +76,22 @@ def run_original_unit():
                 assert monotonic() < end, "protected native unit failed to retire"
                 sleep(.05)
             result = (directory / "result").read_text()
+            for line in result.splitlines():
+                # Pytest can prefix progress with its test-node display.
+                marker = line.find("PUBLIC: protected native phase:")
+                if marker >= 0 and PUBLIC.fullmatch(line[marker:]):
+                    print(line[marker:], flush=True)
+            final = units.state(unit)
+            print("PUBLIC: protected native unit: "+mode+":"+final["Result"], flush=True)
+            sites = re.findall(r"(?:/|^)((?:test_agent_[a-z_]+|agent_[a-z_]+|"
+                               r"single_call_[a-z_]+)\.py):([0-9]{1,5}): in ([a-z_]+)", result)
+            if sites:
+                print("PUBLIC: protected native sites: "+",".join(
+                    name+":"+line+":"+function for name, line, function in sites[-8:]), flush=True)
             # Dummy fixture assertions use only bounded public diagnostics.
             assert "1 passed" in result and "1 failed" not in result, result[-8000:]
             assert "PASS: complete protected native journey: "+mode in result, result[-8000:]
-            assert units.state(unit) == {
+            assert final == {
                 "ActiveState": "inactive", "SubState": "dead", "MainPID": "0",
                 "ControlGroup": "", "Result": "success", "NRestarts": "0"}
             assert not group.exists()

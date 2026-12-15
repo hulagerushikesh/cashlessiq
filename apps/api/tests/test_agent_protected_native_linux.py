@@ -23,6 +23,7 @@ import shutil
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
+from time import monotonic
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -89,6 +90,11 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
     snapshot, _, pin, body = single_call_material
     mode = os.environ["CIQ_PROTECTED_NATIVE_MODE"]
     assert mode in {"success", "outside", "issue-ack", "observe-ack"}
+    started = monotonic()
+    def progress(stage):
+        print("PUBLIC: protected native phase: "+mode+":"+stage+":"
+              +format(monotonic()-started, ".3f"), flush=True)
+    progress("entered")
     assert history.pin == clinical.pin == pin
     # Undo ONLY the old joined fixture's local-session substitution. Every
     # protected, independent, local, host and native role method is now actual.
@@ -125,6 +131,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
         cleanup.callback(os.close, directory)
         ready_record = capture_single_call_history(directory, owner_uid=53003, pin=pin).record
         assert ready_record == history.records[0]
+        progress("journal")
         with clinical.admin.connect() as db:
             database_oid = db.scalar(text(
                 "SELECT oid FROM pg_database WHERE datname=current_database()"))
@@ -138,6 +145,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
             "password": clinical.runtime.url.password, "pin": pin.model_dump(mode="json")})
         servers = []
         def material(**channels):
+            progress("material")
             state.material()
             state.channels = channels
             with history.admin.connect() as db:
@@ -147,7 +155,9 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
             server = cleanup.enter_context(SyntheticTLS(tmp_path, pin, body, response, token, None))
             servers.append(server)
             stage_runtime_hooks(server, None)
-            return {"custody": custody, "token": SecretStr(token), **runtime_review(),
+            review = runtime_review()
+            progress("reviewed")
+            return {"custody": custody, "token": SecretStr(token), **review,
                 "journal_directory_fd": directory,
                 "ready_sha256": hashlib.sha256(ready_record).hexdigest()}
         if mode in {"issue-ack", "observe-ack"}:
@@ -167,6 +177,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
         owner, local = None, None
         try:
             try:
+                progress("prepare")
                 owner = ProtectedSingleCallSession.prepare(pin,
                     history_profiles=state.profiles, witness_profile=state.witness,
                     history_ca_pem=state.ca, witness_ca_pem=state.ca,
@@ -176,10 +187,13 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
                 raise AssertionError("protected native preparation coordinates: "
                                      + admission_coordinates(error)) from None
             cleanup.callback(owner.close)
+            progress("prepared")
             local = owner._session._session
             host = local._host
             assert EXPECTED.exists() is False  # No allocator has run before run().
+            progress("running")
             answer = owner.run()
+            progress("finished")
             # Original role owners own/reap the waiter pidfds. The fixture must
             # not let Popen destruction perform another numeric-PID wait.
             for role, child in allocation.processes.items():

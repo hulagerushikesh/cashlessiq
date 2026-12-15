@@ -159,7 +159,8 @@ def main(*, protected=False):
         for line in output.decode(errors="replace").splitlines():
             if line.startswith("PASS: native three-role") or line == (
                 "PASS: invocation-owned public fixture runtime removed") or (
-                    protected and line.startswith(("PASS: protected native", "SCOPE:"))):
+                    protected and line.startswith(("PASS: protected native", "SCOPE:",
+                                                    "PUBLIC: protected native"))):
                 print(line)
         protected_passes = sum(line.startswith("PASS: protected native original-unit acceptance:")
                                for line in output.decode(errors="replace").splitlines())
