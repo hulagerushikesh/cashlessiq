@@ -20,6 +20,7 @@ if (
 import fcntl
 import hashlib
 import json
+import re
 import subprocess
 import time
 from dataclasses import replace
@@ -40,8 +41,8 @@ from ciq_api import agent_history_connection as m
 PACKAGE = Path(__file__).resolve().parents[3] / "deploy/agent-history/connection.sql"
 
 
-def run(*args):
-    result = subprocess.run(args, capture_output=True, timeout=10)
+def run(*args, input=None):
+    result = subprocess.run(args, input=input, capture_output=True, timeout=10)
     # Public fixed operation/status only; never print command arguments, paths,
     # generated credentials or arbitrary Docker/OpenSSL diagnostics.
     operation = next((part for part in args if part in {
@@ -54,6 +55,21 @@ def run(*args):
     assert result.returncode == 0, ("Disposable TLS setup failed (redacted): "
         +operation+":"+str(result.returncode)+":"+",".join(tags))
     return result.stdout
+
+
+def fixture_file(identifier, destination, raw):
+    """Write only owned dummy TLS/HBA material into existing writable tmpfs.
+
+    Docker archive-copy may refuse a read-only rootfs even for its tmpfs leaves.
+    Keep that rootfs read-only; use fixed stdin delivery instead. No key/body is
+    put in an argument, environment, log or daemon-side host pathname.
+    """
+    assert re.fullmatch(r"[a-f0-9]{64}", identifier)
+    assert destination == "/var/lib/postgresql/data/pg_hba.conf" or re.fullmatch(
+        r"/tmp/ciq-history-tls-[a-f0-9]{32}\.(pem|key)", destination)
+    assert type(raw) is bytes and 0 < len(raw) <= 65536
+    run("docker", "exec", "-i", "--user", "0", identifier, "sh", "-c",
+        'umask 077; cat > "$1"', "ciq-dummy-tls-file", destination, input=raw)
 
 
 @pytest.fixture(scope="module")
@@ -83,13 +99,10 @@ def tls(tmp_path_factory):
     original = {}
     hba = "/var/lib/postgresql/data/pg_hba.conf"
     original_hba = run("docker", "exec", identifier, "cat", hba)
-    hba_copy = directory / "pg_hba.conf"
     restricted = []
 
     def replace_hba(raw):
-        hba_copy.write_bytes(raw)
-        hba_copy.chmod(0o644)
-        run("docker", "cp", str(hba_copy), identifier + ":" + hba)
+        fixture_file(identifier, hba, raw)
         run("docker", "exec", "--user", "0", identifier, "chown", "postgres:postgres", hba)
         with root.connect() as db:
             db.scalar(text("SELECT pg_reload_conf()"))
@@ -117,8 +130,8 @@ def tls(tmp_path_factory):
         pytest.fail("Disposable TLS reload timed out")
 
     try:
-        run("docker", "cp", str(cert), identifier + ":" + remote_cert)
-        run("docker", "cp", str(key), identifier + ":" + remote_key)
+        fixture_file(identifier, remote_cert, cert.read_bytes())
+        fixture_file(identifier, remote_key, key.read_bytes())
         run("docker", "exec", "--user", "0", identifier,
             "chown", "postgres:postgres", remote_cert, remote_key)
         run("docker", "exec", "--user", "0", identifier, "chmod", "600", remote_key)
