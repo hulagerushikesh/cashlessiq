@@ -200,7 +200,11 @@ class FixtureAllocator:
         host = self.host
         # Derive the public cgroup name from the already-owned handoff FD. No
         # component is allowed to replace the production owner or gate methods.
-        group = os.readlink("/proc/self/fd/" + str(invocation.pass_fds[0])).rsplit("/", 1)[1]
+        # Preserve an enclosing original unit when this fixture is composed with
+        # ProtectedSingleCallSession. Basename-only checks fit the old standalone
+        # job but incorrectly reject /system.slice/<unit>/<original role>.
+        group = str(Path(os.readlink("/proc/self/fd/" + str(invocation.pass_fds[0])))
+                    .relative_to("/sys/fs/cgroup/system.slice"))
         host.expected["groups"][role] = group
         EXPECTED.write_text(json.dumps(host.expected))
         host.processes[role] = subprocess.Popen(

@@ -53,7 +53,7 @@ def interrupted(_signum, _frame):
     raise SystemExit("Interrupted; retiring owned native journey fixture")
 
 
-def inside(payload):
+def inside(payload, *, protected=False):
     assert os.readlink("/proc/self/ns/mnt") != os.environ["CIQ_NATIVE_PARENT_MOUNT_NS"]
     prepare_network()  # Refuses original host view, external interfaces/routes.
     prepare_controllers()
@@ -73,8 +73,13 @@ def inside(payload):
         prepare_runtime(ROOT, payload)
         # pytest's own output/failures are retained only in captured disposable
         # CI logs. The parent emits fixed summaries, never private plans/SQL.
-        code = pytest.main(["-x", "--tb=short", "-p", "no:cacheprovider",
-                            "apps/api/tests/test_agent_single_call_journey_linux.py"])
+        if protected:
+            from scripts.test_agent_protected_native import run_original_unit
+            run_original_unit()
+            code = 0
+        else:
+            code = pytest.main(["-x", "--tb=short", "-p", "no:cacheprovider",
+                                "apps/api/tests/test_agent_single_call_journey_linux.py"])
         if code:
             raise SystemExit(1)
         assert not any(path.exists() or path.is_symlink() for path in PRIVATE if path != fixture)
@@ -84,11 +89,11 @@ def inside(payload):
     print("PASS: invocation-owned public fixture runtime removed")
 
 
-def main():
+def main(*, protected=False):
     payload = admission()
     signal.signal(signal.SIGTERM, interrupted)
     if sys.argv[1:] == ["--inside"]:
-        inside(payload)
+        inside(payload, protected=protected)
         return
     if sys.argv[1:]:
         raise SystemExit("Native journey accepts no operator selectors")
@@ -135,14 +140,16 @@ def main():
         alias = tempfile.TemporaryDirectory(prefix="ciq-native-opt-")
         child = subprocess.Popen(("nsenter", "--net=/proc/" + str(state["Pid"]) + "/ns/net",
                                   "unshare", "--mount", "--propagation", "private",
-                                  sys.executable, "-m", "scripts.test_agent_native_journey",
+                                  sys.executable, "-m", ("scripts.test_agent_protected_native"
+                                      if protected else "scripts.test_agent_native_journey"),
                                   "--inside"), cwd=ROOT, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  env={**os.environ, "CIQ_FIXTURE_OPT_ALIAS_ROOT": alias.name,
+                                      "CIQ_AGENT_RECOVERY_CONTAINER": identifier,
                                       "CIQ_NATIVE_PARENT_MOUNT_NS":
                                       os.readlink("/proc/self/ns/mnt")})
         try:
-            output, _ = child.communicate(timeout=180)
+            output, _ = child.communicate(timeout=240 if protected else 180)
         except subprocess.TimeoutExpired:
             child.terminate()  # Allow guarded test finally/fixtures to retire originals.
             output, _ = child.communicate(timeout=15)
@@ -151,9 +158,13 @@ def main():
         passed = summary(output)
         for line in output.decode(errors="replace").splitlines():
             if line.startswith("PASS: native three-role") or line == (
-                "PASS: invocation-owned public fixture runtime removed"):
+                "PASS: invocation-owned public fixture runtime removed") or (
+                    protected and line.startswith(("PASS: protected native", "SCOPE:"))):
                 print(line)
-        if child.returncode or passed != 24:
+        protected_passes = sum(line.startswith("PASS: protected native original-unit acceptance:")
+                               for line in output.decode(errors="replace").splitlines())
+        if (child.returncode or (protected and protected_passes != 4)
+                or (not protected and passed != 24)):
             raise RuntimeError("Native joined journey acceptance failed")
     finally:
         if child is not None and child.poll() is None:
