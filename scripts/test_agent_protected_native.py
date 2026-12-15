@@ -2,7 +2,7 @@
 
 The existing namespace/runtime harness provisions public fixture bytes before
 each bounded unit starts. Each unit owns its broker, coordinator and all native
-waiters/roles. Issuance, platform approval and the outside store remain synthetic;
+waiters/roles. The credential backend, platform and outside store remain synthetic;
 the provider is ephemeral unrouted HTTPS, not Snowflake. Nothing is installed.
 """
 
@@ -107,8 +107,9 @@ def run_original_unit():
                 units.run("/usr/bin/systemctl", "daemon-reload")
             if directory.exists():
                 shutil.rmtree(directory)
-    print("SCOPE: synthetic issuer/platform/outside store; actual native START, "
-          "clinical SQL, receipt history and unrouted fixture HTTPS", flush=True)
+    print("SCOPE: synthetic credential backend/platform/outside store; actual coordinator, "
+          "invocation-bound issuer, native START, clinical SQL, receipt history "
+          "and unrouted fixture HTTPS", flush=True)
 
 
 def main():

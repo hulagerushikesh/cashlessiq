@@ -1,7 +1,8 @@
 """Complete native journey in its original disposable systemd unit, CI only.
 
 Real protected/session/role/START paths and actual captured receipt history;
-synthetic issuer/platform, conditional witness and unrouted HTTPS endpoint.
+Actual capsule issuer; synthetic credential backend/platform, conditional witness
+and unrouted HTTPS endpoint. No live cloud credentials are minted.
 The public runtime is prepared by the outer fixture before the unit starts.
 """
 
@@ -21,6 +22,7 @@ import hashlib
 import inspect
 import shutil
 import subprocess
+import time
 from contextlib import ExitStack
 from pathlib import Path
 from time import monotonic
@@ -58,7 +60,11 @@ from test_agent_single_call_product_linux import single_call_material as single_
 from test_agent_single_call_protected_session_linux import joined as joined
 
 from ciq_api import agent_single_call_history_bridge as barrier
+from ciq_api.agent_history_broker_launch import OwnedBrokerAcquisition
+from ciq_api.agent_history_credentials import enrollment_digest
+from ciq_api.agent_history_issuer import HistoryCredentialGrant, OwnedHistoryCredentialIssuer
 from ciq_api.agent_single_call_allocator import SupervisedNativeAllocator
+from ciq_api.agent_single_call_coordinator import SingleCallCoordinator, SingleCallSelection
 from ciq_api.agent_single_call_history_files import capture_single_call_history
 from ciq_api.agent_single_call_protected_session import ProtectedSingleCallSession
 from ciq_api.agent_single_call_runner import SingleCallPlan
@@ -66,6 +72,7 @@ from ciq_api.agent_single_call_session import OwnedSingleCallSession
 from ciq_api.agent_single_call_supervisor import ROLES, SupervisionResult
 
 REAL_PREPARE = inspect.getattr_static(OwnedSingleCallSession, "prepare")
+REAL_SELECTED = inspect.getattr_static(ProtectedSingleCallSession, "prepare_selected")
 DIRECTORY = Path("/var/lib/cashlessiq-agent/single-call/retained")
 ROOTS = (Path("/run/ciq-agent-single-call"), Path("/run/ciq-agent-provider"),
          Path("/run/ciq-agent-custody"), Path("/run/ciq-agent-host"),
@@ -182,29 +189,60 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
                 history.witness.fault = "read"
                 return append(*args, **kwargs)
             monkeypatch.setattr(barrier, "append_single_call_history", deny_outside)
+        prepared, coordinates, grants = [], [], []
+        def backend(request):
+            assert request.pin_sha256 == state.witness.pin_sha256
+            assert request.enrollment_sha256 == enrollment_digest(state.profiles, state.witness)
+            assert request.selected()['coordinator_pid'] == os.getpid()
+            now = int(time.time())
+            grants.append(request.sha256)
+            return HistoryCredentialGrant(request.sha256, now, now+120,
+                tuple(SecretStr(history.raw_engines[c].url.password)
+                      for c in ('writer', 'recovery', 'host')),
+                SecretStr('DUMMY-protected-witness-oauth'))
+        def select(attempt):
+            state.boundary = attempt
+            return SingleCallSelection(pin, state.profiles, state.witness, state.ca, state.ca,
+                                       backend, material, history.platform)
+        def inspect_prepared(cls, selector):
+            value = None
+            try:
+                value = REAL_SELECTED.__get__(None, cls)(selector)
+                local = value._session._session
+                allocator, issuer, broker = value._owned[1:4]
+                assert type(allocator) is SupervisedNativeAllocator
+                assert type(issuer) is OwnedHistoryCredentialIssuer
+                assert type(broker) is OwnedBrokerAcquisition
+                assert allocator._attempt is state.boundary and state.boundary.broker_retired()
+                state.broker_retired = True
+                assert EXPECTED.exists() is False  # No native allocation before run.
+                prepared.append((value, local, allocator, issuer, broker))
+                progress('prepared')
+                progress('running')
+                return value
+            except BaseException as error:
+                coordinates.append(admission_coordinates(error))
+                if value is not None and not value._closed:
+                    try:
+                        value.close()
+                    except BaseException as cleanup_error:
+                        if (isinstance(error, Exception)
+                                and not isinstance(cleanup_error, Exception)):
+                            raise
+                raise
+        monkeypatch.setattr(ProtectedSingleCallSession, 'prepare_selected',
+                            classmethod(inspect_prepared))
+        coordinator = SingleCallCoordinator(select)
         owner, local = None, None
         try:
-            try:
-                progress("prepare")
-                owner = ProtectedSingleCallSession.prepare(pin,
-                    history_profiles=state.profiles, witness_profile=state.witness,
-                    history_ca_pem=state.ca, witness_ca_pem=state.ca,
-                    acquire_credentials=state.acquire, material_factory=material,
-                    platform=history.platform)
-            except Exception as error:
-                raise AssertionError("protected native preparation coordinates: "
-                                     + admission_coordinates(error)) from None
-            cleanup.callback(owner.close)
-            progress("prepared")
-            local = owner._session._session
+            progress('prepare')
+            answer = coordinator.run()
+            assert len(prepared) == 1, 'coordinator preparation failed: '+','.join(coordinates)
+            owner, local, allocator, issuer, broker = prepared[0]
             host = local._host
-            allocator = owner._owned[1]
-            assert type(allocator) is SupervisedNativeAllocator
-            assert allocator._attempt is state.boundary
-            assert EXPECTED.exists() is False  # No allocator has run before run().
-            progress("running")
-            answer = owner.run()
             progress("finished")
+            assert len(grants) == 1 and issuer._issue is issuer._admit is issuer._attempt is None
+            assert broker._issue is None and coordinator._select is None
             assert all(value.collected_status is not None for value in host._owners.values())
             assert allocator._closed and allocator._attempt is None
             assert answer == (SupervisionResult("published", True) if mode == "success" else
@@ -252,6 +290,8 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
                     assert observation["response_sha256"] == hashlib.sha256(response).hexdigest()
             with pytest.raises(ValueError):
                 owner.run()  # Same prepared owner cannot issue a second call.
+            with pytest.raises(ValueError):
+                coordinator.run()
             assert server.requests == calls
         finally:
             if owner is not None:

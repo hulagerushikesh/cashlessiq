@@ -3,12 +3,13 @@
 Updated 15 December 2026. The composition remains inactive. The complete native
 CI acceptance below is distinct from production issuance and off-host acceptance.
 
-`ProtectedSingleCallSession` joins the previously separate boundary, credential,
-authenticated history, outside checkpoint and local session owners. It is an
-inactive Python entry for trusted root integration. No application route/job,
-production coordinator, credential issuer, enrollment, installer, service or
-provider activation selects it. The unit's `approved-coordinator` executable is
-still absent; this is not a deployed production launcher.
+`SingleCallCoordinator` now selects `ProtectedSingleCallSession`, the capsule
+issuer and the default supervised native allocator beneath one original boundary.
+The coordinator is an inactive callable entry for trusted root integration. No
+application route/job, host installer, service or provider activation selects it.
+The unit's `approved-coordinator` executable is still absent. A live authenticated
+credential backend and current platform authority are not supplied by these
+adapters; this is not a deployed production launcher.
 
 ## Acquisition and retirement
 
@@ -17,14 +18,19 @@ still absent; this is not a deployed production launcher.
    When no explicit trusted allocator is supplied, prepare
    `SupervisedNativeAllocator` with that same borrowed boundary. Its creation
    starts nothing; it is retained for fencing before the boundary is released.
-2. Validate the independently selected full pin and three restricted SQL profiles
+2. Invoke the trusted enrollment selector only after acquiring that boundary.
+   It returns the exact `SingleCallSelection`, borrowed configuration and inert
+   trusted callbacks. It cannot choose an alternate allocator, acquired capsule,
+   raw engine or outer boundary. Validate the independently selected full pin and three SQL profiles
    in writer/recovery/host order. They must share one TLS name/address/port,
    database OID/name, store UUID and CA digest, with distinct login OIDs/names.
    The witness profile must select that same store and exact full-pin digest.
 3. Invoke the separately authenticated broker under the original boundary. The
    prepared `OwnedBrokerAcquisition` callback lazily launches the isolated relay,
    proves original-child zero exit/reap and an otherwise empty coordinator leaf,
-   then transfers the response. Its trusted credential issuer is still external. It
+   then transfers the response. The coordinator selects
+   `OwnedHistoryCredentialIssuer`, described below, with an explicitly supplied
+   trusted backend. Only that backend can mint live SQL/cloud credentials. The issuer
    returns one transferred anonymous sealed descriptor, never a pathname,
    environment variable, command argument, static key or default metadata token.
 4. `SealedHistoryCredentials.receive` verifies Linux root custody and the current
@@ -39,7 +45,11 @@ still absent; this is not a deployed production launcher.
    exact full-pin and independently computed enrollment digests, three bounded
    SQL passwords and a bounded OAuth token. Issuance may be at most five seconds
    old; at least 45 seconds and at most 300 seconds of validity must remain.
-   These times and digests are broker assertions, **not signed approval evidence**.
+   The coordinator requires v2 with the independently recomputed digest of this
+   original unit/invocation/coordinator PID and a 256-bit issuance nonce. It
+   cannot negotiate down to v1. Explicit acquired-capsule v1 component callers
+   remain supported separately. These fields, times and digests are backend
+   assertions, **not signed approval evidence**.
 6. Construct the fixed authenticated GCS witness, then three authenticated SQL
    engines, each behind `WitnessedHistoryEngine`. There is no raw-engine or
    `attempt=None` branch in this entry. The token supplier rechecks creator PID,
@@ -59,7 +69,8 @@ still absent; this is not a deployed production launcher.
    captured issued/observed records before their receipt ACKs. See
    [the receipt history barrier](agent-receipt-history-bridge.md).
 9. Run once. Retire local owners and the remote claim before guarded wrappers,
-   authenticated engines, witness, credential references and boundary, in reverse
+   authenticated engines, witness, credential references, broker/issuer callbacks,
+   allocator and boundary, in reverse
    acquisition order. Attempt every retained owner even after an ordinary error
    or cancellation; preserve cancellation. Uncertain cleanup returns quarantine.
    Releasing handles is not outside-store denial or proof that the unit stopped;
@@ -70,6 +81,50 @@ Failure after confirmed claim attempts remote retirement before closing its
 connections. Lost acknowledgments/pending checkpoints are not retried, reset or
 re-enrolled. No result creates fresh consent, refunds units, retracts a published
 comparison or permits a second provider call.
+
+## Coordinator and invocation-bound capsule issuer
+
+Construction starts nothing. `SingleCallCoordinator.run()` consumes its selector
+once, checks creator identity before synchronization, and delegates boundary
+acquisition to `prepare_selected`. There is no pre-acquired boundary, duplicate
+acquisition, command-line selector or environment discovery. Selection failures
+and uncertain preparation conservatively return quarantined. Cancellation is
+preserved after protected cleanup. Closing an unused coordinator only drops the
+selector; closing while running is refused and never substitutes for PID 1 STOP.
+
+The protected composition retains each issuer/broker owner immediately, before
+the next acquisition. The issuer consumes its backend callback before any
+authority or backend call. It requires Linux root custody, current original
+boundary coordinates, exact selected pin/enrollment and fresh platform admission.
+It creates a fresh 256-bit challenge; the trusted backend must independently
+authenticate the request, check accepted enrollment/consent and return the exact
+`HistoryCredentialGrant` echoing the complete request digest. A digest echo does
+not authenticate an arbitrary backend: the callback is protected implementation
+code, not a plugin selected by the application or incoming data.
+
+After the backend responds, the issuer checks exact bounded credentials, time
+window, admission and unchanged invocation. It publishes canonical v2 bytes to
+an anonymous root:root 0600 non-inheritable memfd, adds all four seals and verifies
+metadata/readback. A low standard-I/O descriptor is refused before private bytes
+are written. The backend-through-publication phase must return within two seconds
+with bounded wall/monotonic drift; this is an after-return check, not kernel or
+callback preemption. Broker and whole-unit limits remain unchanged. Any fault
+after publication closes that original descriptor exactly once and withholds it.
+No refresh, replay, alternative source or second backend call follows uncertainty.
+
+The v2 consumer independently computes its current invocation binding before
+reading the descriptor and rejects a capsule issued for another invocation/PID.
+Seals plus binding resist accidental/replayed delivery under the accepted trust
+model; they do not authenticate a hostile same-root issuer or defend a cloned
+live process. Capsule expiry is not proof that a SQL password or cloud token
+expires at the backend. Backend authentication, effective expiry/revocation,
+short-lived OAuth acquisition, current host/OS custody and privileged writer
+exclusion require separate deployment implementation and acceptance.
+
+No live credential backend, production enrollment loader or installed executable
+is provided. The callable coordinator and capsule publisher can be tested without
+provisioning paid resources. Their successful fixture execution must not be
+reported as accepted cloud credential minting or an installed production host.
 
 ## Custody remains mandatory
 
@@ -117,8 +172,10 @@ The unchanged unit policy bounds each attempt to 38 seconds; the longer outer
 fixture deadline covers setup and four separate units, not a larger attempt.
 
 Each unit's main process enters the fixture's original mount/network namespace
-before Python starts. Its actual `ProtectedSingleCallSession` acquires its own
-boundary first, launches/retires the actual broker, consumes sealed credentials,
+before Python starts. Its actual `SingleCallCoordinator` selects the actual
+`ProtectedSingleCallSession`, which acquires its own boundary before the selector,
+uses the actual invocation-bound capsule issuer, launches/retires the actual broker,
+consumes v2 sealed credentials,
 authenticates all three history connections with TLS/SCRAM, and commits its
 independent claim before private material preparation. It does not substitute
 the local session or directly stage role processes into cgroups. Actual local
@@ -141,15 +198,18 @@ acceptance; adding this test or passing offline checks alone does not.
 The privileged unit disables pytest's cache provider so its 0077 umask cannot
 create root-only checkout cache directories for later unprivileged regressions.
 
-The credential issuer, platform consent/provenance and conditional outside store
-remain synthetic. The joined test now selects the actual default supervised
+The credential backend, platform consent/provenance and conditional outside store
+remain synthetic. Backend grants contain only the disposable fixture's SQL
+passwords and dummy OAuth token. The joined test selects the actual default supervised
 allocator. A fixture observer records only public kernel assertions, then calls
 the original allocation method; it cannot substitute a launch or success value.
 The older standalone 24-scenario fixture retains its own test allocator.
 The provider is an ephemeral TLS fixture on an unrouted loopback address, not
 Snowflake. Public test runtime hooks and trust roots are deliberately included
 in its fixture inventory, not accepted as release/OS provenance. No production
-coordinator or issuer is installed by this harness.
+coordinator executable or live credential backend is installed by this harness.
+Fixture observers retain public preparation/role references for assertions; they
+do not replace coordinator/issuer methods, authority decisions or launch results.
 
 ### Fixed supervised native allocation
 
@@ -188,12 +248,12 @@ STOP, live issuer approval or current platform provenance.
 
 Still required before provisioning/activation:
 
-- An installed protected coordinator and live credential issuer, current platform/OS
+- An installed protected coordinator executable and live credential backend, current platform/OS
   policy and effective credential isolation. Nothing may acquire credentials
   before the boundary or migrate work outside it.
 - Green exact-source acceptance of the updated complete native clinical/provider
-  fixture above, followed by installed coordinator/issuer/platform acceptance.
-  The earlier four-scenario complete-native baseline passed on `9bec762`; new
+  fixture above, followed by installed coordinator/backend/platform acceptance.
+  The five-scenario allocator baseline passed on `5ee5a00`; new
   source still needs its own acceptance. Narrower receipt cases alone do not
   prove the complete journey.
 - Actual private SQL and GCS IAM/current-object CAS, off-host restore/denial,
@@ -205,7 +265,7 @@ Still required before provisioning/activation:
 
 [The authenticated broker relay](agent-history-broker.md) now prepares fixed-FD
 executable delivery and a once-only owned launch/retirement callback. It consumes
-an already issued capsule; the actual issuer, installed coordinator and full
+the capsule issuer's original descriptor; a live credential backend, installed coordinator and full
 joined production journey remain pending. The receipt history barrier has a
 complete-native fixture baseline; actual off-host acceptance remains pending.
 

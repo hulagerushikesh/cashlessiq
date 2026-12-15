@@ -1,12 +1,15 @@
-# Prepared authenticated credential relay — 1 December 2026
+# Prepared authenticated credential relay — 15 December 2026
 
 The inactive `agent_history_broker_runner` executable delivers one already issued,
 fresh sealed capsule to the original coordinator. `OwnedBrokerAcquisition` now
 lazily launches the relay and proves original-child retirement before returning
 its response FD to `ProtectedSingleCallSession`. `BrokerDelivery` remains the
 lower-level transport-only callback. No application route, job,
-installer or enabled service selects either. The production coordinator,
-credential issuer and accepted deployment/platform authority remain absent.
+installer or enabled service selects either. The installed coordinator executable,
+live credential backend and accepted deployment/platform authority remain absent.
+The separate callable coordinator now selects an invocation-bound capsule issuer;
+see [protected entry and issuance](agent-protected-entry.md). It does not supply
+cloud/SQL credential minting or install a coordinator executable.
 
 ## Original process custody
 

@@ -158,9 +158,12 @@ def runtime_review():
 
 def admission_coordinates(error):
     """Bounded public coordinates only, never private exception text or locals."""
-    allowed = {"agent_runtime_inventory.py", *("agent_single_call_" + name + ".py"
+    allowed = {"agent_runtime_inventory.py", "agent_history_issuer.py",
+               "agent_history_credentials.py", "agent_history_broker_launch.py",
+               *("agent_single_call_" + name + ".py"
                for name in ("session", "runtime", "lease", "inputs", "host",
-                            "protected_session", "independent_session", "history_bridge"))}
+                            "coordinator", "protected_session", "independent_session",
+                            "history_bridge"))}
     points, seen = [], set()
     for _ in range(8):
         if error is None or id(error) in seen:
