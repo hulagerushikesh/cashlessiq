@@ -35,6 +35,7 @@ def main():
             "--tmpfs", "/var/lib/postgresql/data:rw,nosuid,nodev,noexec,size=192m,mode=755",
             "--tmpfs", "/var/run/postgresql:rw,nosuid,nodev,noexec,size=4m,mode=777",
             "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777",
+            "--env", "POSTGRES_PASSWORD=ciq-public-alignment-fixture",
             "--env", "POSTGRES_HOST_AUTH_METHOD=reject",
             "--env", "POSTGRES_INITDB_ARGS=--auth-local=trust --auth-host=reject",
             digest, "-c", "listen_addresses=", "-c", "shared_buffers=16MB",
@@ -49,6 +50,8 @@ def main():
         deadline = monotonic() + 30
         while run("docker", "exec", identifier, "pg_isready", "-U", "postgres",
                   check=False).returncode:
+            state = json.loads(run("docker", "inspect", identifier).stdout)[0]["State"]
+            assert state["Running"], "disposable PostgreSQL exited before readiness"
             assert monotonic() < deadline
             sleep(0.2)
 
