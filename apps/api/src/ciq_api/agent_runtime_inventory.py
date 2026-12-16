@@ -15,7 +15,8 @@ MAX_ENTRIES = 20_000
 MAX_FILE = 32_000_000
 MAX_TOTAL = 256_000_000
 MAX_RECORD = 8_000_000
-ROOTS = {"python", "venv", "agent-install.json", "native"}
+ROOTS = {"python", "venv", "agent-install.json", "native",
+         "approved-coordinator", "approved-credential-source"}
 HOST_METADATA = {"agent-host.json": "file", ".host-units": "directory"}
 
 

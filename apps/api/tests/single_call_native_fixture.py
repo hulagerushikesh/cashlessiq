@@ -54,6 +54,9 @@ def prepare_runtime(root, payload):
                        check=True, capture_output=True, timeout=15)
         lib = next((RUNTIME / name / "lib").glob("python*/site-packages"))
         (lib / "dependencies.pth").write_text(str(dependencies) + "\n")
+    for name in ("approved-coordinator", "approved-credential-source"):
+        shutil.copyfile(root / "deploy/agent-controller/launchers" / name, RUNTIME / name)
+        (RUNTIME / name).chmod(0o555)
     lib = library()
     shutil.copytree(root / "apps/api/src/ciq_api", lib / "ciq_api",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))

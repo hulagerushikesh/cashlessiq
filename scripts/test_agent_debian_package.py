@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from scripts import install_agent_inactive as installer
+from scripts import install_agent_launcher as launcher_installer
 from scripts import install_agent_native as native_installer
 from scripts import package_agent_native as native
 from scripts import prepare_agent_host as host
@@ -176,6 +177,26 @@ def main():
             raise ValueError(ERROR)
         verify_inactive()
         print("PASS: reviewed native artifact installed root-only; repeat refused; no activation")
+        launcher_installer.install(revision, digest, native_digest)
+        launcher_installer.verify(revision, digest, native_digest)
+        for name in launcher_installer.NAMES:
+            result = subprocess.run([str(packages.INSTALL / name), "invalid-argument"],
+                capture_output=True, timeout=5, cwd="/", env={"LANG": "C.UTF-8"})
+            require(result.returncode == 125 and not result.stdout and not result.stderr)
+            # Exercise the actual installed module/import path too. This Debian
+            # packaging container has no original systemd unit or enrollment;
+            # both fixed entries must refuse before private input or network.
+            result = subprocess.run([str(packages.INSTALL / name)],
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
+                cwd="/", env={"LANG": "C.UTF-8"})
+            require(result.returncode == 125 and not result.stdout and not result.stderr)
+        try:
+            launcher_installer.install(revision, digest, native_digest)
+        except ValueError:
+            pass
+        else:
+            raise ValueError(ERROR)
+        print("PASS: fixed installed launchers refuse arguments; repeat refused; no activation")
         runtime_record, runtime_digest = integrity_rehearsal(
             output.parent / "agent-runtime", revision, digest, native_digest)
         host.prepare(revision, digest)

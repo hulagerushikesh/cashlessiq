@@ -18,7 +18,7 @@ def runtime(tmp_path, monkeypatch):
     for name in ("python", "python/bin", "venv", "venv/bin", "native"):
         (root / name).mkdir(mode=0o755)
     for name in ("python/bin/python3.11", "venv/module.py", "agent-install.json",
-                 "native/single-call-launch"):
+                 "native/single-call-launch", "approved-coordinator", "approved-credential-source"):
         (root / name).write_bytes(b"reviewed public bytes, never execute")
         (root / name).chmod(0o644)
     (root / "venv/bin/python").symlink_to(root / "python/bin/python3.11")

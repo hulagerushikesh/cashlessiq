@@ -1,7 +1,7 @@
-"""Protected entry composition; no installed executable or activation.
+"""Protected entry composition; no installation or activation.
 
-The systemd launcher, live credential backend, enrollment/consent and current
-platform authority must be independently supplied and accepted. Nothing
+The fixed launcher and delegated credential backend require independently
+accepted enrollment/consent, live identities and current platform custody. Nothing
 imports this from application routes/jobs. All callbacks are trusted root code.
 """
 
@@ -56,7 +56,7 @@ class ProtectedSingleCallSession:
             "allocator": allocator})
 
     @classmethod
-    def prepare_selected(cls, select):
+    def prepare_selected(cls, select, *, selection_owner=None):
         """Select enrollment only AFTER acquiring the original outer boundary.
 
         The trusted selector must be inert before this call and return plain
@@ -67,6 +67,9 @@ class ProtectedSingleCallSession:
         try:
             attempt = OwnedSingleCallBoundary.acquire()
             owned._owned.append(attempt)
+            if selection_owner is not None:
+                require(callable(selection_owner.close))
+                owned._owned.append(selection_owner)
             require(callable(select) and attempt.check())
             selected = select(attempt)
             require(type(selected) is dict and "attempt" not in selected and attempt.check())

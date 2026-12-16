@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$#" -eq 0 ] || exit 125
+exec /usr/bin/env -i LANG=C.UTF-8 /opt/cashlessiq-agent/venv/bin/python -I -B -m ciq_api.agent_single_call_installed

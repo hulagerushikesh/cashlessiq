@@ -30,7 +30,7 @@ def setup(request, monkeypatch):
     for name in ("python", "python/bin", "venv", "native"):
         (root / name).mkdir(mode=0o755)
     for name in ("agent-install.json", "python/bin/python3.11", "venv/module.py",
-                 "native/single-call-launch"):
+                 "native/single-call-launch", "approved-coordinator", "approved-credential-source"):
         (root / name).write_bytes(b"DUMMY public reviewed bytes; never execute")
         (root / name).chmod(0o644)
     (root / "python/bin/python").symlink_to("python3.11")

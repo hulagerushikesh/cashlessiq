@@ -3,7 +3,7 @@
 Selection, independent credential backend, platform authority and private material
 must be accepted trusted root code. They are selected beneath the original
 boundary, never loaded from argv/environment/backup or an application request.
-An installed executable/launcher and real off-host acceptance remain required.
+The fixed installed launcher is a separate entry. Real off-host acceptance remains required.
 """
 
 import os
@@ -62,9 +62,10 @@ class SingleCallCoordinator:
     No retry, refresh, host installation, consent enrollment or activation here.
     """
 
-    def __init__(self, select):
+    def __init__(self, select, *, selection_owner=None):
         require(callable(select))
         self._pid, self._select = os.getpid(), select
+        self._selection_owner = selection_owner
         self._lock, self._running, self._used = Lock(), False, False
 
     def run(self):
@@ -79,7 +80,9 @@ class SingleCallCoordinator:
                 selection = select(attempt)
                 require(type(selection) is SingleCallSelection)
                 return selection.arguments()
-            owner = ProtectedSingleCallSession.prepare_selected(selected)
+            owners = ({"selection_owner": self._selection_owner}
+                      if self._selection_owner is not None else {})
+            owner = ProtectedSingleCallSession.prepare_selected(selected, **owners)
             result = owner.run()
         except BaseException as error:
             if not isinstance(error, Exception):

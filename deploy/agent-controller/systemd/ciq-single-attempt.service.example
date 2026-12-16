@@ -1,11 +1,9 @@
 # INACTIVE REVIEW INPUT. Never enable/restart this file or reuse an invocation.
 # A trusted launcher must exclusively create ciq-single-attempt-<uuid32>.service.
-# approved-coordinator is deliberately NOT implemented or installed.
-# Python coordinator, capsule issuer and protected composition are prepared; an
-# accepted coordinator executable, live credential backend and current platform
-# authority remain absent. A separate
-# fixed-FD authenticated broker relay is prepared, not installed or activated;
-# it consumes already issued credentials and does not implement their issuer.
+# Fixed approved-coordinator and approved-credential-source scripts are prepared
+# for inactive installation. They do not provision identities, grant consent,
+# start units or establish OS provenance. Current protected enrollment, separate
+# bounded root source, live credentials and off-host acceptance are still required.
 # Acquire OwnedSingleCallBoundary FIRST, before credentials/SQL/private access.
 [Unit]
 Description=CashlessIQ single original bounded attempt (inactive example)
