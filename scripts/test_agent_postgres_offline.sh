@@ -83,7 +83,8 @@ for schema in history connection credential-lease authority witness; do
 done
 test "$(sql -Atc 'SELECT count(*) FROM ciq_probe_history.installation')" = 0
 test "$(sql -Atc 'SELECT count(*) FROM ciq_probe_history.attempt')" = 0
-test "$(sql -Atc \"SELECT rolcanlogin FROM pg_roles WHERE rolname='ciq_probe_owner'\")" = f
+owner_login=$(sql -Atc "SELECT rolcanlogin FROM pg_roles WHERE rolname='ciq_probe_owner'")
+test "$owner_login" = f
 sql -Atc 'SELECT 17' | grep -x 17
 runuser -u postgres -- /usr/lib/postgresql/17/bin/pg_ctl -D /tmp/pg-probe -m fast -w stop
 trap - EXIT
