@@ -119,7 +119,7 @@ jobs:
             --mount "type=bind,src=$bundle,dst=/bundle,readonly" \
             --mount "type=bind,src=$PWD/scripts/test_agent_postgres_offline.sh,dst=/probe.sh,readonly" \
             --mount "type=bind,src=$PWD/output/postgres-probe-schemas,dst=/schemas,readonly" \
-            "$base_image" sh /probe.sh | tee output/postgres-offline-test.log
+            "$base_image" sh -x /probe.sh 2>&1 | tee output/postgres-offline-test.log
           python3 - <<'PY'
           import hashlib, json, os
           from pathlib import Path

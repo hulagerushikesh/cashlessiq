@@ -6,6 +6,7 @@ test "${GITHUB_ACTIONS:-}" = true
 test "${GITHUB_REPOSITORY:-}" = hulagerushikesh/cashlessiq
 test "${CIQ_POSTGRES_OFFLINE_TEST:-}" = 1
 test "$(id -u)" = 0
+test -f /.dockerenv
 test "$(dpkg --print-architecture)" = amd64
 . /etc/os-release
 test "$ID:$VERSION_ID" = debian:12
@@ -13,7 +14,10 @@ test "$(cat /proc/1/comm)" != systemd
 test "$(ls /sys/class/net)" = lo
 test ! -e /usr/lib/postgresql
 test ! -e /etc/postgresql-common/createcluster.conf
-test ! -e /usr/sbin/policy-rc.d
+# The official minimal image can already supply Docker's deny-start policy.
+# Replace that public fixture-owned regular file with our exact policy; never
+# follow an unexpected link or adopt any PostgreSQL installation/configuration.
+test ! -L /usr/sbin/policy-rc.d
 
 printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
 chmod 755 /usr/sbin/policy-rc.d
