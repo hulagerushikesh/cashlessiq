@@ -160,7 +160,8 @@ SELECT jsonb_build_object('installation',jsonb_build_object(
         sql("""DO $probe$ BEGIN
  BEGIN PERFORM ciq_agent_history.connection(gen_random_uuid(),'writer',repeat('a',64));
  RAISE EXCEPTION 'disabled connection unexpectedly allowed';
- EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ -- connection() uses SELECT INTO STRICT; disabled installation yields P0002.
+ EXCEPTION WHEN no_data_found THEN NULL; END;
 END; $probe$;""")
         assert sql(prepared, check=False).returncode  # No repeat, repair or re-enrollment.
         assert catalog(alignment.NEW) == after
