@@ -106,7 +106,10 @@ class InstalledHandoff:
         self._socket.connect(str(SOCKET))
         self._peer = peer(self._socket)
         self._pidfd = os.pidfd_open(self._peer, 0)
-        require(DIRECTORY.lstat() == parent and SOCKET.lstat() == named)
+        # Linux can update socket access time during connect. Compare the
+        # original path identities and mutation times, excluding access time.
+        require(identity(DIRECTORY.lstat()) == identity(parent)
+                and identity(SOCKET.lstat()) == identity(named))
         self.check()
         return self
 

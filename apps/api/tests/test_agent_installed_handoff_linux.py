@@ -106,3 +106,51 @@ def test_actual_sealed_reader_owns_fd_on_invalid_json_and_preserves_cancellation
         m.read_sealed(fd)
     with pytest.raises(OSError):
         os.fstat(fd)
+
+
+@pytest.mark.parametrize("replace_endpoint", [False, True])
+def test_connect_accepts_access_time_change_but_rejects_endpoint_replacement(
+    monkeypatch, tmp_path, replace_endpoint,
+):
+    from types import SimpleNamespace
+
+    directory = tmp_path / "original"
+    directory.mkdir(mode=0o700)
+    endpoint = directory / "operator.sock"
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    replacement = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    listener.bind(str(endpoint))
+    endpoint.chmod(0o600)
+    listener.listen(1)
+    monkeypatch.setattr(m, "DIRECTORY", directory)
+    monkeypatch.setattr(m, "SOCKET", endpoint)
+    owner = m.InstalledHandoff()
+    owner.check = Mock()
+
+    def after_connect(_):
+        if replace_endpoint:
+            endpoint.rename(directory / "previous.sock")
+            replacement.bind(str(endpoint))
+            endpoint.chmod(0o600)
+        # The fixture sets the old access time before connect so normal Linux
+        # connect can update it without requiring an artificial timestamp change
+        # after lstat (which would also change the inode's ctime).
+        with listener.accept()[0]:
+            return os.getpid()
+
+    info = endpoint.stat()
+    os.utime(endpoint, ns=(1, info.st_mtime_ns))
+    monkeypatch.setattr(m, "peer", after_connect)
+    try:
+        if replace_endpoint:
+            with pytest.raises(ValueError, match=m.ERROR):
+                owner.connect(SimpleNamespace(check=lambda: True), {})
+            assert not owner.check.called
+        else:
+            assert owner.connect(SimpleNamespace(check=lambda: True), {}) is owner
+            assert endpoint.stat().st_atime_ns != 1
+            owner.check.assert_called_once_with()
+    finally:
+        owner.close()
+        listener.close()
+        replacement.close()

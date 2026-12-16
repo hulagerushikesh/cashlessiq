@@ -10,7 +10,7 @@ MODULES = {
 
 
 def trace(frame, event, arg):
-    module = frame.f_globals.get("__name__", "")
+    module = frame.f_globals.get("__name__") or ""
     if event == "call":
         return trace if module == "__main__" or module.startswith("ciq_api.agent_") else None
     if event == "exception" and arg[0] not in (GeneratorExit, StopIteration):
