@@ -29,10 +29,13 @@ ln -s /dev/null /etc/systemd/system/postgresql@.service
 # trusted=yes is ONLY for this local index after the independent signature/hash
 # verifier on the runner. There is no remote source and no network interface.
 printf 'deb [trusted=yes] file:/bundle ./\n' > /tmp/offline.list
-apt_opts='-o Dir::Etc::sourcelist=/tmp/offline.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=0'
+apt_opts='-o Dir::Etc::sourcelist=/tmp/offline.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=0 -o Dir::Cache::archives=/tmp/pg-package-cache'
 rm -f /var/lib/apt/lists/*Packages* /var/lib/apt/lists/*InRelease
 apt-get $apt_opts update
-cp /bundle/packages/*.deb /var/cache/apt/archives/
+# A fresh slim image need not contain /var/cache/apt/archives, and its Docker
+# cleanup hooks own that path. Use a separate disposable, explicitly owned cache.
+mkdir /tmp/pg-package-cache
+cp /bundle/packages/*.deb /tmp/pg-package-cache/
 # Prove dependency resolution with no installed-package assumptions too; do not
 # actually replace the fixture's essential OS packages.
 : > /tmp/empty-status
