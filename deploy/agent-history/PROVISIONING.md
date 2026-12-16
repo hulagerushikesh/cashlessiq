@@ -11,8 +11,10 @@ by `connection.sql`, `credential-lease.sql`, `authority.sql` and optional `witne
 `ciq_agent_history` schema. These are not application migrations. Two databases
 on one disposable CI server test SQL/restore semantics, not physical independence.
 
-Select the service, region, disk/backup retention and administrator before
-estimating charges and requesting approval. No API enablement, creation, billing
+The owner selected the small dedicated GCP option; the
+[setup and cost proposal](off-host/GCP-SETUP.md) records exact resources, estimates,
+private package delivery and the remaining offline/approval gates. Select and
+accept the administrator before provisioning. No API enablement, creation, billing
 change or paid test is authorized here. Idle storage/database services may still
 bill while the product VM is stopped. Workflow preview can remain agent-disabled.
 
@@ -136,7 +138,8 @@ The default fixture branch still places roles beside an ordinary service under
 entry MUST acquire the reviewed boundary first and pass it through every prepared
 owner; all allocator work must inherit its coordinator leaf. Never migrate work
 outside it, adopt old groups or restart an invocation. The prepared example
-references an intentionally absent coordinator and is not installed.
+references the fixed approved coordinator launcher; its installer and the
+credential-source entry are prepared, but neither unit is installed or enabled.
 
 See the [whole-attempt boundary](../../docs/architecture/agent-single-call-boundary.md)
 for exact placement, lifecycle policy, disposable real-systemd acceptance and

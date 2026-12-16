@@ -4,6 +4,12 @@ These are review inputs, not an installer or evidence of deployment. No paid
 resource, API, credential, IAM binding, login, consent or service is created.
 The agent remains disabled. Existing preview spend approvals are closed.
 
+The owner selected a small dedicated GCP history host on 16 December 2026.
+The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
+10 GiB standard disk, private-only package delivery and a first one-hour setup
+window. This is a hosting preference and prepared proposal, not spend approval;
+the verified offline dependency bundle and approval gates remain outstanding.
+
 ## Proposed small testing layout
 
 | Boundary | Prepared choice | Protection required before use |
@@ -60,7 +66,7 @@ No OAuth acquisition helper is installed by these inputs.
    general SQL-host internet ingress or silently adding a billable NAT service.
    Disable package auto-start until the protected server configuration, certificate
    and manual bounded service are accepted. CA private key remains off-host.
-4. Install `history.sql`, `connection.sql`, `authority.sql`, then `witness.sql` in a
+4. Install `history.sql`, `connection.sql`, `credential-lease.sql`, `authority.sql`, then `witness.sql` in a
    fresh private database under exclusive administration. Record original database,
    login OIDs/names and store UUID outside both backup scopes. Enroll principals
    disabled, original commands and only checkpoint open/close grants. Inspect
@@ -76,10 +82,10 @@ No OAuth acquisition helper is installed by these inputs.
    `WitnessedHistoryEngine` for every writer/recovery/host command. Acquire credentials
    without exposing them to other processes. Preserve original owner ordering and
    close witness/SQL/boundary LAST. `ProtectedSingleCallSession` prepares this
-   ownership order with lazy private material after the committed claim. The
-   example coordinator executable is still absent; the prepared broker relay
-   consumes already issued credentials. No installed entry presently joins this
-   with a live issuer. Accept real credential isolation, the receipt barrier and the full native
+   ownership order with lazy private material after the committed claim. Both
+   fixed installed entries and the delegated SQL-expiry/IAM backend are now
+   prepared; actual installation and their joined live enrollment are pending.
+   Accept real credential isolation, the receipt barrier and the full native
    journey; component fixtures are insufficient.
 7. With fictional input and no provider activation, accept actual current-object
    GET, generation AND metageneration CAS, conflict/lost ACK, missing object, OAuth
@@ -96,9 +102,10 @@ No OAuth acquisition helper is installed by these inputs.
    approved VMs early and verify their actual cloud state. Record ongoing retained
    storage and completed acceptance. A failed scenario keeps the agent inactive.
 
-Production provisioning is blocked on protected credential/launcher integration,
-exact custody selection and spend approval; no owner action is needed to complete
-offline engineering. See [the full protocol](../../../docs/architecture/agent-history-witness.md)
+Resource provisioning awaits the verified offline package bundle, exact custody/IAM
+selection and spend approval. Activation additionally requires live installed-entry
+acceptance. Prepared launcher/backend source is not a deployed service. See
+[the full protocol](../../../docs/architecture/agent-history-witness.md)
 and [deployment gates](../PROVISIONING.md).
 
 Primary references: [GCS permissions](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/insert),
