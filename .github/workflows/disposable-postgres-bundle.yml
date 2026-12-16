@@ -29,6 +29,7 @@ jobs:
             --mount "type=bind,src=$PWD/scripts/package_agent_postgres.py,dst=/builder.py,readonly" \
             --mount "type=bind,src=$PWD/output/agent-postgres-work,dst=/work" \
             "$base_image" sh -ec '
+              export DEBIAN_FRONTEND=noninteractive
               apt-get update -o APT::Update::Error-Mode=any
               apt-get install -y --no-install-recommends python3 curl gnupg ca-certificates
               python3 /builder.py build /work/bundle --revision "$GITHUB_SHA" --base-image "$BASE_IMAGE" || {
@@ -37,6 +38,13 @@ jobs:
               }
             '
           sudo chown -R "$(id -u):$(id -g)" output/agent-postgres-work
+      - name: Show only public package diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          for log in output/agent-postgres-work/bundle/evidence/apt-*.log; do
+            if test -f "$log"; then sudo tail -n 35 "$log"; fi
+          done
       - name: Independently verify archive authentication and refuse tampering
         timeout-minutes: 2
         shell: bash

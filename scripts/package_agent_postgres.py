@@ -44,6 +44,8 @@ def digest(data):
 
 
 def run(*args, **kwargs):
+    # Public, fixed packaging commands only; no credentials in this program.
+    print(f"RUN: {Path(args[0]).name}", flush=True)
     return subprocess.run(args, check=True, timeout=240, **kwargs)
 
 
@@ -85,7 +87,9 @@ def signed_index(directory, source, keyring):
     index = (directory / f"{name}.Packages").read_bytes()
     entries = [line.split() for line in values[0]["SHA256"].splitlines() if line.strip()]
     require([digest(index), str(len(index)), "main/binary-amd64/Packages"] in entries)
-    return list(paragraphs(index))
+    result = list(paragraphs(index))
+    print(f"PASS: signed {name} index, {len(result)} stanzas", flush=True)
+    return result
 
 
 def inventory(directory):
@@ -113,6 +117,7 @@ def resolution_roots(metadata):
 
 
 def verify(directory, expected, debian_keyring=DEBIAN_KEYRING):
+    print("VERIFY: manifest, inventory and signed archive chain", flush=True)
     require(re.fullmatch(r"[0-9a-f]{64}", expected) and not directory.is_symlink())
     raw = (directory / "manifest.json").read_bytes()
     require(digest(raw) == expected)
@@ -173,6 +178,7 @@ def build(directory, revision, base_image):
             and re.fullmatch(r"[0-9a-f]{40}", revision)
             and re.fullmatch(r"debian@sha256:[0-9a-f]{64}", base_image))
     directory.mkdir()  # Never merge or adopt a previous artifact.
+    print("BUILD: disposable Debian 12 amd64 guard accepted", flush=True)
     evidence = directory / "evidence"
     evidence.mkdir()
     packages = directory / "packages"
@@ -215,6 +221,7 @@ def build(directory, revision, base_image):
         metadata.extend(signed_index(evidence, source, key))
     shutil.copyfile(DEBIAN_KEYRING, evidence / "debian-archive-keyring.gpg")
     roots = resolution_roots(metadata)
+    print(f"BUILD: empty-status solve, {len(roots)} roots", flush=True)
     (directory / "roots.txt").write_text("\n".join(roots)+"\n")
     empty = directory.parent / "empty-dpkg-status"
     empty.write_bytes(b"")
@@ -226,6 +233,7 @@ def build(directory, revision, base_image):
     # Keep no lock/partial content or arbitrary installed builder files.
     shutil.rmtree(packages / "partial", ignore_errors=True)
     (packages / "lock").unlink(missing_ok=True)
+    print(f"BUILD: {len(list(packages.glob('*.deb')))} package downloads complete", flush=True)
     records, local_index = [], []
     for path in sorted(packages.glob("*.deb")):
         raw = path.read_bytes()
