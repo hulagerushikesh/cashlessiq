@@ -48,8 +48,11 @@ def main():
         assert host["Memory"] == host["MemorySwap"] == 512 * 1024**2
         assert host["NanoCpus"] == 10**9 and host["PidsLimit"] == 64
         deadline = monotonic() + 30
-        while run("docker", "exec", identifier, "pg_isready", "-U", "postgres",
-                  check=False).returncode:
+        # The official entrypoint briefly starts an init-only server and then
+        # stops it. Accept only the final exec'd PID 1, not that temporary socket.
+        while (run("docker", "exec", identifier, "cat", "/proc/1/comm").stdout.strip()
+               != "postgres" or run("docker", "exec", identifier, "pg_isready", "-U", "postgres",
+                                    check=False).returncode):
             state = json.loads(run("docker", "inspect", identifier).stdout)[0]["State"]
             assert state["Running"], "disposable PostgreSQL exited before readiness"
             assert monotonic() < deadline
@@ -60,7 +63,9 @@ def main():
                          "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database,
                          input=raw, check=False)
             if check and result.returncode:
-                raise RuntimeError("Public fixture SQL failed; no database diagnostics exported")
+                # Exclusively this guarded, public dummy container; no owner data
+                # or real credential can reach it. Preserve useful CI diagnostics.
+                raise RuntimeError("Public fixture SQL failed: " + result.stderr[:2000])
             return result
 
         sql("CREATE DATABASE ciq_history;", database="postgres")
