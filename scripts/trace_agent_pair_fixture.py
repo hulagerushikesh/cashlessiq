@@ -1,0 +1,26 @@
+"""Public fixture diagnostics only. Outputs code coordinates, never exception text."""
+
+import runpy
+import sys
+
+MODULES = {
+    "source": "ciq_api.agent_installed_operator",
+    "coordinator": "ciq_api.agent_single_call_installed",
+}
+
+
+def trace(frame, event, arg):
+    module = frame.f_globals.get("__name__", "")
+    if event == "call":
+        return trace if module == "__main__" or module.startswith("ciq_api.agent_") else None
+    if event == "exception" and arg[0] not in (GeneratorExit, StopIteration):
+        name = frame.f_code.co_filename.rsplit("/", 1)[-1]
+        print(f"{name}:{frame.f_lineno}:{arg[0].__name__}", file=sys.stderr, flush=True)
+    return trace
+
+
+if __name__ == "__main__":
+    selected = MODULES[sys.argv[1]]
+    sys.argv = [selected]
+    sys.settrace(trace)
+    runpy.run_module(selected, run_name="__main__", alter_sys=True)

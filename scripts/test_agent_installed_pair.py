@@ -351,7 +351,7 @@ def state(unit):
     return dict(line.split("=", 1) for line in data.splitlines())
 
 
-def unit(name, namespace, hosts, fifo=None):
+def unit(name, namespace, hosts, fifo=None, diagnostic=None):
     path = Path("/run/systemd/system") / name
     content = UNIT_TEMPLATE.read_text()
     if fifo is not None:
@@ -360,6 +360,14 @@ def unit(name, namespace, hosts, fifo=None):
             "ExecStart=/opt/cashlessiq-agent/approved-credential-source",
         )
         content = content.replace("StandardInput=null", f"StandardInput=file:{fifo}")
+    if diagnostic is not None:
+        entry = "approved-credential-source" if fifo is not None else "approved-coordinator"
+        role = "source" if fifo is not None else "coordinator"
+        probe = ROOT / "scripts/trace_agent_pair_fixture.py"
+        content = content.replace(
+            f"ExecStart={INSTALL}/{entry}", f"ExecStart={RUNTIME_PYTHON} -I -B {probe} {role}"
+        )
+        content = content.replace("StandardError=null", f"StandardError=file:{diagnostic}")
     content += f"\nNetworkNamespacePath={namespace}\nBindReadOnlyPaths={hosts}:/etc/hosts\n"
     write(path, content.encode(), mode=0o644)
     return path
@@ -468,7 +476,20 @@ def fake_services(leaf, key, events, expected):
     return server, thread
 
 
-def scenario(mode, identifier, store, directory, namespace, hosts, ca, record, events, expected):
+def scenario(
+    mode,
+    identifier,
+    store,
+    directory,
+    namespace,
+    hosts,
+    ca,
+    record,
+    events,
+    expected,
+    *,
+    diagnostic=False,
+):
     from dataclasses import asdict
     from uuid import UUID
 
@@ -537,9 +558,14 @@ def scenario(mode, identifier, store, directory, namespace, hosts, ca, record, e
     fifo = directory / (mode + ".fifo")
     os.mkfifo(fifo, mode=0o600)
     paths = []
+    trace_paths = [directory / (name + ".trace") for name in (source, coordinator)]
     try:
-        paths.append(unit(source, namespace, hosts, fifo))
-        paths.append(unit(coordinator, namespace, hosts))
+        paths.append(
+            unit(source, namespace, hosts, fifo, diagnostic=trace_paths[0] if diagnostic else None)
+        )
+        paths.append(
+            unit(coordinator, namespace, hosts, diagnostic=trace_paths[1] if diagnostic else None)
+        )
         systemctl("daemon-reload")
         systemctl("start", "--no-block", source)
         feed(fifo, json.dumps(payload).encode())
@@ -572,7 +598,10 @@ def scenario(mode, identifier, store, directory, namespace, hosts, ca, record, e
             assert b"user=ciq_pair_" not in tail
         assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.attempt;") == "0"
         assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "0"
-        print(f"PASS: original installed pair {mode}; both units and socket retired", flush=True)
+        if not diagnostic:
+            print(
+                f"PASS: original installed pair {mode}; both units and socket retired", flush=True
+            )
     finally:
         for name, path in zip((source, coordinator)[: len(paths)], paths, strict=True):
             run("/usr/bin/systemctl", "stop", name)
@@ -587,6 +616,14 @@ def scenario(mode, identifier, store, directory, namespace, hosts, ca, record, e
         systemctl("daemon-reload")
         (ETC / "single-call.json").unlink(missing_ok=True)
         fifo.unlink(missing_ok=True)
+        if diagnostic:
+            for role, path in zip(("source", "coordinator"), trace_paths, strict=True):
+                if path.is_file():
+                    print(
+                        f"Diagnostic-only {role} exception coordinates:\n"
+                        + "\n".join(path.read_text().splitlines()[-35:]),
+                        flush=True,
+                    )
 
 
 def inside(identifier, namespace, directory, record):
@@ -607,9 +644,28 @@ def inside(identifier, namespace, directory, record):
     server, thread = fake_services(leaf, key, events, expected)
     try:
         for mode in ("missing-witness", "wrong-expiry", "wrong-invocation"):
-            scenario(
-                mode, identifier, store, directory, namespace, hosts, ca, raw, events, expected
-            )
+            try:
+                scenario(
+                    mode, identifier, store, directory, namespace, hosts, ca, raw, events, expected
+                )
+            except (AssertionError, RuntimeError):
+                try:
+                    scenario(
+                        mode,
+                        identifier,
+                        store,
+                        directory,
+                        namespace,
+                        hosts,
+                        ca,
+                        raw,
+                        events,
+                        expected,
+                        diagnostic=True,
+                    )
+                except (AssertionError, RuntimeError) as failure:
+                    print(f"Diagnostic-only result: {failure}", flush=True)
+                raise
     finally:
         server.shutdown()
         thread.join(timeout=3)
