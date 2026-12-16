@@ -237,11 +237,12 @@ def build(directory, revision, base_image):
     records, local_index = [], []
     for path in sorted(packages.glob("*.deb")):
         raw = path.read_bytes()
+        sha256, size = digest(raw), str(len(raw))
         fields = run("dpkg-deb", "-f", str(path), "Package", "Version", "Architecture",
                      capture_output=True).stdout.decode()
         control = dict(line.split(": ", 1) for line in fields.strip().splitlines())
-        matches = [p for p in metadata if p.get("SHA256") == digest(raw)
-                   and p.get("Size") == str(len(raw)) and all(
+        matches = [p for p in metadata if p.get("SHA256") == sha256
+                   and p.get("Size") == size and all(
                        p.get(k) == control[k] for k in ("Package", "Version", "Architecture"))]
         require(matches)
         filename = "packages/" + path.name
