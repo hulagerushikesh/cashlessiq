@@ -1,5 +1,39 @@
 # Authenticated SQL/IAM and installed runtime: staged test preparation
 
+## 17 December 2026 GCP attempt
+
+The owner approved one start of each existing VM at the estimated $0.03, with
+30 minutes per VM as the upper limit. Both GCE STOP policies were read back at
+1,800 seconds. Both guests came up through IAP and received their reviewed
+staging bundles. The execution host exited during readiness and the live probe
+did not start. The readiness wrapper kept only a generic failure, so the exact
+check is still unknown. The history service was confirmed stopped with its
+original configuration intact. Verify the history schema over the local socket
+against its original identity and pinned function bodies before choosing whether
+to apply the inactive alignment. Treat either schema as unverified until then.
+
+The SQL firewall rule stayed disabled. The original selected witness name did
+not match the installed runtime's object path. The session temporarily switched
+the same exact-object condition to one synthetic runtime-shaped path with a
+time limit. The bucket stayed empty, the original bucket and witness policies
+were restored, and the test delegator was disabled and its binding removed.
+No test SQL passwords, witness token or checkpoint were issued. Production
+activation and provider dispatch remain disabled.
+
+GCE confirmed both VMs terminated with no external IP. The app VM ran 111.795
+seconds and the history VM 234.617 seconds, including shutdown. The modeled
+VM/IPv4 usage was about $0.0012 before operations, transfer, logs or tax.
+Retained storage is separate. The local STOP confirmation loop expired before
+the history VM's GCE shutdown completed. A subsequent readback confirmed STOP.
+Private receipts are under ignored `output/agent-auth-live/20261217/`.
+
+The approved start window is closed. Before requesting another start, stage the
+named guest readiness checks and a read-only post-alignment audit. Save both
+guests' per-step results, and allow the STOP observer to follow an already
+submitted shutdown until the control plane reports completion.
+
+## 16 December 2026 staged preparation
+
 Prepared 16 December 2026. **Preparation only. Both VMs remain stopped.** The
 first history-host setup approval is closed. Nothing here authorizes a start,
 IAM change, credential issuance, consent, provider call, build or larger VM.
