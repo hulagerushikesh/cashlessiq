@@ -7,7 +7,7 @@ Product preview approval does not authorize a separate service's charges.
 
 The prepared PostgreSQL 17 backend needs a separately administered server outside
 the execution VM and product backup/restore scope. Install `history.sql` followed
-by `connection.sql`, `authority.sql` and optional `witness.sql` using the same NOLOGIN owner and fixed
+by `connection.sql`, `credential-lease.sql`, `authority.sql` and optional `witness.sql` using the same NOLOGIN owner and fixed
 `ciq_agent_history` schema. These are not application migrations. Two databases
 on one disposable CI server test SQL/restore semantics, not physical independence.
 
@@ -35,7 +35,10 @@ private plans in Git, build arguments, artifacts or application logs.
    recovery and host. Grant only CONNECT, schema USAGE and corresponding commands:
    writer append; recovery fence/latest; host host. No tables, internal functions,
    owner membership, DDL or TEMP. Each login also needs EXECUTE on
-   `connection(uuid,text,text)`. Only the independent administrator enables consent.
+   `connection(uuid,text,text)` and `credential_lease(uuid,text,text,bigint)`.
+   The separate administrator pre-issues passwords with the same exact whole-second
+   VALID UNTIL; the delegated backend verifies but cannot administer these roles.
+   Only the independent administrator enables consent.
 4. Require reviewed `hostssl ... scram-sha-256` login rules and explicit
    `hostnossl ... reject` rules before generic host rules for every admitted
    channel/address. Validate effective HBA rules and reject plaintext logins.
@@ -80,8 +83,11 @@ private plans in Git, build arguments, artifacts or application logs.
 See PostgreSQL [TLS options](https://www.postgresql.org/docs/17/libpq-connect.html)
 and [parameter logging](https://www.postgresql.org/docs/17/runtime-config-logging.html),
 and psycopg's [connection timeout implementation](https://github.com/psycopg/psycopg/blob/3.2.13/psycopg/psycopg/conninfo.py).
-The connection creator is prepared. Credential delivery/rotation, live endpoint
-enrollment, network policy, latestness authority and server provisioning are pending.
+The connector, fixed installed-entry source, sealed credential delivery and delegated
+backend are prepared. Password issuance remains a separate administrator operation.
+Live endpoint/IAM enrollment, network policy, actual installation, latestness
+acceptance and server provisioning are pending; see the
+[installed launcher contract](../../docs/architecture/agent-installed-launcher.md).
 
 The [prepared outside witness](../../docs/architecture/agent-history-witness.md)
 adds a reserve-before-SQL checkpoint and changes the SQL cursor on every command,

@@ -7,7 +7,6 @@ are serialized under an external process deadline, including connect and close.
 
 import hashlib
 import ipaddress
-import os
 import re
 import secrets
 import sys
@@ -16,6 +15,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from ciq_api import agent_linux_seals as fcntl
+from ciq_api.agent_linux_abi import os
 from ciq_api.agent_single_call_history_store import exact
 
 ERROR = "single_call_history_connection_unavailable"

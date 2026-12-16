@@ -40,8 +40,10 @@ object-level condition/binding and validate permissions against the live API.
 The sealed-descriptor consumer and inactive root composition are prepared in
 [the protected entry contract](../../../docs/architecture/agent-protected-entry.md).
 Owned authenticated broker launch/delivery/retirement and the receipt history
-barrier are prepared, but the live credential issuer and installed coordinator
-remain absent. Issuance must not use a broadly reachable metadata identity, product-restored files,
+barrier are prepared. The [fixed inactive launcher and delegated backend](../../../docs/architecture/agent-installed-launcher.md)
+now provide source for protected enrollment, sealed handoff, SQL expiry verification
+and explicit IAM token minting. Actual installation, live identities, accepted host
+custody and off-host acceptance remain pending. Issuance must not use a broadly reachable metadata identity, product-restored files,
 environment variables, command arguments, static user-managed keys or CI secrets.
 No OAuth acquisition helper is installed by these inputs.
 

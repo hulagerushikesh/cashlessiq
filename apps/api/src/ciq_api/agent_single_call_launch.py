@@ -8,14 +8,14 @@ required; this object does not replace original application-cgroup cleanup.
 
 import array
 import errno
-import os
-import signal
 import socket
 import stat
 import struct
 import sys
 from contextlib import suppress
 from dataclasses import dataclass
+
+from ciq_api.agent_linux_abi import os, signal
 
 ERROR = "single_call_launch_unavailable"
 READY = b"single_call_waiter_ready\n"

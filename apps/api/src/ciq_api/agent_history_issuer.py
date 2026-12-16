@@ -8,7 +8,6 @@ no environment, file, metadata identity, SDK discovery or refresh fallback exist
 
 import hashlib
 import math
-import os
 import sys
 import time
 from dataclasses import dataclass
@@ -23,6 +22,7 @@ from ciq_api.agent_history_broker import binding
 from ciq_api.agent_history_broker_runner import _sealed
 from ciq_api.agent_history_credentials import CHANNELS, MAX_BYTES, credential_document
 from ciq_api.agent_history_witness import digest
+from ciq_api.agent_linux_abi import os
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
 
 ERROR = "single_call_history_issuer_unavailable"

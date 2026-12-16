@@ -11,7 +11,6 @@ The protected launcher may instead pass --fds followed by three distinct public
 descriptor numbers; the runner remaps ONLY those inherited handles to slots 3-5.
 """
 
-import os
 import resource
 import signal
 import socket
@@ -21,6 +20,7 @@ from contextlib import suppress
 
 from ciq_api import agent_history_broker as broker
 from ciq_api import agent_linux_seals as fcntl
+from ciq_api.agent_linux_abi import os
 from ciq_api.agent_single_call_boundary import POLICY, manager, membership
 
 ERROR = b"single_call_history_broker_unavailable\n"

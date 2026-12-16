@@ -8,7 +8,6 @@ Root peer identity authenticates custody, not owner consent or OS provenance.
 import array
 import hashlib
 import json
-import os
 import select
 import socket
 import stat
@@ -23,6 +22,7 @@ from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_issuer import _publish
 from ciq_api.agent_history_live_backend import DelegatedCredentialBootstrap
 from ciq_api.agent_installed_enrollment import identity
+from ciq_api.agent_linux_abi import os
 from ciq_api.agent_private_file import unique
 from ciq_api.agent_single_call_boundary import POLICY, manager, read_path
 

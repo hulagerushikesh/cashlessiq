@@ -7,10 +7,8 @@ current isolated interpreter, whose installation/loader must be independently
 accepted. No caller-selected command, path, environment or service discovery.
 """
 
-import os
 import re
 import select
-import signal
 import socket
 import subprocess
 import sys
@@ -22,6 +20,7 @@ from ciq_api import agent_history_broker as broker
 from ciq_api import agent_linux_seals as fcntl
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_broker_runner import _sealed
+from ciq_api.agent_linux_abi import os, signal
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
 
 ERROR = "single_call_history_broker_launch_unavailable"

@@ -19,10 +19,15 @@ isolated mode and disable bytecode writes. The scripts are required runtime
 inventory entries. Previous four-root runtime records must be regenerated and
 independently reviewed; a missing or modified launcher is rejected. Installation
 refuses existing destinations, never repairs a partial install, and never starts,
-enables or reloads a unit. The pinned portable interpreter omits some Linux `fcntl` constant names. The
-seal adapter uses the documented Linux UAPI values and actual kernel operations;
-it never substitutes a software seal. The package job exercises sealed memory
-and original pidfd operations using that installed interpreter.
+enables or reloads a unit. The pinned portable interpreter omits newer Linux seal, memfd and pidfd Python
+interfaces. A fixed Linux x86-64 ABI adapter uses actual kernel syscalls through
+the accepted host's fixed libc, and the documented UAPI seal command values.
+There is one implementation; unsupported hosts and kernel errors deny without
+retry. There is no temporary-file, software-seal or numeric-PID signaling fallback.
+The package job exercises real sealed memory, original pidfd signaling with signal
+zero, and waitid of its original public dummy child using the installed interpreter.
+The actual joined Linux fixtures also use this adapter. OS/libc provenance remains
+an independent deployment prerequisite.
 The runtime must subsequently be on an actual read-only
 filesystem and mount, as required by the existing runtime gate.
 

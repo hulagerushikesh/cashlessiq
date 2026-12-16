@@ -183,9 +183,9 @@ def main():
         # Verify the actual pinned interpreter's kernel APIs, not the CI runner's
         # Python build. Public dummy descriptors only; no credentials or units.
         code = """
-import os, signal, socket
-required = ((os, ('memfd_create', 'MFD_CLOEXEC', 'MFD_ALLOW_SEALING', 'pidfd_open', 'P_PIDFD')),
-            (signal, ('pidfd_send_signal',)), (socket, ('MSG_CMSG_CLOEXEC',)))
+import socket, subprocess, sys
+from ciq_api.agent_linux_abi import os, signal
+required = ((socket, ('MSG_CMSG_CLOEXEC',)),)
 missing = [name for module, names in required for name in names if not hasattr(module, name)]
 if missing:
     print('MISSING:'+','.join(missing))
@@ -197,6 +197,16 @@ if read_sealed(fd) != {'dummy':'public'}: raise SystemExit(2)
 pidfd = os.pidfd_open(os.getpid(), 0)
 try:
     signal.pidfd_send_signal(pidfd, 0)
+finally:
+    os.close(pidfd)
+child = subprocess.Popen([sys.executable, '-I', '-B', '-c', 'raise SystemExit(0)'],
+    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    env={'LANG':'C.UTF-8'}, cwd='/')
+pidfd = os.pidfd_open(child.pid, 0)
+try:
+    result = os.waitid(os.P_PIDFD, pidfd, os.WEXITED)
+    if result.si_pid != child.pid or result.si_status != 0: raise SystemExit(3)
+    child.returncode = 0  # Original child reaped by original pidfd, no PID reaping.
 finally:
     os.close(pidfd)
 """

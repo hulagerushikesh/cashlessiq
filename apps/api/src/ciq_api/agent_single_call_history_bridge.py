@@ -6,7 +6,6 @@ BEFORE either receipt ACK. Polling is serialized with host supervision; no worke
 thread, fallback, journal provisioning, reconnect/retry or activation is supplied.
 """
 
-import os
 import re
 import secrets
 import select
@@ -23,6 +22,7 @@ from ciq_api import agent_single_call_recovery as recovery
 from ciq_api.agent_contracts import Digest, ImmutableContract
 from ciq_api.agent_history_broker import peer_alive
 from ciq_api.agent_history_witness import WitnessedHistoryEngine
+from ciq_api.agent_linux_abi import os
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary, read_path
 from ciq_api.agent_single_call_history_files import capture_single_call_history
 from ciq_api.agent_single_call_history_store import append_single_call_history, inputs
