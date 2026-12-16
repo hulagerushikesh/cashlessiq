@@ -37,6 +37,44 @@ package job. The accepted native/runtime artifacts came from the *Debian*
 package job. Preserve the original CI log and metadata beside the verified files.
 The CI inventory is an expected installed-byte baseline, not host attestation.
 
+### Paired-launcher release for the next host rehearsal
+
+The first paired run exposed a socket identity error in the original wheel. Linux
+updated the Unix socket's access time during connect, and comparing the full
+`stat_result` denied the coordinator before SQL. Revision `71ee956` compares the
+original device, inode, mode, ownership, link count, size and nanosecond mutation
+timestamps while excluding access time. The test still rejects endpoint replacement.
+The original release remains historical evidence for the first installation and
+namespace correction. Select the successor explicitly for paired execution.
+
+The [successor Debian package job](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49871481367/job/153682571809)
+published the four public artifacts now saved under ignored
+`output/agent-auth-preparation/20261216-pair-fix/`. The fixed pins and selection are
+in `scripts.verify_agent_acceptance_artifacts`. The native ELF and PostgreSQL SQL
+templates are unchanged. The wheel, runtime inventory, native manifest and package
+revision differ. Verify the successor as a complete set before target installation.
+
+```sh
+python3 -m scripts.verify_agent_acceptance_artifacts --release pair-fix \
+  output/agent-auth-preparation/20261216-pair-fix
+```
+
+The [paired fixture](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49872927178)
+ran the unchanged successor entries under separate bounded PID 1 units. It used
+real PostgreSQL 17 TLS/SCRAM and three exact lease proofs. The local HTTPS IAM
+stub received one mint request before the exact object lookup, and the missing
+object caused quarantine before host claim or material access. The wrong expiry
+and substituted source invocation each denied before the IAM request. The fourth
+case committed a synthetic host claim with an independent witness update, then
+delivered deliberately invalid custody material through the second sealed handoff.
+The coordinator refused that material before journal access and committed the
+retirement fence. The signed-in source completed its original unit successfully,
+as shown by the PID 1 journal for the exact invocation. Both unit cgroups, the
+socket, the temporary database and installed bytes were retired. The network
+namespace contained only loopback and the cloud-shaped hostnames resolved to the
+disposable HTTPS stub inside the fixture units. Provider dispatch, publication
+and physical recovery still need separate tests.
+
 The [offline installation rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49867335599)
 used the four original artifacts in a disconnected Debian 12 container. The fresh
 installation matched the pinned six-root record before and after the native
@@ -94,7 +132,7 @@ There is no automatic second start if preparation or a test fails.
 | --- | --- |
 | 1 | Read back original instance/disk identities, private addresses, timers, effective firewall/IAM and retained receipts. Check actual execution-host Debian/libc/Python tools, free RAM/disk, current boot, OS Login, no swap/dumps and cgroup v2/controllers. Detect auto-started preview containers/tunnel; stop them during this test and verify headroom before adding the accepted runtime. Do not reinstall the existing preview or silently change its OS/packages. |
 | 2 | Start the manual socket-only history service, perform the guarded namespace correction and compare all original OIDs/ACLs. Preserve the disabled/empty state. No network opening precedes this check. |
-| 3 | Transfer only the four verified public runtime artifacts and reviewed installer sources through IAP. Use the inactive interpreter/wheel, native and launcher installers in order; reject occupied/partial paths. Verify the six-root runtime against the original CI record, then verify both the exact `/opt/cashlessiq-agent` mount and its backing filesystem are read-only. The CI fixture used temporary memory-backed storage. Verify target memory headroom before selecting that method for GCP. No credentials or activation configuration in artifact inputs. A mismatch is a stop, not a newly captured self-approved baseline. |
+| 3 | Transfer only the four verified `pair-fix` runtime artifacts and reviewed installer sources through IAP. Use the inactive interpreter/wheel, native and launcher installers in order; reject occupied/partial paths. Verify the six-root runtime against the pinned successor CI record, then verify both the exact `/opt/cashlessiq-agent` mount and its backing filesystem are read-only. The CI fixture used temporary memory-backed storage. Verify target memory headroom before selecting that method for GCP. No credentials or activation configuration in artifact inputs. A mismatch is a stop, not a newly captured self-approved baseline. |
 | 4 | Recheck CA/server identity and validity (current server certificate expires 15 January 2027). Bind SQL only to its enrolled private IPv4; allow only the reverified coordinator `/32`. Add exactly three database/login hostssl SCRAM rules before explicit defaults; retain plaintext rejection. Prove effective HBA and that public/IAP/subnet-wide SQL access remains absent. |
 | 5 | Create a dedicated **delegator** service account with no VM attachment, keys, GCS or SQL access. Grant it getAccessToken only on the witness service account. Permit the protected owner to mint a short-lived delegator token on that delegator only. This extra IAM preparation is part of the future approval request, not executed now. Do not deliver the owner's broad administrator token into a runtime capsule. Recheck inherited roles and preserve the existing build-binding witness exclusion. |
 | 6 | Separately pre-issue three distinct passwords with one exact whole-second VALID UNTIL, leaving 45–120 seconds at verification. Secrets stay in protected memory/private encrypted stdin: no argv/env/files/chat/logs, ADC, VM metadata, static key or refresh. Temporarily admit only the selected installation/principals for identity/expiry proofs; **no attempt or consent**. Use the accepted connector and backend under a fresh original externally bounded unit, not arbitrary psql/owner fallback. |
@@ -126,7 +164,7 @@ the diagnostic head into ready or use an IAM propagation delay as retirement pro
 ## Full installed journey and recovery: later gate, prepared scope
 
 Before a later paid runtime session, finish and pass a disposable fixture that
-uses the **unchanged four accepted artifacts and two fixed entries**. The old
+uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
 Required fixture preparation is explicit:
 
