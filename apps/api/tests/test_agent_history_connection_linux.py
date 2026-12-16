@@ -24,6 +24,7 @@ import re
 import subprocess
 import time
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -330,3 +331,70 @@ def test_actual_authority_lifecycle_through_authenticated_host_connection(tls, a
         assert claim.admit(s.pin) == "denied"
     finally:
         engine.close()
+
+
+@pytest.mark.parametrize("remaining,offset", [(90, 0), (90, 1), (None, 0), (600, 0), (20, 0)])
+def test_server_verified_exact_password_expiry_without_role_management(
+    connected, remaining, offset
+):
+    c = connected
+    expires = int(time.time()) + (remaining or 90)
+    package = PACKAGE.with_name("credential-lease.sql")
+    with c.s.admin.begin() as db:
+        raw = db.connection.driver_connection
+        raw.execute(
+            sql.SQL(package.read_text()).format(
+                owner=sql.Identifier(c.s.owner), history=sql.Identifier("ciq_agent_history")
+            )
+        )
+        raw.execute(
+            sql.SQL(
+                "GRANT EXECUTE ON FUNCTION "
+                "ciq_agent_history.credential_lease(uuid,text,text,bigint) TO {}"
+            ).format(sql.Identifier(c.profile.login_name))
+        )
+    with c.tls.root.begin() as db:
+        raw = db.connection.driver_connection
+        raw.execute(
+            sql.SQL("ALTER ROLE {} VALID UNTIL {}").format(
+                sql.Identifier(c.profile.login_name),
+                sql.Literal(
+                    "infinity" if remaining is None else datetime.fromtimestamp(expires, UTC)
+                ),
+            )
+        )
+    engine = c.prepare()
+    try:
+        if remaining == 90 and offset == 0:
+            with engine.begin() as db:
+                answer = db.scalar(
+                    text("SELECT ciq_agent_history.credential_lease(:s,:c,:n,:e)"),
+                    dict(s=c.s.store_id, c="writer", n="a" * 64, e=expires),
+                )
+                assert answer == {
+                    "protocol": "single-call-history-credential-lease-v1",
+                    "store_id": str(c.s.store_id),
+                    "channel": "writer",
+                    "nonce": "a" * 64,
+                    "database_oid": c.profile.database_oid,
+                    "database_name": c.profile.database_name,
+                    "login_oid": c.profile.login_oid,
+                    "login_name": c.profile.login_name,
+                    "activation": "disabled",
+                    "dispatch_allowed": False,
+                    "expires_at": expires,
+                }
+        else:
+            with pytest.raises(ValueError), engine.begin() as db:
+                db.scalar(
+                    text("SELECT ciq_agent_history.credential_lease(:s,:c,:n,:e)"),
+                    dict(s=c.s.store_id, c="writer", n="a" * 64, e=expires + offset),
+                )
+    finally:
+        # Test-only administrator restores this disposable fixture login.
+        with c.tls.root.begin() as db:
+            db.connection.driver_connection.execute(
+                sql.SQL("ALTER ROLE {} VALID UNTIL 'infinity'").format(
+                    sql.Identifier(c.profile.login_name)
+                )
+            )
