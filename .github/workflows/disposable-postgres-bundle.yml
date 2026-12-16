@@ -1,0 +1,124 @@
+name: Offline PostgreSQL 17 bundle
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-postgres:
+    # Public standard runner only. Docker runs here, never on the owner's Mac.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve immutable Debian 12 amd64 fixture and prepare public bundle
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 debian:bookworm-slim
+          base_image="$(docker image inspect debian:bookworm-slim --format '{{index .RepoDigests 0}}')"
+          test "$(docker image inspect "$base_image" --format '{{.Architecture}}')" = amd64
+          printf '%s\n' "$base_image" > "$RUNNER_TEMP/postgres-base-image"
+          mkdir -p output/agent-postgres-work
+          docker run --rm --platform linux/amd64 --memory 1536m --memory-swap 1536m \
+            --cpus 2 --pids-limit 128 --restart no \
+            -e GITHUB_ACTIONS=true -e GITHUB_REPOSITORY -e CIQ_POSTGRES_BUNDLE_BUILD=1 \
+            -e GITHUB_SHA -e "BASE_IMAGE=$base_image" \
+            --mount "type=bind,src=$PWD/scripts/package_agent_postgres.py,dst=/builder.py,readonly" \
+            --mount "type=bind,src=$PWD/output/agent-postgres-work,dst=/work" \
+            "$base_image" sh -ec '
+              apt-get update -o APT::Update::Error-Mode=any
+              apt-get install -y --no-install-recommends python3 curl gnupg ca-certificates
+              python3 /builder.py build /work/bundle --revision "$GITHUB_SHA" --base-image "$BASE_IMAGE"
+            '
+          sudo chown -R "$(id -u):$(id -g)" output/agent-postgres-work
+      - name: Independently verify archive authentication and refuse tampering
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq -o APT::Update::Error-Mode=any
+          sudo apt-get install -y --no-install-recommends debian-archive-keyring gpgv
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from scripts import package_agent_postgres as package
+          directory = Path('output/agent-postgres-work/bundle')
+          expected = hashlib.sha256((directory/'manifest.json').read_bytes()).hexdigest()
+          # This Ubuntu runner's independently installed Debian keyring is used
+          # below, not a trust anchor accepted merely because it was in the zip.
+          package.verify(directory, expected)
+          manifest = json.loads((directory/'manifest.json').read_bytes())
+          first = directory/manifest['packages'][0]['file']
+          original = first.read_bytes()
+          try:
+              first.write_bytes(original + b'corruption')
+              try:
+                  package.verify(directory, expected)
+              except ValueError:
+                  print('PASS: changed package refused before installation')
+              else:
+                  raise SystemExit('Corrupted package accepted')
+          finally:
+              first.write_bytes(original)
+          Path('output/postgres-manifest.sha256').write_text(expected+'\n')
+          rendered = Path('output/postgres-probe-schemas')
+          rendered.mkdir()
+          for name in ('history','connection','credential-lease','authority','witness'):
+              text = (Path('deploy/agent-history')/(name+'.sql')).read_text()
+              (rendered/(name+'.sql')).write_text(text.format(owner='ciq_probe_owner',history='ciq_probe_history'))
+          PY
+      - name: Install and run only in fresh network-disconnected Debian
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_image="$(cat "$RUNNER_TEMP/postgres-base-image")"
+          bundle="$PWD/output/agent-postgres-work/bundle"
+          server_version="$(python3 -c 'import json,sys; print(next(p["version"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"]=="postgresql-17"))' "$bundle/manifest.json")"
+          client_version="$(python3 -c 'import json,sys; print(next(p["version"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"]=="postgresql-client-17"))' "$bundle/manifest.json")"
+          docker run --rm --platform linux/amd64 --network none \
+            --memory 1g --memory-swap 1g --cpus 1 --pids-limit 128 --restart no \
+            -e GITHUB_ACTIONS=true -e GITHUB_REPOSITORY -e CIQ_POSTGRES_OFFLINE_TEST=1 \
+            -e "PG_SERVER_VERSION=$server_version" -e "PG_CLIENT_VERSION=$client_version" \
+            --mount "type=bind,src=$bundle,dst=/bundle,readonly" \
+            --mount "type=bind,src=$PWD/scripts/test_agent_postgres_offline.sh,dst=/probe.sh,readonly" \
+            --mount "type=bind,src=$PWD/output/postgres-probe-schemas,dst=/schemas,readonly" \
+            "$base_image" sh /probe.sh | tee output/postgres-offline-test.log
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path('output/agent-postgres-work/bundle')
+          manifest = json.loads((root/'manifest.json').read_bytes())
+          receipt = {
+              'schema': 'ciq-postgres-offline-acceptance-v1',
+              'source_revision': os.environ['GITHUB_SHA'],
+              'run_url': f'https://github.com/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'manifest_sha256': hashlib.sha256((root/'manifest.json').read_bytes()).hexdigest(),
+              'ci_base_image': manifest['ci_base_image'],
+              'package_count': len(manifest['packages']),
+              'package_bytes': sum(v['size'] for k,v in manifest['files'].items() if k.startswith('packages/')),
+              'network': 'none', 'automatic_cluster_created': False,
+              'five_sql_schemas': True, 'manual_server_stopped': True,
+              'target_gce_image_tested': False, 'production_tls_iam_accepted': False,
+          }
+          Path('output/postgres-acceptance.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          PY
+          tar -C output/agent-postgres-work -czf output/agent-postgres-offline.tar.gz bundle
+          sha256sum output/agent-postgres-offline.tar.gz > output/postgres-archive.sha256
+          cat output/postgres-acceptance.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain only public verified packages, evidence and bounded acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-postgres-offline-${{ github.sha }}
+          path: |
+            output/agent-postgres-offline.tar.gz
+            output/postgres-manifest.sha256
+            output/postgres-archive.sha256
+            output/postgres-acceptance.json
+            output/postgres-offline-test.log
+          if-no-files-found: error
+          retention-days: 7
