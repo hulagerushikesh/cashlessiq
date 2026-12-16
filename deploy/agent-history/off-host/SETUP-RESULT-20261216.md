@@ -8,8 +8,9 @@ It does **not** accept the joined runtime or authorize another paid start.
 Follow-up preparation found that the installed schema `ciq_history` differs from
 the accepted connector's fixed `ciq_agent_history` namespace. The database name
 may remain `ciq_history`, but this schema must be corrected before authentication
-acceptance. An inactive-only transactional correction is being prepared from the
-original templates; it has **not** been applied to GCP. Renaming the schema alone
+acceptance. An inactive-only transactional correction from the original templates passed
+[disconnected PostgreSQL tests](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49798440087);
+it has **not** been applied to GCP. See the [acceptance plan](ACCEPTANCE-PLAN.md). Renaming the schema alone
 would leave stale names inside function bodies. Preserve the original identities
 and require the installation/principals to remain disabled and all operation
 tables empty; any mismatch must refuse the correction. The earlier package/schema

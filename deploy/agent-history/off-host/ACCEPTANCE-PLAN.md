@@ -1,0 +1,193 @@
+# Authenticated SQL/IAM and installed runtime: staged test preparation
+
+Prepared 16 December 2026. **Preparation only. Both VMs remain stopped.** The
+first history-host setup approval is closed. Nothing here authorizes a start,
+IAM change, credential issuance, consent, provider call, build or larger VM.
+
+## Verified inputs retained before the paid clock
+
+The original accepted Debian package job is
+[49710141718](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49710141718),
+source `e4974c3dc701c11bd7d1435285937f7c6e285f23`. Its four public artifacts were
+saved under ignored `output/agent-auth-preparation/20261216/` before their GitHub
+expiry on **17 December 2026, about 03:28 UTC**. Local copies remain usable after
+artifact retention ends, subject to continued source/security review.
+
+| Independent original package-job pin | SHA-256 |
+| --- | --- |
+| Wheel release manifest | `a2db254407c927fc456b19883aaaaefda450865c74a6a97bc3c555adc03b0900` |
+| Native manifest | `e896e4357d6af29d7d06e1a748a243a829cfa554b1f3c0884b431d6c8f3d2c70` |
+| Native ELF | `8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003` |
+| Six-root runtime record | `8f7c3c552b583ea4bf0b0f49d6a84faecd059c6c9f11d1e9e313e0a4133c047f` |
+| Committed pinned Python archive | `0604cd029b142dc223e131f17f5941c0c8d2d5074997c8178b515b19eea2a6c2` |
+
+`scripts.verify_agent_acceptance_artifacts` checks all four against those pins,
+original Git source, locked third-party hashes and the committed interpreter pin.
+It does not execute a downloaded binary, unpack the interpreter, install or
+connect to cloud services. The report explicitly leaves target installation,
+live SQL/IAM, the full installed journey, spend and activation unaccepted.
+
+```sh
+python3 -m scripts.verify_agent_acceptance_artifacts \
+  output/agent-auth-preparation/20261216
+```
+
+Do not substitute the different manifest produced by the original *service*
+package job. The accepted native/runtime artifacts came from the *Debian*
+package job. Preserve the original CI log and metadata beside the verified files.
+The CI inventory is an expected installed-byte baseline, not host attestation.
+
+## Fix the inactive namespace before connecting the accepted runtime
+
+The [first setup](SETUP-RESULT-20261216.md) installed schema `ciq_history`, while
+the accepted connector/backend calls **`ciq_agent_history`**. Database name
+`ciq_history` can stay. Do not work around this by patching the accepted wheel,
+adding a search-path fallback, recreating roles or resetting store identity.
+
+`scripts.prepare_agent_history_alignment` renders a private transaction from the
+original off-host identity receipt and original accepted templates. It checks
+database/system/store/login identities, exact original function bodies, PG17.12,
+TCP disabled, no other client sessions, disabled installation/principals, absent
+credentials/memberships and empty attempt/record/consent/claim/checkpoint tables.
+It then renames the schema and replaces all 13 function bodies from pinned source.
+Renaming alone does not update names embedded in PL/pgSQL text. Relation/function
+OIDs, ownership and ACLs are preserved. It contains no drop/regrant, login,
+password, consent, ready checkpoint or activation operation. Repeat/substitution
+or any existing authority/history refuses; there is no repair/reset fallback.
+
+The rendered correction is already prepared privately. It has **not** run on GCP.
+Before using it, reverify the receipt/originals, empty outside bucket, exclusive
+administration and absence of any intervening enrollment. Run only after a newly
+approved boot, using local peer administration and ON_ERROR_STOP. Capture fresh
+catalog/OID/ACL evidence and compare it to the original receipt. If a gate fails,
+stop and retain evidence. Never edit the guard to make a target pass.
+
+Disposable PostgreSQL verification: [run 49798440087](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49798440087)
+passed at source `159cead20060f7a4f27056fbaf937b9d9643a955`: six refused/rolled-back
+variants, preserved OIDs/ACLs and corrected bodies, disabled-connection denial,
+repeat refusal and owned-container removal. Local receipt and
+artifact-guard checks passed (13 tests), together with lint. These do not replace
+target execution/readback during the next approved window.
+
+## Next proposed paid session: authentication and inactive installation
+
+Request a **single start of each existing VM, up to 30 minutes each**, stop early,
+no build/resize/new disk. Narrow the history VM timer to 1,800 seconds; the app VM
+already has that STOP limit. Verify both actual API readbacks before credential
+work. Set a local session deadline from the first start, account for shutdown
+delay and recheck the day's cumulative usage across both VMs in Asia/Kolkata.
+The 16 December history setup used about 570 seconds; do not reset that receipt.
+There is no automatic second start if preparation or a test fails.
+
+| Order | Work and pass condition |
+| --- | --- |
+| 1 | Read back original instance/disk identities, private addresses, timers, effective firewall/IAM and retained receipts. Check actual execution-host Debian/libc/Python tools, free RAM/disk, current boot, OS Login, no swap/dumps and cgroup v2/controllers. Detect auto-started preview containers/tunnel; stop them during this test and verify headroom before adding the accepted runtime. Do not reinstall the existing preview or silently change its OS/packages. |
+| 2 | Start the manual socket-only history service, perform the guarded namespace correction and compare all original OIDs/ACLs. Preserve the disabled/empty state. No network opening precedes this check. |
+| 3 | Transfer only the four verified public runtime artifacts and reviewed installer sources through IAP. Use the inactive interpreter/wheel, native and launcher installers in order; reject occupied/partial paths. Verify the six-root runtime against the original CI record, then apply and verify a real read-only runtime mount. No credentials or activation configuration in artifact inputs. A mismatch is a stop, not a newly captured self-approved baseline. |
+| 4 | Recheck CA/server identity and validity (current server certificate expires 15 January 2027). Bind SQL only to its enrolled private IPv4; allow only the reverified coordinator `/32`. Add exactly three database/login hostssl SCRAM rules before explicit defaults; retain plaintext rejection. Prove effective HBA and that public/IAP/subnet-wide SQL access remains absent. |
+| 5 | Create a dedicated **delegator** service account with no VM attachment, keys, GCS or SQL access. Grant it getAccessToken only on the witness service account. Permit the protected owner to mint a short-lived delegator token on that delegator only. This extra IAM preparation is part of the future approval request, not executed now. Do not deliver the owner's broad administrator token into a runtime capsule. Recheck inherited roles and preserve the existing build-binding witness exclusion. |
+| 6 | Separately pre-issue three distinct passwords with one exact whole-second VALID UNTIL, leaving 45–120 seconds at verification. Secrets stay in protected memory/private encrypted stdin: no argv/env/files/chat/logs, ADC, VM metadata, static key or refresh. Temporarily admit only the selected installation/principals for identity/expiry proofs; **no attempt or consent**. Use the accepted connector and backend under a fresh original externally bounded unit, not arbitrary psql/owner fallback. |
+| 7 | Prove TLS name/CA and channel binding/SCRAM, all three exact nonce/OID/name/store/channel acknowledgements, server-side expiry and COMMIT. Then and only then make the backend's one 120-second IAM witness-token request. The issuer's unchanged **two-second total** bound and original unit's 38-second deadline must pass; an HTTP success alone is insufficient. |
+| 8 | Use the restricted witness token, never the owner, to prove selected-object get/create/conditional replace and generation+metageneration handling. Reject another object, object listing and an existing other bucket; do not create a second bucket just for denial. Record HTTP/status/generation metadata, never tokens or private bodies. Any diagnostic object at the selected name is permanently marked test-only/denied and must not be promoted into an operational ready checkpoint. Preserve its generations/soft-deleted evidence. |
+| 9 | Apply the negative cases below. Every failed owner remains consumed/denied; a distinct test case gets a distinct explicitly reviewed invocation. No retry or credential refresh hides a failed proof. |
+| 10 | Disable temporary installation/principals; set NOLOGIN, password NULL and expired validity. Deny remote SQL before cleanup, stop the manual SQL service, retire every owned unit/process/FD/socket and retain uncertain evidence. Stop both VMs immediately; verify **TERMINATED**, released ephemeral IP, original retained disks and cumulative usage receipts. Missing cleanup/STOP proof is failure. |
+
+This session does not start the full coordinator/provider journey, modify the
+product's clinical records or create operational consent/ready history. A scoped
+authentication probe is not acceptance of the installed two-entry composition.
+Retain the diagnostic object's denied state forever. A later operational attempt
+needs a separately selected fresh exact object/pin scope after the old principals,
+units and tokens are retired/expired and a new IAM scope is accepted. Never turn
+the diagnostic head into ready or use an IAM propagation delay as retirement proof.
+
+### Authentication and scope failures to exercise
+
+| Injected condition | Required observation |
+| --- | --- |
+| Wrong CA or hostname, plaintext connection | Authentication denies before identity/application SQL; no fallback. |
+| Wrong login/OID/store/nonce or channel ordering | Denies; no grant, capability, private input or provider activity. |
+| Wrong password; stale, mismatched or out-of-range SQL expiry | SQL/lease denies; no IAM mint. No silent issuance of another password. |
+| Revoked/missing delegator authority, malformed/expired IAM reply | No accepted capsule; no retry or refresh. IAM removal is eventually consistent and is not an immediate protocol fence. |
+| Exact-object token used for another object/bucket or listing | Real API denies; a bucket-policy readback alone is insufficient proof. Do not log restricted token headers. |
+| Generation/metageneration mismatch or missing object | Denies and preserves uncertainty; no resetting a checkpoint or treating absence as ready. |
+| SQL/Google latency exceeds the issuer bound | Issuer denies even if an individual remote request completed. Record timing without widening timeouts. |
+
+## Full installed journey and recovery: later gate, prepared scope
+
+Before a later paid runtime session, finish and pass a disposable fixture that
+uses the **unchanged four accepted artifacts and two fixed entries**. The old
+native journey's source/worker substitutions cannot establish that acceptance.
+Required fixture preparation is explicit:
+
+- A fresh synthetic clinical database/capability schema on the execution host,
+  outside the existing app database; reviewed fictional request/capture and all
+  original clinical grant/epoch/reservation identities. Do not point the host
+  runner's fixed loopback SQL connection at the independent history database.
+- Locked permanent custody/receipt/provider UIDs 53002/53003/53004, original
+  enclosing cgroup and immutable installed runtime. No legacy claim unit or
+  example unit is an automatic production launcher.
+- A fake HTTPS provider that cannot reach Snowflake. The accepted v2 transport
+  requires a Snowflake-shaped hostname, one canonical globally classified IPv4
+  and port 443; `localhost` is not an accepted override. Prove its route and test
+  CA trust inside an isolated network/mount fixture, with an externally reviewed
+  deny policy and no public/provider egress. Do not modify the accepted Python
+  worker, use CA/proxy environment overrides or install a fake CA globally.
+- Scripted private stdin delivery to the separate original root source unit.
+  Capture its actual InvocationID before writing the protected coordinator
+  enrollment and starting the coordinator, all within the existing 38-second
+  bounds. No paused unit or prolonged issuer deadline to accommodate manual input.
+- Exact source/runtime/CA/profile/boot pins, original root-only single-link
+  configuration, original journal ownership and fresh pin/consent selection.
+  Independent host claim must COMMIT before private material/journal access.
+
+Once that fixture passes, propose the paid installed scenarios in this order:
+
+1. Fresh operator/coordinator original units; sealed ordered handoff; real SQL
+   expiry proofs and Google issuance; independent GCS/SQL claim barrier; one
+   synthetic issue/observe/publication; human-review state preserved; original
+   process/FD/cgroup/socket cleanup proven.
+2. Wrong handoff peer/invocation/challenge/FD order/seal, replaced enrollment or
+   writable runtime: no claim/private access or provider call as appropriate.
+3. Issue/observe ACK loss, missing/changed outside object, CAS conflict, malformed
+   reply and expired credentials: terminal denial/uncertainty, no second POST,
+   no reissue/refund or reconstructed ready state.
+4. Database-only rollback with current outside witness; execution-state rollback
+   with current independent history; denied ingress and committed outside denial
+   **before** restore/classification. Preserve original outside heads and uncertain
+   units. No shared-authority restore, live-memory clone or clearing pending state.
+5. Kill coordinator/source/manager and exercise abrupt host loss and independent
+   STOP. Retire all processes, preserve evidence and prove the next entry denies.
+   A watchdog timeout does not itself commit a remote recovery fence.
+
+Logical database/retained-state restore can use approved existing disk space;
+actual GCE disk snapshot/restore or additional disks require a separate concrete
+storage estimate/approval. The complete physical restore milestone must not be
+claimed from an in-memory or logical-only scenario. Keep real Snowflake/provider
+credentials and agent activation outside both proposed sessions.
+
+## Costs to present before a new approval
+
+USD public list rates checked 16 December 2026; no free-tier/discount assumption.
+The same existing `e2-small` execution VM, private `e2-micro` history VM and the
+execution VM's existing ephemeral public IPv4 model **$0.030129283 per hour**
+together. No additional VM, disk, Cloud Build, NAT, load balancer or paid DNS is
+part of the next request. The additional delegator identity/IAM binding is not
+an additional compute host.
+
+| Proposed active allowance | VM/IP subtotal | With a planning allowance of 1,000 each Standard Class A/B witness requests |
+| --- | --- | --- |
+| Next authentication/inactive-installation session: 30 minutes on each VM | $0.0151 | **About $0.03**, rounded up |
+| Later installed-runtime session: up to one hour on each VM, only after fixture acceptance | $0.0301 | **About $0.04**, rounded up |
+
+The request allowance models $0.0054; it is not a hard request/billing cap. Retained
+disks already cost about **$1.20/month total** ($0.80 existing app + $0.40 history),
+including when stopped. Witness live/soft-deleted storage is additional, about
+$0.02/month per GiB at the modeled regional Standard rate. Traffic/IAP transfer,
+logs, tax, currency conversion and existing account artifacts are extra. No real
+provider compute is included or authorized. Reconfirm prices and the exact date,
+remaining daily window, scenarios and retained resources before asking the owner.
+
+Sources: [VM rates](https://cloud.google.com/products/compute/pricing/general-purpose),
+[IPv4/network](https://cloud.google.com/vpc/network-pricing),
+[persistent disks](https://cloud.google.com/compute/disks-image-pricing),
+[GCS storage/operations](https://cloud.google.com/storage/pricing).

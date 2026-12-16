@@ -15,6 +15,11 @@ disposable Debian and was reverified on the actual pinned GCE image before
 installation. The first setup is complete; live authenticated coordinator/IAM
 connections, installed execution units and recovery acceptance remain outstanding.
 
+The [next acceptance plan](ACCEPTANCE-PLAN.md) records saved original runtime
+artifacts, the inactive schema-name correction, authenticated SQL/IAM checks,
+full installed-journey fixture gates and new session estimates. It authorizes no
+cloud start, IAM change, credential issuance or provider call.
+
 ## Proposed small testing layout
 
 | Boundary | Prepared choice | Protection required before use |

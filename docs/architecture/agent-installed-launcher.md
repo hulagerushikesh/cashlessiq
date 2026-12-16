@@ -133,3 +133,10 @@ expiry/rollback/ack-loss/cleanup behavior and off-host recovery. Obtain owner
 approval of exact provisioning/build/test costs and window first. Keep the agent
 inactive and GCP VM stopped until then. No current cloud setup or live acceptance
 is implied by this source change.
+
+Dated deployment status: the separately approved 16 December history-only setup
+provisioned the private SQL host and empty witness bucket/IAM, then stopped both
+VMs. It did not install these execution entries or accept authenticated live
+composition. See the [next acceptance plan](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md)
+for the namespace correction, dedicated delegator, retained original artifacts
+and remaining installed-journey gates. Another paid test needs a new approval.
