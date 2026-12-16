@@ -121,10 +121,12 @@ expires at the backend. Backend authentication, effective expiry/revocation,
 short-lived OAuth acquisition, current host/OS custody and privileged writer
 exclusion require separate deployment implementation and acceptance.
 
-No live credential backend, production enrollment loader or installed executable
-is provided. The callable coordinator and capsule publisher can be tested without
-provisioning paid resources. Their successful fixture execution must not be
-reported as accepted cloud credential minting or an installed production host.
+The [fixed installed launcher and delegated backend](agent-installed-launcher.md)
+now provide prepared source for protected enrollment, one-use sealed handoffs,
+server-verified SQL expiry and explicit IAM token minting. They remain inactive;
+real identities, accepted host custody and installed off-host acceptance are
+required. Successful fixture execution is not accepted cloud credential minting
+or an accepted production host.
 
 ## Custody remains mandatory
 
@@ -248,8 +250,8 @@ STOP, live issuer approval or current platform provenance.
 
 Still required before provisioning/activation:
 
-- An installed protected coordinator executable and live credential backend, current platform/OS
-  policy and effective credential isolation. Nothing may acquire credentials
+- Accepted installation of the prepared fixed coordinator and delegated credential
+  backend, current platform/OS policy and effective credential isolation. Nothing may acquire credentials
   before the boundary or migrate work outside it.
 - Green exact-source acceptance of the updated complete native clinical/provider
   fixture above, followed by installed coordinator/backend/platform acceptance.
@@ -265,8 +267,8 @@ Still required before provisioning/activation:
 
 [The authenticated broker relay](agent-history-broker.md) now prepares fixed-FD
 executable delivery and a once-only owned launch/retirement callback. It consumes
-the capsule issuer's original descriptor; a live credential backend, installed coordinator and full
-joined production journey remain pending. The receipt history barrier has a
+the capsule issuer's original descriptor. Fixed launcher/backend source is now prepared;
+actual installation, live identities and the full joined off-host journey remain pending. The receipt history barrier has a
 complete-native fixture baseline; actual off-host acceptance remains pending.
 
 No paid resources, Mac containers or production services are needed for these

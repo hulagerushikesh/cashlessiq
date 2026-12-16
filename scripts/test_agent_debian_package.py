@@ -3,6 +3,7 @@
 import hashlib
 import os
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -189,7 +190,20 @@ def main():
             result = subprocess.run([str(packages.INSTALL / name)],
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
                 cwd="/", env={"LANG": "C.UTF-8"})
-            require(result.returncode == 125 and not result.stdout and not result.stderr)
+            if result.returncode != 125 or result.stdout or result.stderr:
+                # This exact inactive, no-stdin fixture has no private config.
+                # Report only fixed entry name/status and public stack coordinates,
+                # never arbitrary subprocess output or exception messages.
+                classes = re.findall(rb"^([A-Za-z_][A-Za-z0-9_]*Error):", result.stderr, re.M)
+                points = re.findall(rb'File "[^"\n]*/([a-z_]+\.py)", line ([0-9]+)',
+                                    result.stderr)
+                tags = [name, str(result.returncode), str(len(result.stdout)),
+                        str(len(result.stderr))]
+                tags.extend(c.decode('ascii') for c in classes[-2:])
+                tags.extend(n.decode('ascii')+":"+line.decode('ascii')
+                            for n, line in points[-6:])
+                print("FAIL: fixed inactive launcher coordinates "+" ".join(tags))
+                raise ValueError(ERROR)
         try:
             launcher_installer.install(revision, digest, native_digest)
         except ValueError:
