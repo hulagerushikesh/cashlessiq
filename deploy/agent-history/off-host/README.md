@@ -8,7 +8,9 @@ The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup
 window. This is a hosting preference and prepared proposal, not spend approval;
-the verified offline dependency bundle and approval gates remain outstanding.
+the [offline package verification](OFFLINE-POSTGRES.md) passed on disposable
+Debian. Actual GCE image compatibility, protected custody/IAM selection and spend
+approval remain outstanding.
 
 ## Proposed small testing layout
 
@@ -102,8 +104,8 @@ No OAuth acquisition helper is installed by these inputs.
    approved VMs early and verify their actual cloud state. Record ongoing retained
    storage and completed acceptance. A failed scenario keeps the agent inactive.
 
-Resource provisioning awaits the verified offline package bundle, exact custody/IAM
-selection and spend approval. Activation additionally requires live installed-entry
+Resource provisioning requires the original offline bundle's hash/freshness checks,
+exact custody/IAM selection and spend approval. Activation additionally requires live installed-entry
 acceptance. Prepared launcher/backend source is not a deployed service. See
 [the full protocol](../../../docs/architecture/agent-history-witness.md)
 and [deployment gates](../PROVISIONING.md).

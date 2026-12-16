@@ -9,6 +9,46 @@ Snowflake, application data, owner media or repository secrets. Workflow permiss
 are read-only; checkout does not persist its credential. Only the public package
 bundle, signed metadata, checksums and acceptance log are retained, for seven days.
 
+## Verified record: 16 December 2026
+
+[Run 49788111034, attempt 1](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49788111034)
+passed all preparation, independent signature/tampering, disconnected installation
+and manual server/schema/shutdown checks in 1 minute 9 seconds. Source revision:
+`52990c20eefe2a844f2f94db45fd56b7628aa317`. Nine local package guard/parsing checks,
+Python lint and shell/workflow syntax checks also passed. No product runtime or SQL
+template changed; the separate accepted agent runtime remains at `e4974c3`.
+
+| Recorded item | Accepted value |
+| --- | --- |
+| Packages | 139; 117,244,812 total `.deb` bytes |
+| PG server/client | Both `17.12-1.pgdg12+1` |
+| Shared client library | `libpq5` `19.0-2.pgdg12+1`, selected by the official repository's dependency solver; this does not install a PG19 server |
+| PostgreSQL common utilities | `297.pgdg12+1` |
+| CI base | `debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e`, explicitly amd64 |
+| Archive | `agent-postgres-offline.tar.gz`, 131,529,181 bytes |
+| Archive SHA-256 | `fed834b3f38a4a6b6e8f4917d8810e9eb39c18830033a3770bf86307aaef85da` |
+| Manifest SHA-256 | `1a433a1a4df45e8897634a7328dc4edcfb83d1b2aa6bcf9425d4ddebafdbb4f2` |
+| GitHub artifact ID / ZIP digest | `16995620793` / `c038b1fab4a212fd3216db7701ba2f85ea055ae02d607d6c264a31ccf3d86dc8` |
+| Bundle preparation time | `2026-12-16T11:40:55.627813+00:00` |
+| Earliest recorded signed expiry | Security index: **23 December 2026, 11:33:07 UTC**; recheck the seven-day bundle age and all repository validity before use |
+
+The public archive and original receipt were downloaded to ignored
+`output/agent-postgres/49788111034/`. After download, the archive hash, manifest
+hash, every file's size/SHA-256, exact inventory and safe regular-file/directory
+members were checked without extraction or installation. The manifest hash matches
+the original successful CI log, not merely a checksum supplied beside the download.
+Local record: `local-verification.json`. Retain those originals outside Git.
+
+The real PG17 process had no TCP listener, SCRAM password encryption, no automatic
+cluster, masked packaged services and a clean dpkg audit. The five SQL templates
+loaded in order with a NOLOGIN dummy owner, zero installation rows and zero
+attempts. The manually created server was explicitly stopped and its container
+discarded. These facts accept **offline packaging only**. The GCE image, actual
+host memory/latency, OS Login, guest containment, protected TLS identity, real
+restricted logins/expiry, IAM minting, installed two-unit journey and recovery
+remain unaccepted. No GCP resource, IAM binding, real credential, consent or provider
+call was created for this proof. Provisioning still requires owner approval.
+
 ## What the workflow checks
 
 1. Resolve an official Debian `bookworm-slim` amd64 image to an immutable digest.

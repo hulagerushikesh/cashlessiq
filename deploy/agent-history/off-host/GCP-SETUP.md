@@ -90,8 +90,11 @@ Pricing references:
    the full transitive dependency closure for the selected image. Do not use the
    unversioned `postgresql` metapackage. Block package service auto-start and default
    cluster creation in the installation fixture. Prove network-disconnected install
-   and server version/configuration before the VM is created. This bundle is a
-   remaining preparation gate; no verified bundle is claimed by this document.
+   and server version/configuration before the VM is created. This disposable
+   preparation gate passed; see the
+   [verified package record](OFFLINE-POSTGRES.md). Recheck its original hashes and
+   freshness before use. The minimal Debian fixture is not the exact GCE image;
+   the actual target's offline package plan remains an installation gate.
 3. Transfer that public bundle through explicit IAP SSH/SCP after approved boot,
    checking hashes on the target before installation. IAP supports private-only
    VMs; it does not supply package repository internet access. Do not work around

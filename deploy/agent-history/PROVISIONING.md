@@ -13,7 +13,9 @@ on one disposable CI server test SQL/restore semantics, not physical independenc
 
 The owner selected the small dedicated GCP option; the
 [setup and cost proposal](off-host/GCP-SETUP.md) records exact resources, estimates,
-private package delivery and the remaining offline/approval gates. Select and
+private package delivery and the remaining custody/approval gates. The
+[offline PG17 package verification](off-host/OFFLINE-POSTGRES.md) passed on a
+disposable Debian fixture; actual GCE image acceptance remains required. Select and
 accept the administrator before provisioning. No API enablement, creation, billing
 change or paid test is authorized here. Idle storage/database services may still
 bill while the product VM is stopped. Workflow preview can remain agent-disabled.
