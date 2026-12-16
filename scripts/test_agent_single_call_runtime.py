@@ -126,7 +126,8 @@ def inside():
         cleanup.callback(unmount, INSTALL)
         for name in ("python", "venv", "native"):
             (INSTALL / name).mkdir(mode=0o755)
-        for name in ("agent-install.json", "python/dummy", "venv/dummy", "native/dummy"):
+        for name in ("agent-install.json", "python/dummy", "venv/dummy", "native/dummy",
+                     "approved-coordinator", "approved-credential-source"):
             (INSTALL / name).write_bytes(b"DUMMY public file; never execute")
             (INSTALL / name).chmod(0o644)
         descriptor = os.open(INSTALL, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
