@@ -24,6 +24,19 @@ class SyntheticAuthority:
         return "fresh" if pin == self.expected else "denied"
 
 
+def synthetic_pin():
+    now = datetime.now(UTC)
+    return ReviewedCallPin(
+        protocol="prepared-single-provider-call-v2", grant_id=uuid4(), database_id=uuid4(),
+        epoch_id=uuid4(), operation_id=uuid4(), submission_id=uuid4(), approval_sha256="a" * 64,
+        binding_sha256="b" * 64, request_sha256="c" * 64, config_sha256="d" * 64,
+        source_sha256="e" * 64, provider_identity_sha256="f" * 64,
+        hostname="offline-fixture.snowflakecomputing.com", address_ipv4="1.1.1.1",
+        starts_at=now - timedelta(seconds=1), ends_at=now + timedelta(seconds=90),
+        reserved_units=20, provider_seconds=8, max_tokens=256,
+    )
+
+
 def main(record, expected):
     if (os.getuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true"
             or os.environ.get("GITHUB_REPOSITORY") != "hulagerushikesh/cashlessiq"
@@ -35,16 +48,7 @@ def main(record, expected):
     if hashlib.sha256(raw).hexdigest() != RECORD_SHA256:
         raise RuntimeError("Fixture runtime record digest changed")
     identity = json.loads(raw)
-    now = datetime.now(UTC)
-    pin = ReviewedCallPin(
-        protocol="prepared-single-provider-call-v2", grant_id=uuid4(), database_id=uuid4(),
-        epoch_id=uuid4(), operation_id=uuid4(), submission_id=uuid4(), approval_sha256="a" * 64,
-        binding_sha256="b" * 64, request_sha256="c" * 64, config_sha256="d" * 64,
-        source_sha256="e" * 64, provider_identity_sha256="f" * 64,
-        hostname="offline-fixture.snowflakecomputing.com", address_ipv4="1.1.1.1",
-        starts_at=now - timedelta(seconds=1), ends_at=now + timedelta(seconds=90),
-        reserved_units=20, provider_seconds=8, max_tokens=256,
-    )
+    pin = synthetic_pin()
     try:
         runtime = OwnedSingleCallRuntime.prepare(
             pin, SyntheticAuthority(pin), record=raw, record_sha256=RECORD_SHA256,

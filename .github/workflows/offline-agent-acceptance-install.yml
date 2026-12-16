@@ -7,7 +7,7 @@ permissions:
 jobs:
   original-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     env:
       ORIGINAL_RUN: '49710141718'
       ORIGINAL_REVISION: e4974c3dc701c11bd7d1435285937f7c6e285f23
@@ -93,6 +93,11 @@ jobs:
           rmdir "$runtime"
           umount /opt
           PROBE
+
+          sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 \
+            /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
+            "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
 
           docker volume rm "$job_id" >/dev/null
           trap - EXIT
