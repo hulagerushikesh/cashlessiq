@@ -6,6 +6,7 @@ must also be replaced from the independently pinned original templates.
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -55,10 +56,20 @@ def definitions(namespace):
 
 def receipt(document):
     require(type(document) is dict)
-    doc = document["installation"]
+    doc = copy.deepcopy(document["installation"])
     require(set(doc) == {"installation", "principals", "database_system_identifier",
                          "server_version_num"})
     item = doc["installation"]
+    # PostgreSQL to_jsonb(oid) serializes canonical decimal strings; explicit
+    # bigint projections in other receipts can instead yield JSON integers.
+    def oid(value):
+        require(type(value) is int or (type(value) is str
+                and re.fullmatch(r"[1-9][0-9]{0,9}", value)))
+        result = int(value)
+        require(0 < result < 2**32)
+        return result
+
+    item["database_oid"] = oid(item["database_oid"])
     require(set(item) == {"slot", "database_oid", "database_name", "store_id", "enabled"}
             and item["slot"] == 1 and item["database_name"] == OLD and item["enabled"] is False
             and type(item["database_oid"]) is int and 0 < item["database_oid"] < 2**32)
@@ -70,6 +81,7 @@ def receipt(document):
     require(type(principals) is list and len(principals) == 3)
     require({p["channel"] for p in principals} == {"writer", "recovery", "host"})
     for p in principals:
+        p["login_oid"] = oid(p["login_oid"])
         require(set(p) == {"channel", "login_oid", "login_name", "enabled"}
                 and p["enabled"] is False and type(p["login_oid"]) is int
                 and 0 < p["login_oid"] < 2**32

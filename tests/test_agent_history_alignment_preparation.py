@@ -29,6 +29,15 @@ def test_prepared_sql_uses_original_receipt_and_updates_bodies_without_dropping(
     assert "OR EXISTS(SELECT 1 FROM ciq_history.checkpoint)" in raw
 
 
+def test_postgres_json_oid_strings_bind_the_same_original_identity(receipt):
+    original = deepcopy(receipt)
+    receipt['installation']['installation']['database_oid'] = '12345'
+    for p in receipt['installation']['principals']:
+        p['login_oid'] = str(p['login_oid'])
+    assert m.render(receipt) == m.render(original)
+    assert receipt['installation']['installation']['database_oid'] == '12345'
+
+
 @pytest.mark.parametrize("fault", ["enabled", "other-database", "duplicate-role", "sql-name",
                                    "duplicate-oid", "bad-system-id", "other-version"])
 def test_invalid_or_active_receipt_cannot_render_a_plan(receipt, fault):
