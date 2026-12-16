@@ -1,0 +1,21 @@
+name: Offline history schema alignment
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-alignment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Preserve identity and refuse active or substituted history
+        env:
+          CIQ_HISTORY_ALIGNMENT_TEST: '1'
+        run: python -m scripts.test_agent_history_alignment
