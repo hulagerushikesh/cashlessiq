@@ -95,6 +95,7 @@ jobs:
           PROBE
 
           sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
             CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 \
             /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
             "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"

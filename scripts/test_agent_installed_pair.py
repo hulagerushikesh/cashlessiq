@@ -618,9 +618,27 @@ def inside(identifier, namespace, directory, record):
         (ETC / "runtime.json").unlink()
 
 
+def disable_fixture_swap(cleanup):
+    """Meet the real no-swap gate on the exclusively owned GitHub runner."""
+    entries = [line.split() for line in Path("/proc/swaps").read_text().splitlines()[1:]]
+    available = next(
+        line.split()[1]
+        for line in Path("/proc/meminfo").read_text().splitlines()
+        if line.startswith("MemAvailable:")
+    )
+    assert int(available) > sum(int(entry[3]) for entry in entries) + 524288
+    for device, _kind, _size, _used, priority in entries:
+        assert device.startswith("/") and "\\" not in device
+        run("swapoff", "--", device, timeout=20)
+        flags = ("--priority", priority) if int(priority) >= 0 else ()
+        cleanup.callback(run, "swapon", *flags, "--", device, timeout=20)
+    assert not Path("/proc/swaps").read_text().splitlines()[1:]
+
+
 def main():
     guard()
     assert os.environ.get("CIQ_AGENT_INSTALLED_PAIR_TEST") == "1"
+    assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     signal.signal(signal.SIGTERM, interrupted)
     if sys.argv[1:2] == ["--inside"]:
         identifier, namespace, directory, record = sys.argv[2:]
@@ -632,9 +650,9 @@ def main():
     assert hashlib.sha256(record.read_bytes()).hexdigest() == RECORD_DIGEST
     assert not any(p.exists() or p.is_symlink() for p in (ETC, RUN, JOURNAL, INSTALL))
     previous_core = Path("/proc/sys/fs/suid_dumpable").read_text().strip()
-    assert not Path("/proc/swaps").read_text().splitlines()[1:], "Disposable runner uses swap"
     prepare_controllers()
     with ExitStack() as cleanup:
+        disable_fixture_swap(cleanup)
         if previous_core != "0":
             run("sysctl", "-w", "fs.suid_dumpable=0")
             cleanup.callback(run, "sysctl", "-w", f"fs.suid_dumpable={previous_core}")
