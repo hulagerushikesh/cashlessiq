@@ -68,7 +68,7 @@ and substituted source invocation each denied before the IAM request. The fourth
 case committed a synthetic host claim with an independent witness update, then
 delivered deliberately invalid custody material through the second sealed handoff.
 The coordinator refused that material before journal access and committed the
-retirement fence. The signed-in source completed its original unit successfully,
+retirement fence. The credential source completed its original unit successfully,
 as shown by the PID 1 journal for the exact invocation. Both unit cgroups, the
 socket, the temporary database and installed bytes were retired. The network
 namespace contained only loopback and the cloud-shaped hostnames resolved to the
