@@ -1,0 +1,74 @@
+name: Offline original agent installation
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  original-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      ORIGINAL_RUN: '49710141718'
+      ORIGINAL_REVISION: e4974c3dc701c11bd7d1435285937f7c6e285f23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.ORIGINAL_RUN }}
+          name: agent-wheel-release-${{ env.ORIGINAL_REVISION }}
+          path: ${{ runner.temp }}/ciq-original/wheel-release
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.ORIGINAL_RUN }}
+          name: agent-python-${{ env.ORIGINAL_REVISION }}
+          path: ${{ runner.temp }}/ciq-original/python
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.ORIGINAL_RUN }}
+          name: agent-native-${{ env.ORIGINAL_REVISION }}
+          path: ${{ runner.temp }}/ciq-original/native
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.ORIGINAL_RUN }}
+          name: agent-runtime-${{ env.ORIGINAL_REVISION }}
+          path: ${{ runner.temp }}/ciq-original/runtime
+      - name: Reinstall original artifacts, then run inactive checks from a read-only mount
+        shell: bash
+        run: |
+          test "$GITHUB_REPOSITORY" = hulagerushikesh/cashlessiq
+          job_id="ciq-original-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          image=$(docker build --platform linux/amd64 --quiet - <<'DOCKERFILE'
+          FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+          )
+          if docker volume inspect "$job_id" >/dev/null 2>&1; then
+            exit 1
+          fi
+          docker volume create "$job_id" >/dev/null
+          trap 'docker volume rm "$job_id" >/dev/null' EXIT
+          common=(--rm --network none --read-only --cap-drop ALL
+            --security-opt no-new-privileges --memory 768m --memory-swap 768m --cpus 1
+            --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/ciq-source,readonly"
+            --mount "type=bind,source=$RUNNER_TEMP/ciq-original,target=/ciq-artifacts,readonly"
+            --workdir /ciq-source --env GITHUB_ACTIONS=true
+            --env GITHUB_REPOSITORY --env CIQ_AGENT_ACCEPTANCE_INSTALL_TEST=1)
+          docker run "${common[@]}" --mount "type=volume,source=$job_id,target=/opt,volume-nocopy" \
+            "$image" python -B -m scripts.test_agent_acceptance_install install
+          docker run "${common[@]}" --mount "type=volume,source=$job_id,target=/opt,readonly" \
+            "$image" python -B -m scripts.test_agent_acceptance_install read-only
+          docker volume rm "$job_id" >/dev/null
+          trap - EXIT
+          if docker volume inspect "$job_id" >/dev/null 2>&1; then
+            exit 1
+          fi
+          echo 'PASS: fixture runtime volume retired'
