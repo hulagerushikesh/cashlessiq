@@ -180,6 +180,35 @@ def main():
         print("PASS: reviewed native artifact installed root-only; repeat refused; no activation")
         launcher_installer.install(revision, digest, native_digest)
         launcher_installer.verify(revision, digest, native_digest)
+        # Verify the actual pinned interpreter's kernel APIs, not the CI runner's
+        # Python build. Public dummy descriptors only; no credentials or units.
+        code = """
+import os, signal, socket
+required = ((os, ('memfd_create', 'MFD_CLOEXEC', 'MFD_ALLOW_SEALING', 'pidfd_open', 'P_PIDFD')),
+            (signal, ('pidfd_send_signal',)), (socket, ('MSG_CMSG_CLOEXEC',)))
+missing = [name for module, names in required for name in names if not hasattr(module, name)]
+if missing:
+    print('MISSING:'+','.join(missing))
+    raise SystemExit(1)
+from ciq_api.agent_history_issuer import _publish
+from ciq_api.agent_installed_handoff import read_sealed
+fd = _publish(b'{"dummy":"public"}')
+if read_sealed(fd) != {'dummy':'public'}: raise SystemExit(2)
+pidfd = os.pidfd_open(os.getpid(), 0)
+try:
+    signal.pidfd_send_signal(pidfd, 0)
+finally:
+    os.close(pidfd)
+"""
+        result = subprocess.run([str(packages.INSTALL / 'venv/bin/python'), '-I', '-B', '-c', code],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=5, cwd='/',
+            env={'LANG':'C.UTF-8'})
+        if result.returncode:
+            missing = re.fullmatch(rb'MISSING:([A-Za-z0-9_,]+)\n', result.stdout)
+            if missing:
+                print('FAIL: installed interpreter lacks '+missing[1].decode('ascii'))
+        require(result.returncode == 0 and not result.stdout and not result.stderr)
+        print('PASS: installed interpreter performs actual seals and original pidfd operations')
         for name in launcher_installer.NAMES:
             result = subprocess.run([str(packages.INSTALL / name), "invalid-argument"],
                 capture_output=True, timeout=5, cwd="/", env={"LANG": "C.UTF-8"})

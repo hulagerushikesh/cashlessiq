@@ -6,7 +6,6 @@ backend. Those operations require a separately accepted protected implementation
 no environment, file, metadata identity, SDK discovery or refresh fallback exists.
 """
 
-import fcntl
 import hashlib
 import math
 import os
@@ -18,6 +17,7 @@ from threading import Lock
 
 from pydantic import SecretStr
 
+from ciq_api import agent_linux_seals as fcntl
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_broker import binding
 from ciq_api.agent_history_broker_runner import _sealed

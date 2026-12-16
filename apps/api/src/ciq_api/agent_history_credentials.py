@@ -5,7 +5,6 @@ selected enrollment. Seals prevent mutation, not forgery or privileged memory
 cloning. No pathname, environment lookup, metadata identity or token refresh.
 """
 
-import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +13,7 @@ import stat
 import sys
 import time
 
+from ciq_api import agent_linux_seals as fcntl
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_witness import digest
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary

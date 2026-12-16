@@ -7,7 +7,6 @@ current isolated interpreter, whose installation/loader must be independently
 accepted. No caller-selected command, path, environment or service discovery.
 """
 
-import fcntl
 import os
 import re
 import select
@@ -20,6 +19,7 @@ from contextlib import suppress
 from threading import Lock
 
 from ciq_api import agent_history_broker as broker
+from ciq_api import agent_linux_seals as fcntl
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_broker_runner import _sealed
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary

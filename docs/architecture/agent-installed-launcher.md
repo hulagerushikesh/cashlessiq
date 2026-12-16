@@ -19,7 +19,11 @@ isolated mode and disable bytecode writes. The scripts are required runtime
 inventory entries. Previous four-root runtime records must be regenerated and
 independently reviewed; a missing or modified launcher is rejected. Installation
 refuses existing destinations, never repairs a partial install, and never starts,
-enables or reloads a unit. The runtime must subsequently be on an actual read-only
+enables or reloads a unit. The pinned portable interpreter omits some Linux `fcntl` constant names. The
+seal adapter uses the documented Linux UAPI values and actual kernel operations;
+it never substitutes a software seal. The package job exercises sealed memory
+and original pidfd operations using that installed interpreter.
+The runtime must subsequently be on an actual read-only
 filesystem and mount, as required by the existing runtime gate.
 
 The coordinator first acquires its original PID-1-supervised 38-second unit.

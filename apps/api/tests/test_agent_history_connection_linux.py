@@ -359,7 +359,8 @@ def test_server_verified_exact_password_expiry_without_role_management(
             sql.SQL("ALTER ROLE {} VALID UNTIL {}").format(
                 sql.Identifier(c.profile.login_name),
                 sql.Literal(
-                    "infinity" if remaining is None else datetime.fromtimestamp(expires, UTC)
+                    "infinity" if remaining is None
+                    else datetime.fromtimestamp(expires, UTC).isoformat()
                 ),
             )
         )

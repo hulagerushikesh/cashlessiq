@@ -5,7 +5,6 @@ Verified TLS and enrolled OIDs establish identity, not store latestness. All cal
 are serialized under an external process deadline, including connect and close.
 """
 
-import fcntl
 import hashlib
 import ipaddress
 import os
@@ -16,6 +15,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from uuid import UUID
 
+from ciq_api import agent_linux_seals as fcntl
 from ciq_api.agent_single_call_history_store import exact
 
 ERROR = "single_call_history_connection_unavailable"

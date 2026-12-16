@@ -6,7 +6,6 @@ Root peer identity authenticates custody, not owner consent or OS provenance.
 """
 
 import array
-import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +18,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from ciq_api import agent_linux_seals as fcntl
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_issuer import _publish
 from ciq_api.agent_history_live_backend import DelegatedCredentialBootstrap
