@@ -15,6 +15,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 ERROR = "Offline PostgreSQL bundle unconfirmed"
@@ -76,6 +78,10 @@ def signed_index(directory, source, keyring):
             require(any(PG_KEY in (line[2], line[-1]) for line in valid))
         values = list(paragraphs(release.read_bytes()))
     require(len(values) == 1 and values[0].get("Codename") == suite)
+    now = datetime.now(UTC)
+    require(parsedate_to_datetime(values[0]["Date"]) <= now + timedelta(seconds=10))
+    if "Valid-Until" in values[0]:
+        require(parsedate_to_datetime(values[0]["Valid-Until"]) > now)
     index = (directory / f"{name}.Packages").read_bytes()
     entries = [line.split() for line in values[0]["SHA256"].splitlines() if line.strip()]
     require([digest(index), str(len(index)), "main/binary-amd64/Packages"] in entries)
@@ -115,6 +121,11 @@ def verify(directory, expected, debian_keyring=DEBIAN_KEYRING):
             and manifest["target"] == TARGET_IMAGE
             and manifest["architecture"] == "amd64"
             and manifest["files"] == inventory(directory))
+    prepared = datetime.fromisoformat(manifest["prepared_at"])
+    now = datetime.now(UTC)
+    require(prepared.tzinfo == UTC and now-timedelta(days=7) <= prepared <= now
+            and re.fullmatch(r"[0-9a-f]{40}", manifest["source_revision"])
+            and re.fullmatch(r"debian@sha256:[0-9a-f]{64}", manifest["ci_base_image"]))
     metadata = []
     for source in SOURCES:
         key = directory / "evidence/pgdg.gpg" if source[0] == "pgdg" else debian_keyring
@@ -168,7 +179,7 @@ def build(directory, revision, base_image):
     packages.mkdir(mode=0o755)
     run("curl", "--fail", "--silent", "--show-error", "--location",
         "--proto", "=https", "--proto-redir", "=https",
-        "https://www.postgresql.org/media/keys/ACCC4CF8.asc", "-o", 
+        "https://www.postgresql.org/media/keys/ACCC4CF8.asc", "-o",
         str(evidence / "pgdg.asc"))
     with (evidence / "pgdg.asc").open("rb") as source, \
             (evidence / "pgdg.gpg").open("xb") as stream:
@@ -233,6 +244,7 @@ def build(directory, revision, base_image):
     (directory / "Packages").write_text("".join(local_index))
     manifest = {"schema": "ciq-postgres-offline-v1", "target": TARGET_IMAGE,
                 "architecture": "amd64", "source_revision": revision,
+                "prepared_at": datetime.now(UTC).isoformat(),
                 "ci_base_image": base_image, "roots": roots, "packages": records,
                 "files": inventory(directory)}
     raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()

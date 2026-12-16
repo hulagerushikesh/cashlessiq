@@ -31,7 +31,10 @@ jobs:
             "$base_image" sh -ec '
               apt-get update -o APT::Update::Error-Mode=any
               apt-get install -y --no-install-recommends python3 curl gnupg ca-certificates
-              python3 /builder.py build /work/bundle --revision "$GITHUB_SHA" --base-image "$BASE_IMAGE"
+              python3 /builder.py build /work/bundle --revision "$GITHUB_SHA" --base-image "$BASE_IMAGE" || {
+                tail -n 40 /work/bundle/evidence/apt-*.log
+                exit 1
+              }
             '
           sudo chown -R "$(id -u):$(id -g)" output/agent-postgres-work
       - name: Independently verify archive authentication and refuse tampering
@@ -63,6 +66,28 @@ jobs:
                   raise SystemExit('Corrupted package accepted')
           finally:
               first.write_bytes(original)
+          # Rehashing the manifest must not make tampered dependency metadata or
+          # an altered repository index authenticated.
+          original_manifest = (directory/'manifest.json').read_bytes()
+          for relative in ('Packages','evidence/pgdg.Packages'):
+              path = directory/relative
+              original = path.read_bytes()
+              try:
+                  path.write_bytes(original.replace(b'Package: ', b'Package: changed-', 1))
+                  changed = json.loads(original_manifest)
+                  changed['files'] = package.inventory(directory)
+                  raw = (json.dumps(changed,indent=2,sort_keys=True)+'\n').encode()
+                  (directory/'manifest.json').write_bytes(raw)
+                  try:
+                      package.verify(directory, hashlib.sha256(raw).hexdigest())
+                  except ValueError:
+                      print('PASS: rehashed altered index refused:',relative)
+                  else:
+                      raise SystemExit('Altered authenticated index accepted')
+              finally:
+                  path.write_bytes(original)
+                  (directory/'manifest.json').write_bytes(original_manifest)
+          package.verify(directory, expected)
           Path('output/postgres-manifest.sha256').write_text(expected+'\n')
           rendered = Path('output/postgres-probe-schemas')
           rendered.mkdir()

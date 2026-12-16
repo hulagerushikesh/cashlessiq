@@ -1,6 +1,8 @@
 """Offline package trust parsing, no-network build guard and inventory refusal."""
 
 import subprocess
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from pathlib import Path
 
 import pytest
@@ -44,7 +46,9 @@ def test_inventory_refuses_symlinks_and_counts_package_bytes(tmp_path, monkeypat
         package.inventory(tmp_path)
 
 
-@pytest.mark.parametrize('fault', ['wrong-key', 'changed-index', 'wrong-suite', 'signature'])
+@pytest.mark.parametrize('fault', [
+    'wrong-key', 'changed-index', 'wrong-suite', 'signature', 'expired', 'future',
+])
 def test_signed_index_refuses_changed_metadata_or_wrong_pgdg_identity(tmp_path, monkeypatch, fault):
     content = b'Package: sample\nVersion: 1\n'
     (tmp_path/'pgdg.Packages').write_bytes(content)
@@ -54,8 +58,13 @@ def test_signed_index_refuses_changed_metadata_or_wrong_pgdg_identity(tmp_path, 
             raise subprocess.CalledProcessError(1, args)
         suite = 'trixie-pgdg' if fault == 'wrong-suite' else 'bookworm-pgdg'
         recorded = b'altered' if fault == 'changed-index' else content
+        now = datetime.now(UTC)
+        date = now+timedelta(days=1) if fault == 'future' else now-timedelta(hours=1)
+        expiry = f'Valid-Until: {format_datetime(now-timedelta(seconds=1))}\n' \
+            if fault == 'expired' else ''
         Path(args[args.index('--output')+1]).write_text(
-            f'Codename: {suite}\nSHA256:\n {package.digest(recorded)} '
+            f'Codename: {suite}\nDate: {format_datetime(date)}\n{expiry}'
+            f'SHA256:\n {package.digest(recorded)} '
             f'{len(recorded)} main/binary-amd64/Packages\n')
         key = 'A'*40 if fault == 'wrong-key' else package.PG_KEY
         return subprocess.CompletedProcess(args, 0, f'[GNUPG:] VALIDSIG {key}\n'.encode())

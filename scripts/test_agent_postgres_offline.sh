@@ -19,6 +19,9 @@ printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
 chmod 755 /usr/sbin/policy-rc.d
 mkdir -p /etc/postgresql-common
 printf 'create_main_cluster = false\nstart_conf = disabled\n' > /etc/postgresql-common/createcluster.conf
+mkdir -p /etc/systemd/system
+ln -s /dev/null /etc/systemd/system/postgresql.service
+ln -s /dev/null /etc/systemd/system/postgresql@.service
 # trusted=yes is ONLY for this local index after the independent signature/hash
 # verifier on the runner. There is no remote source and no network interface.
 printf 'deb [trusted=yes] file:/bundle ./\n' > /tmp/offline.list
@@ -35,6 +38,8 @@ apt-get $apt_opts --no-download --no-install-recommends --no-remove -y \
     install "postgresql-17=$PG_SERVER_VERSION" "postgresql-client-17=$PG_CLIENT_VERSION"
 test -z "$(dpkg --audit)"
 test -z "$(pg_lsclusters --no-header)"
+test "$(readlink /etc/systemd/system/postgresql.service)" = /dev/null
+test "$(readlink /etc/systemd/system/postgresql@.service)" = /dev/null
 test -z "$(find /var/lib/postgresql -name PG_VERSION -print)"
 test "$(dpkg-query -W -f='${Version}' postgresql-17)" = "$PG_SERVER_VERSION"
 test "$(dpkg-query -W -f='${Version}' postgresql-client-17)" = "$PG_CLIENT_VERSION"
@@ -69,6 +74,9 @@ test "$(awk 'NR>1 && $4=="0A" {n++} END {print n+0}' /proc/net/tcp /proc/net/tcp
 for schema in history connection credential-lease authority witness; do
     sql -f "/schemas/$schema.sql"
 done
+test "$(sql -Atc 'SELECT count(*) FROM ciq_probe_history.installation')" = 0
+test "$(sql -Atc 'SELECT count(*) FROM ciq_probe_history.attempt')" = 0
+test "$(sql -Atc \"SELECT rolcanlogin FROM pg_roles WHERE rolname='ciq_probe_owner'\")" = f
 sql -Atc 'SELECT 17' | grep -x 17
 runuser -u postgres -- /usr/lib/postgresql/17/bin/pg_ctl -D /tmp/pg-probe -m fast -w stop
 trap - EXIT

@@ -20,7 +20,9 @@ bundle, signed metadata, checksums and acceptance log are retained, for seven da
    PostgreSQL primary key fingerprint to
    `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8`.
 3. Independently verify each InRelease with `gpgv`, including the SHA-256 and size
-   of the uncompressed Packages index. The Debian trust anchor comes from the
+   of the uncompressed Packages index. Reject expired Valid-Until fields, future
+   signed dates and bundles prepared more than seven days ago. The Debian trust
+   anchor comes from the
    system's archive keyring, not merely a key accepted from inside the bundle.
 4. Resolve `postgresql-17`, its client, APT, certificates and **all required/essential
    Debian packages against an empty dpkg status**. This deliberately includes the
@@ -37,12 +39,15 @@ bundle, signed metadata, checksums and acceptance log are retained, for seven da
    closure again from the local index with an empty package database.
 7. Install pinned PG17 server/client versions in a fresh minimal Debian container
    with `--network none`, read-only bundle mounts and no remote APT sources.
-   Set package service policy to exit 101 and `create_main_cluster=false` before
+   Set package service policy to exit 101, mask the packaged systemd service and
+   template, and set `create_main_cluster=false` before
    installation. Use cached package files with `--no-download`; reject dpkg audit
    failures or any automatically created cluster.
 8. Manually initialize a fresh disposable cluster with TCP listening disabled,
    local peer authentication, rejected host authentication and SCRAM password
-   encryption. This packaging probe intentionally has no TLS keys or credentials.
+   encryption. This packaging probe uses no TLS or real credentials. Any package-
+   generated default certificate stays in the discarded fixture and is not an
+   accepted host identity or exported artifact.
    Check the actual PG17 server version/configuration, no TCP listeners, and the
    five templates in their documented order using fixed dummy schema/owner names.
    Stop the server explicitly and discard the container. This is not the later
