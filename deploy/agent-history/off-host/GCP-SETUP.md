@@ -1,9 +1,11 @@
 # Small dedicated GCP history host: setup and cost proposal
 
-Prepared 16 December 2026. **Preparation only; provisioning is not approved.**
-The owner's hosting choice does not authorize a VM start, IAM change, bucket,
-build or provider call. The agent remains inactive. This runbook does not execute
-commands, install credentials or replace the [acceptance gates](README.md).
+Prepared 16 December 2026. The owner subsequently approved the first **one-hour
+history-only setup** at these estimates, with immediate stop on completion.
+See the [dated setup result](SETUP-RESULT-20261216.md) for executed scope and
+remaining acceptance. That window does not authorize another start, a combined
+test, a build or provider activation. The agent remains inactive. This runbook
+does not execute commands or replace the [acceptance gates](README.md).
 
 ## Resource selection
 

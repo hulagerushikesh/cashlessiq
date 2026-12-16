@@ -1,0 +1,32 @@
+[Unit]
+Description=CashlessIQ history PostgreSQL (manual bounded testing only)
+After=network.target
+[Service]
+Type=simple
+User=postgres
+Group=postgres
+RuntimeDirectory=cashlessiq-history
+RuntimeDirectoryMode=0700
+ExecStart=/usr/lib/postgresql/17/bin/postgres -D /var/lib/cashlessiq-history/data -c config_file=/etc/cashlessiq-history/postgresql.conf
+Restart=no
+RuntimeMaxSec=1800
+TimeoutStartSec=20
+TimeoutStopSec=10
+KillMode=control-group
+KillSignal=SIGINT
+SendSIGKILL=yes
+LimitCORE=0
+LimitNOFILE=1024
+MemoryMax=256M
+TasksMax=32
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/cashlessiq-history /run/cashlessiq-history
+RestrictSUIDSGID=yes
+LockPersonality=yes
+[Install]
+# Deliberately no WantedBy: never start automatically after a reboot.

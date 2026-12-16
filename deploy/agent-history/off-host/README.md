@@ -1,16 +1,19 @@
-# Protected off-host preparation — no provisioning authorized
+# Protected off-host setup and remaining acceptance
 
-These are review inputs, not an installer or evidence of deployment. No paid
-resource, API, credential, IAM binding, login, consent or service is created.
-The agent remains disabled. Existing preview spend approvals are closed.
+The agent remains disabled. The separately approved 16 December one-hour
+history-only setup installed PostgreSQL 17 on the dedicated private host and
+provisioned witness/delegation IAM. See the
+[dated setup result](SETUP-RESULT-20261216.md) for measured evidence, stopped cloud
+state and acceptance limits. No combined test, provider activation or further
+paid start is authorized by these review inputs.
 
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup
-window. This is a hosting preference and prepared proposal, not spend approval;
-the [offline package verification](OFFLINE-POSTGRES.md) passed on disposable
-Debian. Actual GCE image compatibility, protected custody/IAM selection and spend
-approval remain outstanding.
+window. The [offline package verification](OFFLINE-POSTGRES.md) passed on
+disposable Debian and was reverified on the actual pinned GCE image before
+installation. The first setup is complete; live authenticated coordinator/IAM
+connections, installed execution units and recovery acceptance remain outstanding.
 
 ## Proposed small testing layout
 
@@ -41,6 +44,11 @@ load balancer, Kubernetes cluster or larger VM is part of this proposal.
   delete permission. This is not immutable storage and does not stop a privileged
   writer from replacing an old checkpoint. Protected independent IAM custody is
   part of the authority, not something supplied by a digest or generation number.
+- `ciq-history-postgres.service`: the installed manual SQL service, static with
+  no boot enablement, no restart, 30-minute runtime limit, zero core limit and
+  256 MiB memory bound. Its configuration/certificate paths must already exist.
+  This is independent history service supervision, not the execution coordinator's
+  38-second attempt boundary. Do not start it outside an approved test window.
 
 Do not bind this role project-wide or give it to the product app, history server,
 database owner, backup service or a default VM service account. Select the actual

@@ -3,6 +3,13 @@
 This is public-package preparation for the [dedicated host proposal](GCP-SETUP.md),
 not permission to provision or install on an owner's host. The agent stays inactive.
 
+After the owner separately approved the first one-hour setup, the original archive
+and all signatures/freshness were reverified on the pinned GCE host. Its offline
+solver added 16 packages with no upgrades/removals, and the installed server/schema
+checks passed. See the [target setup result](SETUP-RESULT-20261216.md). The disposable
+record below remains packaging evidence; it does not itself establish live TLS/IAM
+or installed execution-host acceptance.
+
 The manual `Offline PostgreSQL 17 bundle` GitHub workflow uses a standard public
 runner. Docker runs only on that disposable runner. It never accesses GCP,
 Snowflake, application data, owner media or repository secrets. Workflow permissions

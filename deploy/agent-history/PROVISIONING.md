@@ -1,24 +1,30 @@
 # Independent host authority: deployment preparation
 
-Status: inactive. No resources, credentials, grants or services are provisioned.
-Product preview approval does not authorize a separate service's charges.
+Status: agent inactive. The separately approved 16 December history-only setup
+installed the private PostgreSQL server and disabled schema/principals, and
+provisioned witness/delegation IAM. Both VMs are stopped; see the
+[dated setup result](off-host/SETUP-RESULT-20261216.md). Product preview approval
+does not authorize another service's charges or another paid start.
 
 ## Resource and custody boundary
 
 The prepared PostgreSQL 17 backend needs a separately administered server outside
 the execution VM and product backup/restore scope. Install `history.sql` followed
-by `connection.sql`, `credential-lease.sql`, `authority.sql` and optional `witness.sql` using the same NOLOGIN owner and fixed
-`ciq_agent_history` schema. These are not application migrations. Two databases
-on one disposable CI server test SQL/restore semantics, not physical independence.
+by `connection.sql`, `credential-lease.sql`, `authority.sql` and optional
+`witness.sql` using the same NOLOGIN owner and fixed schema (the dedicated test
+deployment selected `ciq_history`). These are not application migrations. Two
+databases on one disposable CI server test SQL/restore semantics, not physical
+independence.
 
 The owner selected the small dedicated GCP option; the
 [setup and cost proposal](off-host/GCP-SETUP.md) records exact resources, estimates,
 private package delivery and the remaining custody/approval gates. The
 [offline PG17 package verification](off-host/OFFLINE-POSTGRES.md) passed on a
-disposable Debian fixture; actual GCE image acceptance remains required. Select and
-accept the administrator before provisioning. No API enablement, creation, billing
-change or paid test is authorized here. Idle storage/database services may still
-bill while the product VM is stopped. Workflow preview can remain agent-disabled.
+disposable Debian fixture and on the actual pinned GCE host during the approved
+first setup. The owner holds SQL administration and off-host CA custody; there
+are no runtime passwords, enabled principals, consent or provider calls. Further
+paid tests require their own bounded approval. Idle storage/database services may
+still bill while the product VM is stopped. Workflow preview can remain agent-disabled.
 
 Keep server/CA identity, store UUID, restricted principal names/OIDs, consent,
 administrator recovery, latest-generation evidence and credentials outside
@@ -89,16 +95,18 @@ and [parameter logging](https://www.postgresql.org/docs/17/runtime-config-loggin
 and psycopg's [connection timeout implementation](https://github.com/psycopg/psycopg/blob/3.2.13/psycopg/psycopg/conninfo.py).
 The connector, fixed installed-entry source, sealed credential delivery and delegated
 backend are prepared. Password issuance remains a separate administrator operation.
-Live endpoint/IAM enrollment, network policy, actual installation, latestness
-acceptance and server provisioning are pending; see the
+The private history server is installed with TCP closed. Live execution-host
+installation, authenticated SQL/IAM connections and latestness/recovery
+acceptance remain pending; see the
 [installed launcher contract](../../docs/architecture/agent-installed-launcher.md).
 
 The [prepared outside witness](../../docs/architecture/agent-history-witness.md)
 adds a reserve-before-SQL checkpoint and changes the SQL cursor on every command,
 including no-op checks. Pending/denied checkpoints never reset automatically.
 The optional Cloud Storage adapter binds both current generation and metageneration;
-all history commands must use its trusted envelope. No bucket, initial head,
-OAuth acquisition or production chain is installed. See the concrete
+all history commands must use its trusted envelope. A new empty bucket and
+restricted delegation bindings exist; there is no initial head, OAuth acquisition
+or production chain. See the concrete
 [small off-host preparation](off-host/README.md) for deny-first server/IAM inputs,
 independent custody, enrollment and actual cloud acceptance still required.
 
