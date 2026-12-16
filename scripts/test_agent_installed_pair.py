@@ -408,20 +408,50 @@ def finished(name):
         return value
 
 
-def assert_retired(value, name, *, status=125):
+def assert_retired(value, name):
     expected = {
-        "ActiveState": "failed" if status else "inactive",
+        "ActiveState": "failed",
         "MainPID": "0",
         "ControlGroup": "",
-        "Result": "exit-code" if status else "success",
+        "Result": "exit-code",
         "ExecMainCode": "1",
-        "ExecMainStatus": str(status),
+        "ExecMainStatus": "125",
         "NRestarts": "0",
         "RuntimeMaxUSec": "38s",
     }
     summary = {key: value.get(key) for key in expected}
     assert summary == expected, f"Unexpected original unit result: {summary}"
     assert not (Path("/sys/fs/cgroup/system.slice") / name).exists()
+
+
+def successful_retirement(name, invocation):
+    # PID 1 can collect successful units before another systemctl show sees
+    # ExecMainPID. Match its retained success event to the original invocation.
+    current = state(name)
+    if current["ActiveState"] == "failed":
+        raise RuntimeError("Original source exited with status " + current["ExecMainStatus"])
+    if (
+        current["ActiveState"] != "inactive"
+        or current["MainPID"] != "0"
+        or current["ControlGroup"]
+        or (Path("/sys/fs/cgroup/system.slice") / name).exists()
+    ):
+        return False
+    return bool(
+        run(
+            "journalctl",
+            "-b",
+            "--no-pager",
+            "-o",
+            "json",
+            "-n",
+            "1",
+            "_PID=1",
+            "UNIT=" + name,
+            "INVOCATION_ID=" + invocation,
+            "MESSAGE_ID=7ad2d189f7e94e70a38c781354912448",
+        ).strip()
+    )
 
 
 def fixture_checkpoint(identifier, pin, witness):
@@ -691,11 +721,15 @@ def scenario(
         systemctl("start", "--no-block", coordinator)
         final = wait_for(lambda: finished(coordinator), "Installed coordinator did not retire")
         assert_retired(final, coordinator)
-        assert_retired(
-            wait_for(lambda: finished(source), "Installed source did not retire"),
-            source,
-            status=0 if mode == "material-refused" else 125,
-        )
+        if mode == "material-refused":
+            wait_for(
+                lambda: successful_retirement(source, original["InvocationID"]),
+                "PID 1 did not confirm original source success",
+            )
+        else:
+            assert_retired(
+                wait_for(lambda: finished(source), "Installed source did not retire"), source
+            )
         assert not SOCKET.exists() and not JOURNAL.exists()
         tail = docker("logs", identifier).stderr[len(before) :]
         expected_events = {
