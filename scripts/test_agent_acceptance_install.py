@@ -16,7 +16,8 @@ from scripts import verify_agent_runtime as integrity
 ARTIFACTS = Path("/ciq-artifacts")
 RECORD = ARTIFACTS / "runtime/agent-runtime.json"
 RUNTIME = installer.INSTALL
-IDENTITY = (accepted.REVISION, accepted.WHEELS, accepted.NATIVE)
+PINS = accepted.fixture_release()
+IDENTITY = (PINS.revision, PINS.wheels, PINS.native)
 
 
 def guard():
@@ -33,12 +34,12 @@ def guard():
 
 
 def verify_inventory():
-    integrity.verify(RECORD, *IDENTITY, accepted.RUNTIME)
+    integrity.verify(RECORD, *IDENTITY, PINS.runtime)
 
 
 def install():
     installer.guard()
-    accepted.verify(ARTIFACTS)
+    accepted.verify(ARTIFACTS, PINS)
     print("PASS: original public release artifacts verified in Debian", flush=True)
     installer.install(ARTIFACTS / "wheel-release", ARTIFACTS / "python", *IDENTITY[:2])
     native.install(ARTIFACTS / "native", *IDENTITY)

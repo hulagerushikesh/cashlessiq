@@ -21,8 +21,7 @@ from uuid import uuid4
 from scripts.test_agent_receipt_peer import docker, interrupted
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
-from scripts.verify_agent_acceptance_artifacts import REVISION
-from scripts.verify_agent_acceptance_artifacts import RUNTIME as RECORD_DIGEST
+from scripts.verify_agent_acceptance_artifacts import fixture_release
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL = Path("/opt/cashlessiq-agent")
@@ -42,6 +41,7 @@ PG_HOST = "history.ciq.example"
 ACCOUNT = "ciq-offline-only@cashlessiq-dev-rush.iam.gserviceaccount.com"
 DELEGATION = "DUMMY-offline-delegation-token"
 WITNESS_TOKEN = "DUMMY-offline-witness-token"
+PINS = fixture_release()
 
 
 def run(*args, input=None, timeout=10):
@@ -271,7 +271,7 @@ def setup_database(identifier, leaf, key):
     store = str(uuid4())
     from scripts.package_agent_review import committed_files
 
-    source = committed_files(REVISION)
+    source = committed_files(PINS.revision)
     for name in ("history", "connection", "credential-lease"):
         sql(
             identifier,
@@ -541,7 +541,7 @@ def scenario(
         "history_ca_pem": ca,
         "witness_ca_pem": ca,
         "iam_ca_pem": ca,
-        "runtime": runtime | {"record_sha256": RECORD_DIGEST},
+        "runtime": runtime | {"record_sha256": PINS.runtime},
         "ready_sha256": "a" * 64,
     }
     payload = {
@@ -634,7 +634,7 @@ def inside(identifier, namespace, directory, record):
     assert not Path("/proc/swaps").read_text().splitlines()[1:]
     assert Path("/proc/sys/fs/suid_dumpable").read_text().strip() == "0"
     raw = record.read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == RECORD_DIGEST
+    assert hashlib.sha256(raw).hexdigest() == PINS.runtime
     hosts = directory / "hosts"
     write(hosts, ("127.0.0.1 localhost " + IAM_HOST + " " + GCS_HOST + "\n").encode(), 0o644)
     ca, leaf, key = certificates(directory)
@@ -703,7 +703,7 @@ def main():
     staging, record = map(Path, sys.argv[1:])
     assert staging.name == "_data" and staging.parent.name.startswith("ciq-original-")
     assert staging.parent.parent == Path("/var/lib/docker/volumes")
-    assert hashlib.sha256(record.read_bytes()).hexdigest() == RECORD_DIGEST
+    assert hashlib.sha256(record.read_bytes()).hexdigest() == PINS.runtime
     assert not any(p.exists() or p.is_symlink() for p in (ETC, RUN, JOURNAL, INSTALL))
     previous_core = Path("/proc/sys/fs/suid_dumpable").read_text().strip()
     prepare_controllers()

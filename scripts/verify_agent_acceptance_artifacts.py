@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from scripts import package_agent_native as native
@@ -23,27 +24,53 @@ RUNTIME = "8f7c3c552b583ea4bf0b0f49d6a84faecd059c6c9f11d1e9e313e0a4133c047f"
 ERROR = "Offline acceptance artifacts unconfirmed; no runtime installed or executed"
 
 
-def verify(directory):
-    wheels.verify(directory / "wheel-release", REVISION, WHEELS)
-    if native.verify(directory / "native", REVISION, NATIVE) != ELF:
+@dataclass(frozen=True)
+class ReleasePins:
+    revision: str
+    run: str
+    wheels: str
+    native: str
+    elf: str
+    runtime: str
+
+
+ORIGINAL = ReleasePins(REVISION, RUN, WHEELS, NATIVE, ELF, RUNTIME)
+PAIR_FIX = ReleasePins(
+    "71ee956bfe288fe7b3fe9d88d5defa3751202695",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/49871481367",
+    "397d44aeeb1d830545c3ce1ee6ced7cac4c92108a6f4937f25f842927ae73918",
+    "dc59b45710fabdc5f3bc7f9803c80cbe8f2ade614189b44177e151149713c820",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "d20d36b32d144cb13473a4300053bb58f0da17dfba966c137ad6c0f442970d0b",
+)
+RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX}
+
+
+def fixture_release():
+    return RELEASES[os.environ.get("CIQ_AGENT_FIXTURE_RELEASE", "original")]
+
+
+def verify(directory, pins=ORIGINAL):
+    wheels.verify(directory / "wheel-release", pins.revision, pins.wheels)
+    if native.verify(directory / "native", pins.revision, pins.native) != pins.elf:
         raise ValueError(ERROR)
-    python = interpreter.verify(directory / "python", REVISION)
+    python = interpreter.verify(directory / "python", pins.revision)
     wheels.inventory(directory / "runtime", {"agent-runtime.json"})
     raw = wheels.dependencies.read_regular(directory / "runtime/agent-runtime.json", 8_000_000)
-    if hashlib.sha256(raw).hexdigest() != RUNTIME:
+    if hashlib.sha256(raw).hexdigest() != pins.runtime:
         raise ValueError(ERROR)
     record = json.loads(raw)
-    if (record["revision"] != REVISION or record["wheel_manifest_sha256"] != WHEELS
-            or record["native_manifest_sha256"] != NATIVE
+    if (record["revision"] != pins.revision or record["wheel_manifest_sha256"] != pins.wheels
+            or record["native_manifest_sha256"] != pins.native
             or record["activation"] != "disabled"
             or set(record["scope"]) != {"python", "venv", "agent-install.json", "native",
                                        "approved-coordinator", "approved-credential-source"}):
         raise ValueError(ERROR)
     return {
-        "schema": "ciq-offline-acceptance-artifacts-v1", "revision": REVISION,
-        "original_run": RUN, "wheel_manifest_sha256": WHEELS,
-        "native_manifest_sha256": NATIVE, "native_elf_sha256": ELF,
-        "runtime_record_sha256": RUNTIME,
+        "schema": "ciq-offline-acceptance-artifacts-v1", "revision": pins.revision,
+        "original_run": pins.run, "wheel_manifest_sha256": pins.wheels,
+        "native_manifest_sha256": pins.native, "native_elf_sha256": pins.elf,
+        "runtime_record_sha256": pins.runtime,
         "python_archive_sha256": hashlib.sha256(python.read_bytes()).hexdigest(),
         "offline_artifacts_verified": True, "target_installation_accepted": False,
         "live_sql_iam_accepted": False, "full_installed_journey_accepted": False,
@@ -62,9 +89,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--release", choices=sorted(RELEASES), default="original")
     args = parser.parse_args()
     try:
-        report = verify(args.directory)
+        report = verify(args.directory, RELEASES[args.release])
         if args.output:
             save(args.output, report)
         print("PASS: independently pinned public artifacts verified offline; "

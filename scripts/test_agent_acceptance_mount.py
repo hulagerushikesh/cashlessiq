@@ -37,7 +37,7 @@ def synthetic_pin():
     )
 
 
-def main(record, expected):
+def main(record, expected, record_digest):
     if (os.getuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true"
             or os.environ.get("GITHUB_REPOSITORY") != "hulagerushikesh/cashlessiq"
             or sys.prefix != INSTALL + "/venv"
@@ -45,13 +45,13 @@ def main(record, expected):
             or not os.statvfs(INSTALL).f_flag & os.ST_RDONLY):
         raise RuntimeError("Requires the isolated original-runtime mount fixture")
     raw = record.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != RECORD_SHA256:
+    if hashlib.sha256(raw).hexdigest() != record_digest:
         raise RuntimeError("Fixture runtime record digest changed")
     identity = json.loads(raw)
     pin = synthetic_pin()
     try:
         runtime = OwnedSingleCallRuntime.prepare(
-            pin, SyntheticAuthority(pin), record=raw, record_sha256=RECORD_SHA256,
+            pin, SyntheticAuthority(pin), record=raw, record_sha256=record_digest,
             revision=identity["revision"], wheel_manifest_sha256=identity["wheel_manifest_sha256"],
             native_manifest_sha256=identity["native_manifest_sha256"],
         )
@@ -69,6 +69,6 @@ def main(record, expected):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[2] not in {"refuse", "accept"}:
-        raise SystemExit("Usage: test_agent_acceptance_mount.py RECORD refuse|accept")
-    main(Path(sys.argv[1]), sys.argv[2])
+    if len(sys.argv) not in (3, 4) or sys.argv[2] not in {"refuse", "accept"}:
+        raise SystemExit("Usage: test_agent_acceptance_mount.py RECORD refuse|accept [DIGEST]")
+    main(Path(sys.argv[1]), sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else RECORD_SHA256)

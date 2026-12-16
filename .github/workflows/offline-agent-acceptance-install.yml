@@ -1,6 +1,12 @@
 name: Offline original agent installation
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Pinned Debian package to rehearse
+        type: choice
+        default: pair-fix
+        options: [pair-fix, original]
 permissions:
   actions: read
   contents: read
@@ -9,8 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      ORIGINAL_RUN: '49710141718'
-      ORIGINAL_REVISION: e4974c3dc701c11bd7d1435285937f7c6e285f23
+      CIQ_AGENT_FIXTURE_RELEASE: ${{ inputs.release }}
+      PACKAGE_RUN: ${{ inputs.release == 'original' && '49710141718' || '49871481367' }}
+      PACKAGE_REVISION: ${{ inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,26 +26,26 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.ORIGINAL_RUN }}
-          name: agent-wheel-release-${{ env.ORIGINAL_REVISION }}
+          run-id: ${{ env.PACKAGE_RUN }}
+          name: agent-wheel-release-${{ env.PACKAGE_REVISION }}
           path: ${{ runner.temp }}/ciq-original/wheel-release
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.ORIGINAL_RUN }}
-          name: agent-python-${{ env.ORIGINAL_REVISION }}
+          run-id: ${{ env.PACKAGE_RUN }}
+          name: agent-python-${{ env.PACKAGE_REVISION }}
           path: ${{ runner.temp }}/ciq-original/python
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.ORIGINAL_RUN }}
-          name: agent-native-${{ env.ORIGINAL_REVISION }}
+          run-id: ${{ env.PACKAGE_RUN }}
+          name: agent-native-${{ env.PACKAGE_REVISION }}
           path: ${{ runner.temp }}/ciq-original/native
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ env.ORIGINAL_RUN }}
-          name: agent-runtime-${{ env.ORIGINAL_REVISION }}
+          run-id: ${{ env.PACKAGE_RUN }}
+          name: agent-runtime-${{ env.PACKAGE_REVISION }}
           path: ${{ runner.temp }}/ciq-original/runtime
       - name: Reinstall original artifacts, then run inactive checks from a read-only mount
         shell: bash
@@ -61,7 +68,8 @@ jobs:
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/ciq-source,readonly"
             --mount "type=bind,source=$RUNNER_TEMP/ciq-original,target=/ciq-artifacts,readonly"
             --workdir /ciq-source --env GITHUB_ACTIONS=true
-            --env GITHUB_REPOSITORY --env CIQ_AGENT_ACCEPTANCE_INSTALL_TEST=1)
+            --env GITHUB_REPOSITORY --env CIQ_AGENT_ACCEPTANCE_INSTALL_TEST=1
+            --env CIQ_AGENT_FIXTURE_RELEASE)
           docker run "${common[@]}" --mount "type=volume,source=$job_id,target=/opt,volume-nocopy" \
             "$image" python -B -m scripts.test_agent_acceptance_install install
           docker run "${common[@]}" --mount "type=volume,source=$job_id,target=/opt,readonly" \
@@ -69,11 +77,12 @@ jobs:
 
           staging=$(docker volume inspect --format '{{.Mountpoint}}' "$job_id")
           test "$staging" = "/var/lib/docker/volumes/$job_id/_data"
+          record_digest=$(python3 -B -c 'from scripts.verify_agent_acceptance_artifacts import fixture_release; print(fixture_release().runtime)')
           sudo -n --preserve-env=GITHUB_ACTIONS,GITHUB_REPOSITORY \
             unshare --mount --net --propagation private /bin/bash -euo pipefail -s -- \
             "$(readlink /proc/self/ns/mnt)" "$(readlink /proc/self/ns/net)" "$staging" \
             "$GITHUB_WORKSPACE/scripts/test_agent_acceptance_mount.py" \
-            "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json" <<'PROBE'
+            "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json" "$record_digest" <<'PROBE'
           test "$(readlink /proc/self/ns/mnt)" != "$1"
           test "$(readlink /proc/self/ns/net)" != "$2"
           test "$GITHUB_REPOSITORY" = hulagerushikesh/cashlessiq
@@ -85,20 +94,23 @@ jobs:
           cp -a -- "$3/cashlessiq-agent/." "$runtime/"
           mount --bind "$runtime" "$runtime"
           mount -o remount,bind,ro,nosuid,nodev "$runtime"
-          timeout 20s "$runtime/venv/bin/python" -I -B "$4" "$5" refuse
+          timeout 20s "$runtime/venv/bin/python" -I -B "$4" "$5" refuse "$6"
           umount "$runtime"
           mount -o remount,ro,nosuid,nodev "$runtime"
-          timeout 20s "$runtime/venv/bin/python" -I -B "$4" "$5" accept
+          timeout 20s "$runtime/venv/bin/python" -I -B "$4" "$5" accept "$6"
           umount "$runtime"
           rmdir "$runtime"
           umount /opt
           PROBE
 
-          sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
-            CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 \
-            /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
-            "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
+          if test "$CIQ_AGENT_FIXTURE_RELEASE" = pair-fix; then
+            sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+              RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
+              CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 \
+              /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
+              "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
+          fi
 
           docker volume rm "$job_id" >/dev/null
           trap - EXIT
