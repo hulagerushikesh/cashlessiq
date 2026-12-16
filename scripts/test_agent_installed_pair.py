@@ -11,6 +11,8 @@ import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
+from email import policy
+from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -272,7 +274,7 @@ def setup_database(identifier, leaf, key):
     from scripts.package_agent_review import committed_files
 
     source = committed_files(PINS.revision)
-    for name in ("history", "connection", "credential-lease"):
+    for name in ("history", "authority", "witness", "connection", "credential-lease"):
         sql(
             identifier,
             source[f"deploy/agent-history/{name}.sql"]
@@ -302,6 +304,14 @@ def setup_database(identifier, leaf, key):
               FROM pg_roles WHERE rolname='{login}';
             """,
         )
+    sql(
+        identifier,
+        """
+        GRANT EXECUTE ON FUNCTION ciq_agent_history.host(text,uuid,text,text,text),
+          ciq_agent_history.checkpoint_open(text,uuid,text,bigint,text),
+          ciq_agent_history.checkpoint_close(text,uuid,text,bigint,text,text) TO ciq_pair_host;
+        """,
+    )
     hba = (
         f"local all postgres trust\n"
         f"hostssl {DATABASE} ciq_pair_writer,ciq_pair_recovery,ciq_pair_host "
@@ -414,6 +424,42 @@ def assert_retired(value, name, *, status=125):
     assert not (Path("/sys/fs/cgroup/system.slice") / name).exists()
 
 
+def fixture_checkpoint(identifier, pin, witness):
+    from ciq_api.agent_contracts import canonical_json
+    from ciq_api.agent_history_witness import WitnessHead
+
+    epoch = "b" * 64
+    public_record = "DUMMY-public-ready-record"
+    digest = hashlib.sha256(public_record.encode()).hexdigest()
+    operation, raw = pin.operation_id, pin.canonical()
+    state = json.loads(
+        sql(
+            identifier,
+            f"""
+        BEGIN;
+        INSERT INTO ciq_agent_history.attempt
+          VALUES ('{operation}', $pin${raw}$pin$, true, false, 1, '{digest}');
+        INSERT INTO ciq_agent_history.record
+          VALUES ('{operation}', 1, '{public_record}', '{digest}');
+        INSERT INTO ciq_agent_history.consent VALUES ('{operation}', true);
+        INSERT INTO ciq_agent_history.checkpoint(operation_id,epoch)
+          VALUES ('{operation}','{epoch}');
+        COMMIT;
+        SELECT ciq_agent_history._checkpoint_state($pin${raw}$pin$,'{witness.store_id}');
+        """,
+        )
+    )
+    head = WitnessHead(witness.store_id, witness.pin_sha256, 0, epoch, state["state_sha256"])
+    return digest, {
+        "bucket": witness.bucket,
+        "name": witness.key,
+        "generation": "1",
+        "metageneration": "1",
+        "cacheControl": "no-store",
+        "metadata": {"checkpoint": canonical_json(head.document())},
+    }
+
+
 def fake_services(leaf, key, events, expected):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -421,6 +467,9 @@ def fake_services(leaf, key, events, expected):
 
         def do_POST(self):
             length = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get("Host") == GCS_HOST:
+                self.update_witness(length)
+                return
             path = "/v1/projects/-/serviceAccounts/" + quote(ACCOUNT, safe="")
             if (
                 self.headers.get("Host") == IAM_HOST
@@ -446,14 +495,69 @@ def fake_services(leaf, key, events, expected):
                 events.append("unexpected-post")
                 self.reply(400, {})
 
+        def update_witness(self, length):
+            from ciq_api.agent_history_gcs_witness import FIELDS
+            from ciq_api.agent_history_witness import WitnessHead
+
+            saved = expected["checkpoint"]
+            mime = self.headers.get("Content-Type", "")
+            if not (
+                saved
+                and 0 < length < 8192
+                and mime.startswith("multipart/related; boundary=")
+                and self.headers.get("Authorization") == "Bearer " + WITNESS_TOKEN
+            ):
+                events.append("unexpected-witness-update")
+                self.reply(400, {})
+                return
+            path = f"/upload/storage/v1/b/{saved['bucket']}/o?" + urlencode(
+                {
+                    "uploadType": "multipart",
+                    "ifGenerationMatch": saved["generation"],
+                    "ifMetagenerationMatch": saved["metageneration"],
+                    "fields": FIELDS,
+                }
+            )
+            if self.path != path:
+                events.append("wrong-witness-precondition")
+                self.reply(412, {})
+                return
+            message = BytesParser(policy=policy.default).parsebytes(
+                (f"Content-Type: {mime}\r\n\r\n").encode() + self.rfile.read(length)
+            )
+            metadata, body = list(message.iter_parts())
+            replacement = json.loads(metadata.get_payload(decode=True))
+            checkpoint = replacement["metadata"]["checkpoint"]
+            head = WitnessHead.parse(json.loads(checkpoint))
+            before = WitnessHead.parse(json.loads(saved["metadata"]["checkpoint"]))
+            assert not body.get_payload(decode=True)
+            assert replacement == {
+                "name": saved["name"],
+                "cacheControl": "no-store",
+                "metadata": {"checkpoint": checkpoint},
+            }
+            assert (head.pin_sha256, head.store_id) == (before.pin_sha256, before.store_id)
+            assert (before.status, head.status, head.sequence - before.sequence) in {
+                ("ready", "pending", 0),
+                ("pending", "ready", 1),
+            }
+            saved["metadata"] = replacement["metadata"]
+            saved["generation"] = str(int(saved["generation"]) + 1)
+            events.append("witness-" + head.status)
+            self.reply(200, saved)
+
         def do_GET(self):
             if (
                 self.headers.get("Host") == GCS_HOST
                 and self.path == expected["object"]
                 and self.headers.get("Authorization") == "Bearer " + WITNESS_TOKEN
             ):
-                events.append("witness-missing")
-                self.reply(404, {})
+                if expected["checkpoint"] is None:
+                    events.append("witness-missing")
+                    self.reply(404, {})
+                else:
+                    events.append("witness-read")
+                    self.reply(200, expected["checkpoint"])
             else:
                 events.append("unexpected-get")
                 self.reply(400, {})
@@ -522,6 +626,11 @@ def scenario(
             )
         )
     witness = GCSWitnessProfile("ciq-offline-pair-witness", UUID(store), pin_sha, sha)
+    ready_digest, expected["checkpoint"] = (
+        fixture_checkpoint(identifier, pin, witness)
+        if mode == "material-refused"
+        else ("a" * 64, None)
+    )
     expected["object"] = (
         f"/storage/v1/b/{witness.bucket}/o/{quote(witness.key, safe='')}?"
         + urlencode({"fields": FIELDS})
@@ -542,7 +651,7 @@ def scenario(
         "witness_ca_pem": ca,
         "iam_ca_pem": ca,
         "runtime": runtime | {"record_sha256": PINS.runtime},
-        "ready_sha256": "a" * 64,
+        "ready_sha256": ready_digest,
     }
     payload = {
         "pin_sha256": pin_sha,
@@ -583,11 +692,19 @@ def scenario(
         final = wait_for(lambda: finished(coordinator), "Installed coordinator did not retire")
         assert_retired(final, coordinator)
         assert_retired(
-            wait_for(lambda: finished(source), "Installed source did not retire"), source
+            wait_for(lambda: finished(source), "Installed source did not retire"),
+            source,
+            status=0 if mode == "material-refused" else 125,
         )
         assert not SOCKET.exists() and not JOURNAL.exists()
         tail = docker("logs", identifier).stderr[len(before) :]
-        expected_events = ["iam", "witness-missing"] if mode == "missing-witness" else []
+        expected_events = {
+            "missing-witness": ["iam", "witness-missing"],
+            "material-refused": [
+                "iam",
+                *(["witness-read", "witness-pending", "witness-ready"] * 2),
+            ],
+        }.get(mode, [])
         assert events[offset:] == expected_events, (
             f"{mode}: observed {events[offset:]}; enrolled SQL logins: "
             + ",".join(role for role in ROLES if f"user=ciq_pair_{role}".encode() in tail)
@@ -596,8 +713,22 @@ def scenario(
             assert b"single_call_history_credential_lease_unavailable" in tail
         if mode == "wrong-invocation":
             assert b"user=ciq_pair_" not in tail
-        assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.attempt;") == "0"
-        assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "0"
+        if mode == "material-refused":
+            assert (
+                sql(
+                    identifier,
+                    """
+                SELECT a.fenced,c.sequence,c.opened_xid IS NULL FROM ciq_agent_history.attempt a
+                  JOIN ciq_agent_history.host_claim h USING (operation_id)
+                  JOIN ciq_agent_history.checkpoint c USING (operation_id);
+                """,
+                )
+                == "t|2|t"
+            )
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "1"
+        else:
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.attempt;") == "0"
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "0"
         if not diagnostic:
             print(
                 f"PASS: original installed pair {mode}; both units and socket retired", flush=True
@@ -643,12 +774,14 @@ def inside(identifier, namespace, directory, record):
     events, expected = [], {}
     server, thread = fake_services(leaf, key, events, expected)
     try:
-        for mode in ("missing-witness", "wrong-expiry", "wrong-invocation"):
+        for mode in ("missing-witness", "wrong-expiry", "wrong-invocation", "material-refused"):
             try:
                 scenario(
                     mode, identifier, store, directory, namespace, hosts, ca, raw, events, expected
                 )
             except (AssertionError, RuntimeError):
+                if mode == "material-refused":
+                    raise  # Never run a second claim over this diagnostic state.
                 try:
                     scenario(
                         mode,
