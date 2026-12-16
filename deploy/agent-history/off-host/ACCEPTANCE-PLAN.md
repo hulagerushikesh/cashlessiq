@@ -37,6 +37,17 @@ package job. The accepted native/runtime artifacts came from the *Debian*
 package job. Preserve the original CI log and metadata beside the verified files.
 The CI inventory is an expected installed-byte baseline, not host attestation.
 
+The [offline installation rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49867335599)
+used the four original artifacts in a disconnected Debian 12 container. The fresh
+installation matched the pinned six-root record before and after the native
+binary and both fixed launchers refused inactive invocation. A second probe ran
+the installed runtime check under synthetic authority in private mount and
+network namespaces. It refused a read-only bind over a writable filesystem and
+accepted the original bytes on a read-only filesystem mounted at
+`/opt/cashlessiq-agent`. The fixture volume was removed. This run establishes
+installation and mount behavior in CI. Target-host installation, authenticated
+SQL/IAM and the two-entry native journey still need their own checks.
+
 ## Fix the inactive namespace before connecting the accepted runtime
 
 The [first setup](SETUP-RESULT-20261216.md) installed schema `ciq_history`, while
@@ -83,7 +94,7 @@ There is no automatic second start if preparation or a test fails.
 | --- | --- |
 | 1 | Read back original instance/disk identities, private addresses, timers, effective firewall/IAM and retained receipts. Check actual execution-host Debian/libc/Python tools, free RAM/disk, current boot, OS Login, no swap/dumps and cgroup v2/controllers. Detect auto-started preview containers/tunnel; stop them during this test and verify headroom before adding the accepted runtime. Do not reinstall the existing preview or silently change its OS/packages. |
 | 2 | Start the manual socket-only history service, perform the guarded namespace correction and compare all original OIDs/ACLs. Preserve the disabled/empty state. No network opening precedes this check. |
-| 3 | Transfer only the four verified public runtime artifacts and reviewed installer sources through IAP. Use the inactive interpreter/wheel, native and launcher installers in order; reject occupied/partial paths. Verify the six-root runtime against the original CI record, then apply and verify a real read-only runtime mount. No credentials or activation configuration in artifact inputs. A mismatch is a stop, not a newly captured self-approved baseline. |
+| 3 | Transfer only the four verified public runtime artifacts and reviewed installer sources through IAP. Use the inactive interpreter/wheel, native and launcher installers in order; reject occupied/partial paths. Verify the six-root runtime against the original CI record, then verify both the exact `/opt/cashlessiq-agent` mount and its backing filesystem are read-only. The CI fixture used temporary memory-backed storage. Verify target memory headroom before selecting that method for GCP. No credentials or activation configuration in artifact inputs. A mismatch is a stop, not a newly captured self-approved baseline. |
 | 4 | Recheck CA/server identity and validity (current server certificate expires 15 January 2027). Bind SQL only to its enrolled private IPv4; allow only the reverified coordinator `/32`. Add exactly three database/login hostssl SCRAM rules before explicit defaults; retain plaintext rejection. Prove effective HBA and that public/IAP/subnet-wide SQL access remains absent. |
 | 5 | Create a dedicated **delegator** service account with no VM attachment, keys, GCS or SQL access. Grant it getAccessToken only on the witness service account. Permit the protected owner to mint a short-lived delegator token on that delegator only. This extra IAM preparation is part of the future approval request, not executed now. Do not deliver the owner's broad administrator token into a runtime capsule. Recheck inherited roles and preserve the existing build-binding witness exclusion. |
 | 6 | Separately pre-issue three distinct passwords with one exact whole-second VALID UNTIL, leaving 45–120 seconds at verification. Secrets stay in protected memory/private encrypted stdin: no argv/env/files/chat/logs, ADC, VM metadata, static key or refresh. Temporarily admit only the selected installation/principals for identity/expiry proofs; **no attempt or consent**. Use the accepted connector and backend under a fresh original externally bounded unit, not arbitrary psql/owner fallback. |
