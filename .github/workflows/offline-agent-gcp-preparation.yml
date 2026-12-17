@@ -1,0 +1,19 @@
+name: Offline GCP agent preparation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated descriptor forwarding and end-to-end TLS
+        run: |
+          sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_RELAY_TEST=1 \
+            /usr/bin/python3 -B -m scripts.test_agent_test_tcp_relay
