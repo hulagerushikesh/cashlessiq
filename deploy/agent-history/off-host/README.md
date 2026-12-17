@@ -33,6 +33,13 @@ stopped and the original IAM scope is restored. A detached controller and
 guarded interrupted-evidence archive have passed offline and are prepared for
 the next approved window.
 
+The detached live test subsequently verified the previous journal archive,
+fresh independent enrollment, live exact-object Google scope and short-lived
+SQL admission. The original pair exited before reporting publication, and its
+advanced outside head was permanently denied. Both VMs are stopped. The next
+prepared step is read-only capture of the retained SQL history and execution
+journal to locate the failure before further installed-runtime attempts.
+
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup

@@ -531,6 +531,42 @@ The local detached launcher and mocked recovery controller/watchdog checks also
 passed. The sealed bundle is ready for a separately approved window with the
 same 30-minute-per-host and approximately US$0.03 usage allowance.
 
+### Detached live attempt, 17 December 2026
+
+The approved detached controller completed recovery of the previous interrupted
+fixture on the actual VMs. It matched the retained unadmitted READY journal and
+pinned runtime record, archived the original journal and configuration, retired
+the empty mountpoint and passed the independent empty SQL audit. The fresh
+fixture reached READY, seeded its original independent history, created its
+initial witness, verified the propagated exact-object Google IAM scope and
+armed all three short-lived SQL logins. The original installed pair then
+exited before providing a publication receipt. The current outside head had
+advanced from cursor 0 to 11. The controller permanently denied it, retired
+the SQL service and retained the original execution journal for review.
+
+The detached controller independently completed the STOP and IAM retirement.
+Execution was active for 311.695 seconds and history for 422.958 seconds;
+estimated VM/IP usage was US$0.00287 before additional charges. Both VMs are
+TERMINATED, the SQL ingress rule is disabled, the temporary delegator is
+disabled and the original IAM policies and prior diagnostic head are restored.
+Execution evidence remains on the disk. Publication and the subsequent logical
+recovery are unconfirmed; the selected outside head stays permanently denied.
+
+The complete offline replay now reports cursor 213, whereas the failed live
+attempt reached cursor 11 within its original bounded attempt. This makes the
+actual remote-check latency and the point of failure important to investigate.
+No deadline has been widened. The next approved activity is a **read-only
+evidence capture**, using the existing two hosts, socket-only disabled history,
+the exact retained journal and prior systemd lifecycle events if available.
+It leaves the journal, SQL records, consent, and outside denial in place.
+The [offline evidence and complete journey rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50118288101)
+passed, including the retired SQL read-only guard. The private diagnostic bundle
+is staged with a detached controller and short local STOP deadline. Expected
+active test usage is about US$0.01 with the same existing 30-minute VM STOP
+backstop and separate approval. The next installed invocation requires review
+of this evidence and a fresh independent enrollment design that preserves the
+retired attempt.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
