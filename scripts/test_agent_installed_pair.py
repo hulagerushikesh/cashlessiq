@@ -700,6 +700,22 @@ def history_observer(identifier):
 
 @contextmanager
 def clinical_fixture(directory):
+    if os.environ.get("CIQ_AGENT_STAGED_CLINICAL") == "1":
+        from scripts.agent_test_clinical import prepare
+        from scripts.package_agent_review import committed_files
+
+        source = directory / "reviewed"
+        for name, value in committed_files(PINS.revision).items():
+            if name.startswith("apps/api/migrations/") or name in {
+                "deploy/agent-controller/scope-capture.sql",
+                "deploy/agent-controller/single-call.sql",
+            }:
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                write(path, value)
+        with prepare(source, approval_sha256="a" * 64, provider_sha256="f" * 64) as material:
+            yield material
+        return
     target = directory / "clinical.json"
     python = ROOT / "apps/api/.venv/bin/python"
     assert python.is_file()

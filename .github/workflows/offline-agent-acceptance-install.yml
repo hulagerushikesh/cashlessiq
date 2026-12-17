@@ -11,6 +11,10 @@ on:
         description: Trace a fresh full fixture for public failure coordinates only
         type: boolean
         default: false
+      staged_clinical:
+        description: Use the standalone pinned clinical operator without dev dependencies
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -21,6 +25,7 @@ jobs:
     env:
       CIQ_AGENT_FIXTURE_RELEASE: ${{ inputs.release }}
       CIQ_AGENT_PAIR_DIAGNOSTIC: ${{ inputs.diagnostic && '1' || '0' }}
+      CIQ_AGENT_STAGED_CLINICAL: ${{ inputs.staged_clinical && '1' || '0' }}
       PACKAGE_RUN: ${{ inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
       PACKAGE_REVISION: ${{ inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
@@ -29,12 +34,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
-        if: inputs.release == 'journal-fix' || inputs.release == 'composed-fix'
+        if: (inputs.release == 'journal-fix' || inputs.release == 'composed-fix') && !inputs.staged_clinical
         with:
           version: '0.11.25'
           enable-cache: false
       - name: Prepare synthetic clinical fixture dependencies
-        if: inputs.release == 'journal-fix' || inputs.release == 'composed-fix'
+        if: (inputs.release == 'journal-fix' || inputs.release == 'composed-fix') && !inputs.staged_clinical
         run: uv sync --project apps/api --frozen
       - uses: actions/download-artifact@v4
         with:
@@ -130,6 +135,7 @@ jobs:
               CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_AGENT_FULL_PAIR_TEST=1 \
               CIQ_AGENT_PAIR_DIAGNOSTIC="$CIQ_AGENT_PAIR_DIAGNOSTIC" \
+              CIQ_AGENT_STAGED_CLINICAL="$CIQ_AGENT_STAGED_CLINICAL" \
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
@@ -139,6 +145,7 @@ jobs:
                 RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
                 CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_AGENT_FULL_PAIR_TEST=1 \
                 CIQ_AGENT_PAIR_FAULT="$fault" \
+                CIQ_AGENT_STAGED_CLINICAL="$CIQ_AGENT_STAGED_CLINICAL" \
                 /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
                 "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
             done
