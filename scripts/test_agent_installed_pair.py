@@ -14,6 +14,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 from email import policy
@@ -455,7 +456,7 @@ def successful_retirement(name, invocation):
     # ExecMainPID. Match its retained success event to the original invocation.
     current = state(name)
     if current["ActiveState"] == "failed":
-        raise RuntimeError("Original source exited with status " + current["ExecMainStatus"])
+        raise RuntimeError("Original unit exited with status " + current["ExecMainStatus"])
     if (
         current["ActiveState"] != "inactive"
         or current["MainPID"] != "0"
@@ -1046,7 +1047,10 @@ def scenario(
             )
     except BaseException:
         if material is not None:
-            print("PUBLIC: installed pair state: " + mode + ": " + str(events[offset:]), flush=True)
+            print(
+                "PUBLIC: installed pair events: " + mode + ": " + str(Counter(events[offset:])),
+                flush=True,
+            )
             print(
                 "PUBLIC: history records at refusal: "
                 + sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;"),
@@ -1191,6 +1195,7 @@ def full_journey(
                 retained_journal(pin) as (descriptor, initial),
                 fixture_provider(leaf, key, material, events, identifier, clinical),
             ):
+                diagnostic = os.environ.get("CIQ_AGENT_PAIR_DIAGNOSTIC") == "1"
                 scenario(
                     "success",
                     identifier,
@@ -1205,7 +1210,12 @@ def full_journey(
                     material=material,
                     ready_record=initial.record,
                     trust=trust,
+                    diagnostic=diagnostic,
                 )
+                if diagnostic:
+                    raise RuntimeError(
+                        "Diagnostic-only entry is not the original paired acceptance"
+                    )
                 assert clinical_state(clinical, material) == "published|1"
                 for name, count in material["counts"].items():
                     assert name in {"mvp_event", "review_audit", "review_outbox", "analytics_event"}

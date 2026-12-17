@@ -7,6 +7,10 @@ on:
         type: choice
         default: pair-fix
         options: [pair-fix, original, journal-fix]
+      diagnostic:
+        description: Trace a fresh full fixture for public failure coordinates only
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -16,6 +20,7 @@ jobs:
     timeout-minutes: 12
     env:
       CIQ_AGENT_FIXTURE_RELEASE: ${{ inputs.release }}
+      CIQ_AGENT_PAIR_DIAGNOSTIC: ${{ inputs.diagnostic && '1' || '0' }}
       PACKAGE_RUN: ${{ inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || '49871481367' }}
       PACKAGE_REVISION: ${{ inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
@@ -124,6 +129,7 @@ jobs:
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
               CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_AGENT_FULL_PAIR_TEST=1 \
+              CIQ_AGENT_PAIR_DIAGNOSTIC="$CIQ_AGENT_PAIR_DIAGNOSTIC" \
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
