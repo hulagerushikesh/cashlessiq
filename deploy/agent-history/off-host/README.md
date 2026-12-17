@@ -27,6 +27,12 @@ before readiness. Both hosts are stopped. The corrected cache-selection and
 systemd preflight passed offline and are staged for a separately approved
 retry. Live publication and recovery acceptance are pending.
 
+The corrected live attempt subsequently reached synthetic readiness, but the
+local controller was interrupted before independent enrollment. Both VMs are
+stopped and the original IAM scope is restored. A detached controller and
+guarded interrupted-evidence archive have passed offline and are prepared for
+the next approved window.
+
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup

@@ -493,6 +493,44 @@ The sealed revised transfer bundle uses the same original artifacts, exact
 scope setup, verified STOP backstop and fresh approval gate; no second paid
 start has been authorized.
 
+### Interrupted corrected live attempt, 17 December 2026
+
+The subsequent owner-approved test passed the cache and systemd preflight on
+the actual execution host, created the isolated disposable PostgreSQL fixture,
+started the bounded TCP relay and delivered the original synthetic READY
+receipt. The local controller was interrupted after selecting the exact witness
+scope and before independent history enrollment. The separate watchdog stopped
+both VMs within the approved 30-minute allowance. On resumption, readback
+confirmed TERMINATED instances and disabled SQL ingress, the selected witness
+was absent, and the original diagnostic head was unchanged. The temporary
+delegator was disabled and the original IAM policies restored.
+
+Recorded elapsed runtime was 1,569.022 seconds on execution and 1,601.453
+seconds on history. Estimated VM/IP usage was US$0.01321 before other charges.
+There is no publication or independent recovery acceptance receipt. Guest
+retirement cannot be assumed from the cloud STOP readback. The fixture may
+have retained its original unadmitted synthetic READY journal on the execution
+disk.
+
+For the next approved window, first confirm the exact inactive/empty SQL
+history and absence of the previous selected outside witness. Audit the prior
+synthetic fixture on the execution host without starting it; compare the
+captured journal and runtime inventory with the retained READY record using
+the pinned original library. Archive the matching original journal and config
+in protected directories, and retire only the verified disposable leftovers
+and empty runtime mountpoint. Unexpected state ends the window for review.
+The original controller is now launched in a detached process session with
+independent log and exit receipts; the watchdog also checks for controller
+exit before its unchanged bounded STOP deadline. This permits chat interruption
+without prematurely ending normal controller cleanup.
+
+The [revised integrated offline rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50114901439)
+verified the original interrupted READY journal archive, rejected a mismatched
+archive digest, and completed synthetic publication and denied logical recovery.
+The local detached launcher and mocked recovery controller/watchdog checks also
+passed. The sealed bundle is ready for a separately approved window with the
+same 30-minute-per-host and approximately US$0.03 usage allowance.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
