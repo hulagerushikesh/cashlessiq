@@ -114,7 +114,7 @@ def outer(history, clinical, namespace):
                 cwd=pair.ROOT,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
+                stderr=None,
                 env={**os.environ, "CIQ_GCP_FIXTURE_ONLY": "1"},
             )
             stream = PairStream(child)
@@ -236,6 +236,7 @@ def outer(history, clinical, namespace):
                     flush=True,
                 )
             finally:
+                print("Fixture relay connection counts:", relay.counts, flush=True)
                 if child.poll() is None:
                     child.terminate()
                     child.wait(timeout=45)

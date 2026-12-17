@@ -545,6 +545,16 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
                 wait_for(lambda: finished(source), "Recovery source not retired"), source
             )
         require(not SOCKET.exists() and not SOCKET.is_symlink())
+    except Exception:
+        if ci_fixture():
+            for name in names:
+                result = state(name)
+                print(
+                    "Fixture unit result:", name,
+                    {key: result.get(key) for key in ("ActiveState", "Result", "ExecMainStatus")},
+                    file=sys.stderr, flush=True,
+                )
+        raise
     finally:
         errors = []
         for name, path in zip(names[: len(paths)], paths, strict=True):
@@ -761,5 +771,11 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (Exception, KeyboardInterrupt):
+    except (Exception, KeyboardInterrupt) as error:
+        if ci_fixture():
+            import traceback
+
+            # Print source coordinates only, never exception arguments or local values.
+            for frame in traceback.extract_tb(error.__traceback__):
+                print(f"Fixture failure: {Path(frame.filename).name}:{frame.lineno} {frame.name}", file=sys.stderr)
         raise SystemExit("FAIL: bounded synthetic guest refused") from None

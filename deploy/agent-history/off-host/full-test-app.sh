@@ -43,7 +43,15 @@ install)
     mount -o remount,ro "$base/opt"
     mkdir -m755 "$runtime"
     touch "$base/owns-mountpoint"
-    mount --bind "$base/opt/cashlessiq-agent" "$runtime"
+    # The full original runtime gate requires the root of the backing
+    # filesystem. A bind of the install subdirectory would have FSROOT
+    # /cashlessiq-agent even when both mount flags are read-only.
+    mount -t tmpfs -o size=320m,mode=755,nosuid,nodev ciq-full-installed "$runtime"
+    cp -a -- "$base/opt/cashlessiq-agent/." "$runtime/"
+    mount -o remount,ro,nosuid,nodev "$runtime"
+    umount "$base/opt"
+    rmdir "$base/opt"
+    test "$(findmnt -n -M "$runtime" -o FSROOT)" = /
     findmnt -n -M "$runtime" -o VFS-OPTIONS | grep -Eq '(^|,)ro(,|$)'
     findmnt -n -M "$runtime" -o FS-OPTIONS | grep -Eq '(^|,)ro(,|$)'
     phase=immutable-inventory
