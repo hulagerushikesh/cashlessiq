@@ -21,7 +21,7 @@ from scripts import agent_gcp_full_guest as guest
 from scripts import test_agent_installed_pair as pair
 from scripts.agent_test_pair_protocol import PairStream
 from scripts.agent_test_pair_units import INSTALL, RUNTIME_PYTHON, run, write
-from scripts.agent_test_tcp_relay import HISTORY_IP, PROVIDER_IP, IsolatedRelay
+from scripts.agent_test_tcp_relay import IsolatedRelay
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
 from scripts.verify_agent_acceptance_artifacts import COMPOSED_FIX
@@ -93,17 +93,6 @@ def outer(history, clinical, namespace):
     events, expected = [], {}
     server, thread = pair.fake_services(leaf, key, events, expected)
     try:
-        for address in (HISTORY_IP, PROVIDER_IP):
-            run(
-                "nsenter",
-                "--net=" + namespace,
-                "ip",
-                "address",
-                "add",
-                address + "/32",
-                "dev",
-                "lo",
-            )
         targets = {
             b"h": ("127.0.0.1", pair.HISTORY_PORT),
             b"i": ("127.0.0.1", 443),
@@ -293,7 +282,29 @@ def main():
         run("cp", "-a", str(staging / INSTALL.name) + "/.", str(runtime))
         mount("-o", "remount,ro,nosuid,nodev", runtime)
         history, history_ns = owned.enter_context(pair.postgres())
-        clinical, clinical_ns = owned.enter_context(pair.postgres(clinical=True))
+        # Model the existing stopped preview database using its cached image
+        # identity. The actual staged operator must select it without a pull,
+        # create its separate temporary container, and retire that container.
+        dummy = (
+            pair.docker(
+                "create",
+                "--network",
+                "none",
+                "--name",
+                "ciq-cache-fixture",
+                "--tmpfs",
+                "/var/lib/postgresql/data:rw,size=1m",
+                "--label",
+                "com.docker.compose.project=cashlessiq-owner-preview",
+                "--label",
+                "com.docker.compose.service=db",
+                pair.PG,
+            )
+            .stdout.decode()
+            .strip()
+        )
+        owned.callback(pair.docker, "rm", "-f", "-v", dummy)
+        clinical, clinical_ns = owned.enter_context(guest.clinical_container())
         assert os.readlink(history_ns) != os.readlink(clinical_ns)
         subprocess.run(
             (

@@ -1,0 +1,138 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+base=/run/ciq-full-live
+runtime=/opt/cashlessiq-agent
+case "$1" in
+headroom)
+    /usr/bin/python3 -B "$base/check_agent_acceptance_host.py" execution
+    if systemctl is-active --quiet ciq-preview-tunnel.service; then
+        systemctl stop ciq-preview-tunnel.service
+    fi
+    if systemctl is-active --quiet docker.service; then
+        # Stop only existing CashlessIQ preview containers; preserve volumes.
+        mapfile -t owned < <(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^cashlessiq[-_]/ {print $1}')
+        if (("${#owned[@]}")); then docker stop -t 8 "${owned[@]}" >/dev/null; fi
+        if test -n "$(docker ps -q)"; then
+            echo 'FAIL: readiness gate unexpected-running-containers'
+            exit 1
+        fi
+        echo 'PASS: readiness gate containers-stopped' 
+    fi
+    if test -n "$(pgrep -x cloudflared || true)"; then
+        echo 'FAIL: readiness gate tunnel-stopped'
+        exit 1
+    fi
+    echo 'PASS: readiness gate tunnel-stopped' 
+    /usr/bin/python3 -B "$base/check_agent_acceptance_host.py" execution --after-preview-stop
+    ;;
+install)
+    phase=runtime-absence
+    trap 'echo "FAIL: execution install phase $phase"' ERR
+    test ! -e "$runtime" && test ! -L "$runtime"
+    phase=runtime-tmpfs
+    mkdir -m755 "$base/opt"
+    mount -t tmpfs -o size=320m,mode=755,nosuid,nodev ciq-full-runtime "$base/opt"
+    phase=pinned-install
+    unshare --mount --propagation private /bin/bash -eu -c '
+        mount --bind /run/ciq-full-live/opt /opt
+        cd /run/ciq-full-live/source
+        /usr/bin/python3 -B -m scripts.install_agent_acceptance install /run/ciq-full-live/artifacts --release composed-fix
+    '
+    phase=immutable-mount
+    mount -o remount,ro "$base/opt"
+    mkdir -m755 "$runtime"
+    touch "$base/owns-mountpoint"
+    mount --bind "$base/opt/cashlessiq-agent" "$runtime"
+    findmnt -n -M "$runtime" -o VFS-OPTIONS | grep -Eq '(^|,)ro(,|$)'
+    findmnt -n -M "$runtime" -o FS-OPTIONS | grep -Eq '(^|,)ro(,|$)'
+    phase=immutable-inventory
+    cd "$base/source"
+    /usr/bin/python3 -B -m scripts.install_agent_acceptance verify "$base/artifacts" --release composed-fix
+    phase=inactive-launchers
+    coordinator=0; source=0
+    if "$runtime/approved-coordinator" </dev/null; then :; else coordinator=$?; fi
+    if "$runtime/approved-credential-source" </dev/null; then :; else source=$?; fi
+    test "$coordinator:$source" = 125:125
+    printf 'PASS: pinned runtime exact RO mount and backing filesystem; both entries refused inactive invocation\n'
+    phase=real-systemd-boundary
+    /usr/bin/python3 -B "$base/invoke.py" --boundary-only </dev/null
+    trap - ERR
+
+    ;;
+approval)
+    test ! -e "$base/operator-approval.json"
+    (set -o noclobber; cat > "$base/operator-approval.json")
+    test "$(wc -c < "$base/operator-approval.json")" -le 2048
+    printf 'PASS: approved private operator input staged\n'
+    ;;
+fixture)
+    test -f "$base/operator-approval.json"
+    test -f "$base/owns-mountpoint"
+    test "$(systemctl show -p LoadState --value ciq-full-fixture.service)" = not-found
+    # Original runtime has its own independent 38-second bound per entry.
+    # This unit also bounds the fixture operator, relays, and namespace child.
+    exec systemd-run --quiet --wait --pipe --unit=ciq-full-fixture.service \
+        --property=Type=exec --property=RuntimeMaxSec=720s --property=TimeoutStopSec=8s \
+        --property=KillMode=control-group --property=SendSIGKILL=yes --property=Restart=no \
+        --property=LimitCORE=0 --property=MemoryMax=512M --property=MemorySwapMax=0 \
+        --property=TasksMax=128 --property=UMask=0077 --property=WorkingDirectory="$base/source" \
+        "$runtime/venv/bin/python" -B -m scripts.agent_gcp_full_guest
+    ;;
+cleanup)
+    # Close the owned fixture and independently bounded units before unmounting.
+    if test "$(systemctl show -p LoadState --value ciq-full-fixture.service)" != not-found; then
+        systemctl stop ciq-full-fixture.service
+        test ! -e /sys/fs/cgroup/system.slice/ciq-full-fixture.service
+        systemctl reset-failed ciq-full-fixture.service || true
+    fi
+    shopt -s nullglob
+    for marker in "$base"/*.units; do
+        mapfile -t units < "$marker"
+        test "${#units[@]}" = 2
+        for owned in "${units[@]}"; do
+            [[ "$owned" =~ ^ciq-single-attempt-[a-f0-9]{32}\.service$ ]]
+            systemctl stop "$owned"
+            test ! -e "/sys/fs/cgroup/system.slice/$owned"
+            systemctl reset-failed "$owned" || true
+            if test -f "/run/systemd/system/$owned"; then rm -- "/run/systemd/system/$owned"; fi
+        done
+        systemctl daemon-reload
+        rm -- "$marker"
+    done
+    if test -f "$base/clinical-container-id"; then
+        read -r id < "$base/clinical-container-id" || test -n "$id"
+        [[ "$id" =~ ^[a-f0-9]{64}$ ]]
+        if docker inspect --format '{{.Name}}' "$id" >/dev/null 2>&1; then
+            [[ "$(docker inspect --format '{{.Name}}' "$id")" =~ ^/ciq-full-clinical-[a-f0-9]{32}$ ]]
+            docker rm -f "$id" >/dev/null
+        fi
+        test -z "$(docker ps -aq --no-trunc --filter "id=$id")"
+        rm -- "$base/clinical-container-id"
+    fi
+    if test -f "$base/clinical-container-name"; then
+        read -r name < "$base/clinical-container-name" || test -n "$name"
+        [[ "$name" =~ ^ciq-full-clinical-[a-f0-9]{32}$ ]]
+        id=$(docker ps -aq --no-trunc --filter "name=^/${name}$" --filter "label=ciq.synthetic-session=$name")
+        if test -n "$id"; then
+            [[ "$id" =~ ^[a-f0-9]{64}$ ]]
+            docker rm -f "$id" >/dev/null
+        fi
+        test -z "$(docker ps -aq --no-trunc --filter "name=^/${name}$")"
+    fi
+    if test -e /var/lib/cashlessiq-agent; then
+        echo 'FAIL: retained synthetic journal requires review; VM shutdown still required'
+        # Keep the original persistent evidence. No reset, no new paid start.
+    fi
+    if test -e "$base/owns-mountpoint"; then
+        if findmnt -n -M "$runtime" >/dev/null; then umount "$runtime"; fi
+        rmdir "$runtime"
+    fi
+    if findmnt -n -M "$base/opt" >/dev/null; then umount "$base/opt"; fi
+    test ! -e "$runtime"
+    rm -rf -- "$base"
+    printf 'PASS: execution runtime and test staging retired\n'
+    test ! -e /var/lib/cashlessiq-agent
+    ;;
+*) exit 125 ;;
+esac

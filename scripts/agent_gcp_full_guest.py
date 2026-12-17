@@ -150,12 +150,17 @@ def clinical_container():
         docker("image", "inspect", "--format", "{{.Os}} {{.Architecture}}", image).strip()
         == b"linux amd64"
     )
+    name = "ciq-full-clinical-" + uuid4().hex
+    write(BASE / "clinical-container-name", name.encode())
     identifier = (
         docker(
             "create",
             "--pull=never",
+            "--restart=no",
             "--name",
-            "ciq-full-clinical-" + uuid4().hex,
+            name,
+            "--label",
+            "ciq.synthetic-session=" + name,
             "--network",
             "none",
             "--read-only",
@@ -245,6 +250,7 @@ def clinical_container():
         docker("rm", "-f", identifier, timeout=20)
         require(not docker("ps", "-aq", "--no-trunc", "--filter", "id=" + identifier))
         (BASE / "clinical-container-id").unlink()
+        (BASE / "clinical-container-name").unlink()
         print("PASS: synthetic PostgreSQL container retired", flush=True)
 
 
@@ -719,6 +725,14 @@ def main():
         return
     require(len(sys.argv) == 1)
     require(os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"))
+    # Existing e2-small only. A full fixture adds a bounded DB container and
+    # original units after the owned preview has been stopped.
+    memory = next(
+        line.split()[1]
+        for line in Path("/proc/meminfo").read_text().splitlines()
+        if line.startswith("MemAvailable:")
+    )
+    require(int(memory) >= 1048576)
     with (
         clinical_container() as (identifier, namespace),
         IsolatedRelay(namespace, live_targets(), source_address=("10.42.0.2", 0)) as relay,

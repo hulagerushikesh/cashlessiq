@@ -28,6 +28,7 @@ GOOGLE_HOSTS = {b"i": "iamcredentials.googleapis.com", b"g": "storage.googleapis
 LISTENERS = {b"h": (HISTORY_IP, 5432), b"i": ("127.0.0.2", 443), b"g": ("127.0.0.3", 443)}
 MAX_CONNECTIONS = 4096
 MAX_ACTIVE = 8
+TARGET_LIMITS = {b"h": 2048, b"i": 4, b"g": 1000}
 ERROR = "isolated test relay unavailable"
 
 
@@ -236,6 +237,10 @@ class IsolatedRelay:
                 if not tag:
                     return
                 require(tag in self.targets)
+                if self.counts[tag] >= TARGET_LIMITS[tag]:
+                    self.parent.sendall(b"-")
+                    self.failed = True
+                    return
                 self.counts[tag] += 1
                 try:
                     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as remote:
