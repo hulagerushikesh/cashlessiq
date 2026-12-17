@@ -13,6 +13,14 @@ disposable CI on the independently pinned
 The remaining milestone is the actual off-host installed journey, independent
 recovery and physical restore acceptance. Further paid testing requires a new approval.
 
+The two-host synthetic deployment bundle has passed the integrated offline
+rehearsal using the pinned original entries, cached PostgreSQL image, isolated
+TCP relay and independent denial before logical restore. The next proposed
+window uses the two existing stopped hosts for up to 30 minutes each, with
+early STOP, temporary credentials and exact-object scope. Estimated additional
+test usage is about US$0.03, plus existing storage and variable charges.
+See the [rehearsal evidence and cost basis](ACCEPTANCE-PLAN.md).
+
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup

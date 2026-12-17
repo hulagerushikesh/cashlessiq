@@ -423,7 +423,40 @@ the diagnostic head into ready or use an IAM propagation delay as retirement pro
 | Generation/metageneration mismatch or missing object | Denies and preserves uncertainty; no resetting a checkpoint or treating absence as ready. |
 | SQL/Google latency exceeds the issuer bound | Issuer denies even if an individual remote request completed. Record timing without widening timeouts. |
 
-## Full installed journey and recovery: later gate, prepared scope
+## Full installed journey and recovery: prepared 17 December 2026
+
+The bounded two-host deployment bundle is staged for the existing VMs. It
+uses the pinned `composed-fix` release, the original installed entries and
+reviewed SQL/migrations. These preparations use offline runners and do not
+start either GCP instance.
+
+- [Isolated relay rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50030189744):
+  loopback-only clinical/provider namespace; connected TCP descriptors for the
+  exact history and two Google destinations; end-to-end TLS and no reachable
+  metadata, general internet or real provider endpoint.
+- [Standalone clinical fixture and fault rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50030309780):
+  installed wheel and reviewed migrations; original pair, lost issue/observe
+  acknowledgements and rollback checks without development dependencies.
+- [Final integrated bundle rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50035117128):
+  stopped cached preview image selection, fresh disposable PostgreSQL,
+  two separate network namespaces, original read-only runtime and both
+  launchers, SQL/witness reconciliation, one synthetic POST/publication,
+  independent denial before logical clinical restore and refusal of another
+  call. Both fixture databases, the relay and original units retired.
+  The final run used 219 SQL, 2 IAM and 640 witness TCP connections. The
+  prior cached-image runs exposed a source deadline failure; disabling Nagle
+  on both relay endpoints removed avoidable latency without changing the
+  original source or coordinator bounds.
+
+The private operator archive includes a current-approval gate, exact artifact
+hashes, one start per host, original IAM/project/disk/timer preflight, scoped
+readiness proof before SQL login, conditional outside denial, bounded guest
+cleanup, STOP verification and IAM retirement. Its ordering and CAS rendering
+were checked with local synthetic journal receipts and mocked cloud responses.
+Both VM STOP settings were confirmed at 1,800 seconds. Actual target readiness,
+Google scope propagation, live latency, publication and recovery remain the
+next acceptance test. The agent stays inactive. A failed phase ends the window
+and preserves evidence; a fresh attempt needs separate approval.
 
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
@@ -488,7 +521,7 @@ an additional compute host.
 | Proposed active allowance | VM/IP subtotal | With a planning allowance of 1,000 each Standard Class A/B witness requests |
 | --- | --- | --- |
 | Completed authentication/inactive-installation window allowance: 30 minutes on each VM | $0.0151 | **About $0.03**, rounded up |
-| Future installed-runtime session: up to one hour on each VM, only after fixture acceptance | $0.0301 | **About $0.04**, rounded up |
+| Next prepared installed-runtime and logical recovery session: up to 30 minutes on each VM | $0.0151 | **About $0.03**, rounded up |
 
 The request allowance models $0.0054; it is not a hard request/billing cap. Retained
 disks already cost about **$1.20/month total** ($0.80 existing app + $0.40 history),
