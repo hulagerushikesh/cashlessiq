@@ -176,9 +176,7 @@ class OwnedSingleCallHostLease:
         try:
             require(type(pin) is ReviewedCallPin and pin == self._pin)
             self._admitted()
-            now = datetime.now(UTC)
-            require(self._pin.starts_at <= now < self._pin.ends_at)
-            self._check_ownership()
+            self._check_local(pin)
             self._admitted()
             return "fresh"
         except BaseException as error:
@@ -186,6 +184,14 @@ class OwnedSingleCallHostLease:
             if not isinstance(error, Exception):
                 raise
             return "denied"
+
+    def _check_local(self, pin):
+        """Original lease proof; the enclosing owner must check independent authority."""
+        require(self._ready and not self._closed and not self._fenced
+                and type(pin) is ReviewedCallPin and pin == self._pin)
+        now = datetime.now(UTC)
+        require(self._pin.starts_at <= now < self._pin.ends_at)
+        self._check_ownership()
 
     def close(self):
         """Release last, after role/input cleanup; preserve every evidence path."""

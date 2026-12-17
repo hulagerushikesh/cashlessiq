@@ -29,6 +29,31 @@ def require(value):
         raise ValueError(ERROR)
 
 
+class _ComposedAuthority:
+    """Bracket all original local proofs with two committed authority samples.
+
+    Only the owning session constructs this from its retained owners. No prior
+    answer is cached, and no local proof can supply authority. Standalone gate
+    admissions retain their original independent before/after checks.
+    """
+
+    def __init__(self, session, *owners):
+        self._session, self._owners = session, owners
+
+    def admit(self, pin):
+        try:
+            require(self._session.admit(pin) == "fresh")
+            for owner in self._owners:
+                owner._check_local(pin)
+            require(self._session.admit(pin) == "fresh")
+            return "fresh"
+        except BaseException as error:
+            self._session._fenced = True
+            if not isinstance(error, Exception):
+                raise
+            return "denied"
+
+
 class OwnedSingleCallSession:
     """One assembly/run, with original owners retired from inner to outer.
 
@@ -84,11 +109,13 @@ class OwnedSingleCallSession:
                 require(type(receipt_history) is dict and attempt is not None)
                 bridge = OwnedReceiptHistoryBridge.prepare(pin, attempt=attempt, **receipt_history)
                 session._owned.append(bridge)
-            inputs = DeliveredSingleCallInputs.deliver(pin, custody, token, lease,
+            inputs = DeliveredSingleCallInputs.deliver(pin, custody, token,
+                _ComposedAuthority(session, runtime, lease),
                 **({"receipt_history": bridge.binding} if bridge is not None else {}))
             session._owned.append(inputs)
             host = PreparedSingleCallHost(
-                pin, inputs, allocator, **({"attempt": attempt} if attempt is not None else {}),
+                pin, _ComposedAuthority(session, runtime, lease, inputs), allocator,
+                **({"attempt": attempt} if attempt is not None else {}),
                 **({"receipt_history": bridge} if bridge is not None else {}))
             session._host = host
             session._owned.append(host)

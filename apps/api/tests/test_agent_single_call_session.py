@@ -67,6 +67,32 @@ def test_assembly_retains_actual_runtime_lease_inputs_and_completes_then_release
     assert s.host.allocator.allocate.call_count == 3
 
 
+def test_composed_admission_brackets_each_local_proof_without_nested_remote_samples(setup):
+    s = setup
+    session = prepare(s)
+    events = []
+    authority = s.runtime.authority.admit
+    authority.side_effect = lambda _pin: events.append("remote") or "fresh"
+    for name, owner in zip(("runtime", "lease", "inputs"), session._owned[:3], strict=True):
+        check = owner._check_local
+        def inspect(pin, name=name, check=check):
+            events.append(name)
+            check(pin)
+        owner._check_local = inspect
+    try:
+        assert session._host.check()
+        assert events == ["remote", "runtime", "lease", "inputs", "remote"]
+        events.clear()
+        authority.side_effect = ["fresh", "denied"]
+        assert not session._host.check()
+        assert events == ["runtime", "lease", "inputs"]
+        authority.side_effect = None
+        authority.return_value = "fresh"
+        assert not session._host.check()  # The failed final proof permanently fenced it.
+    finally:
+        session.close()
+
+
 @pytest.mark.parametrize("mode", ["recovery", "denied", None, True, "fresh "])
 def test_independent_recovery_or_uncertainty_precedes_runtime_and_private_writes(setup, mode):
     s = setup

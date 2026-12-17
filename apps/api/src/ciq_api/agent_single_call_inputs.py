@@ -224,9 +224,7 @@ class DeliveredSingleCallInputs:
         try:
             require(type(pin) is ReviewedCallPin and pin == self._pin)
             self._admitted()
-            now = datetime.now(UTC)
-            require(self._pin.starts_at <= now < self._pin.ends_at)
-            self._check_files()
+            self._check_local(pin)
             self._admitted()
             return "fresh"
         except BaseException as error:
@@ -234,6 +232,14 @@ class DeliveredSingleCallInputs:
             if not isinstance(error, Exception):
                 raise
             return "denied"
+
+    def _check_local(self, pin):
+        """Original private-file proof, without issuing independent authority."""
+        require(self._ready and not self._closed and not self._fenced
+                and type(pin) is ReviewedCallPin and pin == self._pin)
+        now = datetime.now(UTC)
+        require(self._pin.starts_at <= now < self._pin.ends_at)
+        self._check_files()
 
     def close(self):
         """Release all original descriptors; leave every private path untouched."""
