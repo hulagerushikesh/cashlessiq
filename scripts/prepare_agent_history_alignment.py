@@ -90,22 +90,20 @@ def receipt(document):
     return doc
 
 
-def render(document):
+def guard(document, namespace):
     doc = receipt(document)
     item = doc["installation"]
-    old, new = definitions(OLD), definitions(NEW)
+    require(namespace in (OLD, NEW))
+    other = NEW if namespace == OLD else OLD
+    source = definitions(namespace)
     roles = ",".join("'" + p["login_name"] + "'" for p in doc["principals"])
     identities = " OR ".join(
         f"(p.channel='{p['channel']}' AND p.login_oid={p['login_oid']} "
         f"AND p.login_name='{p['login_name']}' AND NOT p.enabled)"
         for p in doc["principals"]
     )
-    source_rows = ",\n".join(f"('{name}','{value[1]}')" for name, value in sorted(old.items()))
-    return f"""-- PRIVATE rendered administrative input. Preserve original receipts outside backups.
--- No automatic execution, credentials, consent, activation or new witness head.
--- Original source {REVISION}; ONLY the first disabled, empty installation.
-BEGIN;
-SET LOCAL lock_timeout='1s';
+    source_rows = ",\n".join(f"('{name}','{value[1]}')" for name, value in sorted(source.items()))
+    return f"""SET LOCAL lock_timeout='1s';
 SET LOCAL statement_timeout='10s';
 DO $alignment_guard$
 BEGIN
@@ -114,22 +112,22 @@ BEGIN
     OR (SELECT oid FROM pg_database WHERE datname=current_database()) <> {item['database_oid']}
     OR (SELECT system_identifier::text FROM pg_control_system())
          <> '{doc['database_system_identifier']}'
-    OR to_regnamespace('{OLD}') IS NULL OR to_regnamespace('{NEW}') IS NOT NULL
+    OR to_regnamespace('{namespace}') IS NULL OR to_regnamespace('{other}') IS NOT NULL
     OR current_setting('server_version_num') <> '170012'
     OR current_setting('listen_addresses') <> ''
     OR EXISTS(SELECT 1 FROM pg_stat_activity WHERE datid=(SELECT oid FROM pg_database
          WHERE datname=current_database()) AND backend_type='client backend'
          AND pid<>pg_backend_pid())
  THEN RAISE EXCEPTION 'inactive_history_alignment_denied'; END IF;
- IF (SELECT count(*) FROM {OLD}.installation) <> 1
-    OR NOT EXISTS(SELECT 1 FROM {OLD}.installation WHERE slot=1 AND NOT enabled
+ IF (SELECT count(*) FROM {namespace}.installation) <> 1
+    OR NOT EXISTS(SELECT 1 FROM {namespace}.installation WHERE slot=1 AND NOT enabled
          AND database_oid={item['database_oid']} AND database_name='{OLD}'
          AND store_id='{item['store_id']}'::uuid)
-    OR (SELECT count(*) FROM {OLD}.principal) <> 3
-    OR (SELECT count(*) FROM {OLD}.principal p WHERE {identities}) <> 3
-    OR EXISTS(SELECT 1 FROM {OLD}.attempt) OR EXISTS(SELECT 1 FROM {OLD}.record)
-    OR EXISTS(SELECT 1 FROM {OLD}.consent) OR EXISTS(SELECT 1 FROM {OLD}.host_claim)
-    OR EXISTS(SELECT 1 FROM {OLD}.checkpoint)
+    OR (SELECT count(*) FROM {namespace}.principal) <> 3
+    OR (SELECT count(*) FROM {namespace}.principal p WHERE {identities}) <> 3
+    OR EXISTS(SELECT 1 FROM {namespace}.attempt) OR EXISTS(SELECT 1 FROM {namespace}.record)
+    OR EXISTS(SELECT 1 FROM {namespace}.consent) OR EXISTS(SELECT 1 FROM {namespace}.host_claim)
+    OR EXISTS(SELECT 1 FROM {namespace}.checkpoint)
     OR (SELECT count(*) FROM pg_authid WHERE rolname IN ({roles}) AND NOT rolcanlogin
          AND rolpassword IS NULL AND rolvaliduntil='-infinity'::timestamptz
          AND NOT rolinherit AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
@@ -137,36 +135,99 @@ BEGIN
     OR EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r
          ON r.oid=m.member OR r.oid=m.roleid WHERE r.rolname IN ({roles},'{OWNER}'))
     OR NOT EXISTS(SELECT 1 FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner
-         WHERE n.nspname='{OLD}' AND r.rolname='{OWNER}' AND NOT r.rolcanlogin
+         WHERE n.nspname='{namespace}' AND r.rolname='{OWNER}' AND NOT r.rolcanlogin
          AND NOT r.rolsuper AND NOT r.rolcreatedb AND NOT r.rolcreaterole
          AND NOT r.rolreplication AND NOT r.rolbypassrls)
  THEN RAISE EXCEPTION 'inactive_history_alignment_denied'; END IF;
  IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-       WHERE n.nspname='{OLD}') <> 13
+       WHERE n.nspname='{namespace}') <> 13
     OR EXISTS(SELECT 1 FROM (VALUES {source_rows}) AS e(name,sha)
       WHERE NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
         JOIN pg_roles r ON r.oid=p.proowner JOIN pg_language l ON l.oid=p.prolang
-        WHERE n.nspname='{OLD}' AND p.proname=e.name AND r.rolname='{OWNER}'
+        WHERE n.nspname='{namespace}' AND p.proname=e.name AND r.rolname='{OWNER}'
           AND l.lanname='plpgsql' AND p.prokind='f'
           AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=e.sha))
  THEN RAISE EXCEPTION 'inactive_history_alignment_denied'; END IF;
 END;
 $alignment_guard$;
+"""
+
+
+def render(document):
+    new = definitions(NEW)
+    return f"""-- PRIVATE rendered administrative input. Preserve original receipts outside backups.
+-- No automatic execution, credentials, consent, activation or new witness head.
+-- Original source {REVISION}; ONLY the first disabled, empty installation.
+BEGIN;
+""" + guard(document, OLD) + f"""\
 -- Keep original relation/function OIDs and grants. Rename alone would leave stale
 -- schema qualifiers INSIDE PL/pgSQL body strings; replace each from pinned source.
 ALTER SCHEMA {OLD} RENAME TO {NEW};
 """ + "\n\n".join(block for block, _ in new.values()) + "\nCOMMIT;\n"
 
 
+def audit(document, namespace):
+    """Render a socket-only read-only inspection of either known inactive state."""
+    common = ("connection", "credential_lease", "checkpoint_open", "checkpoint_close")
+    grants = {"writer": ("append",), "recovery": ("fence", "latest"), "host": ("host",)}
+    expected = ",\n".join(
+        f"('ciq_history_{channel}','{name}')"
+        for channel, names in grants.items() for name in (*common, *names)
+    )
+    return "BEGIN READ ONLY;\n" + guard(document, namespace) + f"""\
+DO $audit$
+BEGIN
+ IF EXISTS(SELECT 1 FROM {namespace}.principal p
+      LEFT JOIN pg_authid r ON r.oid=p.login_oid AND r.rolname=p.login_name
+      WHERE r.oid IS NULL)
+    OR EXISTS(SELECT 1 FROM pg_hba_file_rules
+      WHERE error IS NOT NULL OR (type <> 'local' AND auth_method <> 'reject'))
+    OR current_setting('ssl') <> 'on'
+    OR current_setting('password_encryption') <> 'scram-sha-256'
+    OR current_setting('fsync') <> 'on'
+    OR current_setting('synchronous_commit') <> 'on'
+    OR EXISTS(
+      WITH expected(login,command) AS (VALUES {expected}),
+      actual AS (
+        SELECT r.rolname::text AS login,p.proname::text AS command
+        FROM pg_roles r CROSS JOIN pg_proc p
+        WHERE r.rolname IN ('ciq_history_writer','ciq_history_recovery','ciq_history_host')
+          AND p.pronamespace=to_regnamespace('{namespace}')
+          AND has_function_privilege(r.oid,p.oid,'EXECUTE')
+      )
+      SELECT * FROM expected FULL JOIN actual USING (login,command)
+        WHERE expected.login IS NULL OR actual.login IS NULL)
+    OR EXISTS(SELECT 1 FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.pronamespace=to_regnamespace('{namespace}')
+        AND a.grantee<>p.proowner
+        AND (a.is_grantable OR NOT EXISTS(SELECT 1 FROM {namespace}.principal
+                                      WHERE login_oid=a.grantee)))
+    OR EXISTS(SELECT 1 FROM pg_class c WHERE c.relnamespace=to_regnamespace('{namespace}')
+        AND c.relkind='r' AND c.relowner<>(SELECT oid FROM pg_roles WHERE rolname='{OWNER}'))
+    OR EXISTS(SELECT 1 FROM pg_class c CROSS JOIN LATERAL
+      aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+      WHERE c.relnamespace=to_regnamespace('{namespace}') AND c.relkind='r'
+        AND a.grantee<>c.relowner)
+ THEN RAISE EXCEPTION 'inactive_history_audit_denied'; END IF;
+END;
+$audit$;
+ROLLBACK;
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--audit", choices=(OLD, NEW),
+                        help="Render a read-only audit for an explicitly selected namespace")
     args = parser.parse_args()
     try:
         raw = args.receipt.read_bytes()
         require(len(raw) <= 1_000_000)
-        sql = render(json.loads(raw))
+        document = json.loads(raw)
+        sql = audit(document, args.audit) if args.audit else render(document)
         # Exclusive private creation; never replace a plan or accept a symlink.
         import os
 

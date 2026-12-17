@@ -68,6 +68,17 @@ def main():
                 raise RuntimeError("Public fixture SQL failed: " + result.stderr[:2000])
             return result
 
+        run("docker", "exec", "-u", "postgres", identifier, "/bin/sh", "-c",
+            "umask 077; cd /var/lib/postgresql/data; "
+            "openssl req -x509 -nodes -newkey rsa:2048 -days 1 "
+            "-subj /CN=ciq-public-audit-fixture -keyout server.key -out server.crt")
+        sql("ALTER SYSTEM SET ssl='on';", database="postgres")
+        sql("SELECT pg_reload_conf();", database="postgres")
+        deadline = monotonic() + 5
+        while sql("SHOW ssl;", database="postgres").stdout.strip() != "on":
+            assert monotonic() < deadline
+            sleep(0.2)
+
         sql("CREATE DATABASE ciq_history;", database="postgres")
         source = alignment.review.committed_files(alignment.REVISION)
         for name in alignment.TEMPLATES:
@@ -80,6 +91,11 @@ CREATE ROLE ciq_history_writer NOLOGIN NOINHERIT VALID UNTIL '-infinity';
 CREATE ROLE ciq_history_recovery NOLOGIN NOINHERIT VALID UNTIL '-infinity';
 CREATE ROLE ciq_history_host NOLOGIN NOINHERIT VALID UNTIL '-infinity';
 GRANT USAGE ON SCHEMA ciq_history TO ciq_history_writer,ciq_history_recovery,ciq_history_host;
+GRANT EXECUTE ON FUNCTION ciq_history.connection(uuid,text,text),
+ ciq_history.credential_lease(uuid,text,text,bigint),
+ ciq_history.checkpoint_open(text,uuid,text,bigint,text),
+ ciq_history.checkpoint_close(text,uuid,text,bigint,text,text)
+ TO ciq_history_writer,ciq_history_recovery,ciq_history_host;
 GRANT EXECUTE ON FUNCTION ciq_history.append(text,uuid,text,text) TO ciq_history_writer;
 GRANT EXECUTE ON FUNCTION ciq_history.fence(text,uuid),ciq_history.latest(text,uuid)
  TO ciq_history_recovery;
@@ -101,9 +117,13 @@ SELECT jsonb_build_object('installation',jsonb_build_object(
         # Use the actual running version in this disposable fixture's SQL guard.
         version = sql("SHOW server_version_num;").stdout.strip()
         assert 170000 <= int(version) < 180000
-        prepared = alignment.render(enrollment).replace(
+        def actual_version(query):
+            return query.replace(
             "current_setting('server_version_num') <> '170012'",
             "current_setting('server_version_num') <> '" + version + "'", 1)
+        prepared = actual_version(alignment.render(enrollment))
+        audit_original = actual_version(alignment.audit(enrollment, alignment.OLD))
+        audit_aligned = actual_version(alignment.audit(enrollment, alignment.NEW))
 
         # Each failed transaction must leave the fixture byte-for-byte unchanged.
         # State is introduced only in the same failed transaction, never by reset.
@@ -142,6 +162,9 @@ SELECT jsonb_build_object('installation',jsonb_build_object(
     FROM {namespace}.principal p));""").stdout)
 
         before = catalog(alignment.OLD)
+        assert sql(audit_aligned, check=False).returncode
+        sql(audit_original)
+        assert catalog(alignment.OLD) == before
         for name, query in faults.items():
             refused = sql(query, check=False)
             assert refused.returncode and "inactive_history_alignment_denied" in refused.stderr
@@ -164,7 +187,17 @@ SELECT jsonb_build_object('installation',jsonb_build_object(
  EXCEPTION WHEN no_data_found THEN NULL; END;
 END; $probe$;""")
         assert sql(prepared, check=False).returncode  # No repeat, repair or re-enrollment.
+        assert sql(audit_original, check=False).returncode
+        sql(audit_aligned)
+        sql("GRANT EXECUTE ON FUNCTION ciq_agent_history.host(text,uuid,text,text,text) "
+            "TO ciq_history_writer;")
+        assert sql(audit_aligned, check=False).returncode
+        sql("REVOKE EXECUTE ON FUNCTION ciq_agent_history.host(text,uuid,text,text,text) "
+            "FROM ciq_history_writer;")
+        sql(audit_aligned)
         assert catalog(alignment.NEW) == after
+        print("PASS: separate read-only audits accept only the selected inactive namespace;"
+              " wrong-state and extra function grant refused")
         print("PASS: alignment preserves original OIDs/ACLs/disabled state; "
               "all 13 bodies use fixed namespace; disabled connector denies; repeat refuses")
         print("SCOPE: public disconnected PG17 fixture only; "

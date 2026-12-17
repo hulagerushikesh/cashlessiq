@@ -38,6 +38,20 @@ def test_postgres_json_oid_strings_bind_the_same_original_identity(receipt):
     assert receipt['installation']['installation']['database_oid'] == '12345'
 
 
+@pytest.mark.parametrize("namespace", [m.OLD, m.NEW])
+def test_audit_is_read_only_and_checks_selected_body_hashes_and_grants(receipt, namespace):
+    raw = m.audit(receipt, namespace)
+    assert raw.startswith("BEGIN READ ONLY;\n")
+    assert raw.endswith("ROLLBACK;\n")
+    assert all(command not in raw for command in ("ALTER SCHEMA", "CREATE OR REPLACE",
+                                                  "UPDATE ", "GRANT ", "COMMIT;"))
+    assert all(digest in raw for _, digest in m.definitions(namespace).values())
+    assert f"FROM {namespace}.principal" in raw
+    assert "FULL JOIN actual USING (login,command)" in raw
+    assert "pg_hba_file_rules" in raw
+    assert "r.oid=p.login_oid" in raw
+
+
 @pytest.mark.parametrize("fault", ["enabled", "other-database", "duplicate-role", "sql-name",
                                    "duplicate-oid", "bad-system-id", "other-version"])
 def test_invalid_or_active_receipt_cannot_render_a_plan(receipt, fault):
