@@ -145,6 +145,44 @@ def readback_sql(pin, store):
 """
 
 
+def retired_evidence_sql(pin, store, database_oid, system_identifier):
+    """Read the retained failed attempt over an independently disabled SQL socket."""
+    raw, store = literal(pin.canonical()), str(UUID(str(store)))
+    require(type(database_oid) is int and 0 < database_oid < 2**32
+            and re.fullmatch(r"[0-9]{1,20}", system_identifier))
+    return f"""BEGIN READ ONLY;
+SET LOCAL statement_timeout='10s';
+SET LOCAL lock_timeout='1s';
+DO $guard$
+BEGIN
+ IF session_user<>'postgres' OR current_user<>'postgres'
+ OR current_database()<>'ciq_history' OR current_setting('listen_addresses')<>''
+ OR (SELECT oid FROM pg_database WHERE datname=current_database())<>{database_oid}
+ OR (SELECT system_identifier::text FROM pg_control_system())<>'{system_identifier}'
+ OR NOT {DISARMED}
+ OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled AND store_id='{store}'::uuid
+     AND database_oid={database_oid} AND database_name='ciq_history') FROM {SCHEMA}.installation)
+ OR NOT (SELECT count(*)=3 AND bool_and(NOT enabled) FROM {SCHEMA}.principal)
+ OR NOT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attempt)
+ OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent)
+ OR (SELECT count(*) FROM {SCHEMA}.record) NOT BETWEEN 1 AND 3
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim)>1
+ OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>1
+ THEN RAISE EXCEPTION 'retired synthetic evidence refused'; END IF;
+END $guard$;
+SELECT jsonb_build_object(
+ 'installation',(SELECT to_jsonb(i) FROM {SCHEMA}.installation i),
+ 'principals',(SELECT jsonb_agg(to_jsonb(p) ORDER BY channel) FROM {SCHEMA}.principal p),
+ 'attempt',(SELECT to_jsonb(a) FROM {SCHEMA}.attempt a),
+ 'records',(SELECT jsonb_agg(to_jsonb(r) ORDER BY sequence) FROM {SCHEMA}.record r),
+ 'consent',(SELECT enabled FROM {SCHEMA}.consent),
+ 'claims',(SELECT count(*) FROM {SCHEMA}.host_claim),
+ 'checkpoint',(SELECT jsonb_build_object('sequence',sequence,'epoch',epoch,
+     'transaction_open',opened_xid IS NOT NULL,'used',used) FROM {SCHEMA}.checkpoint));
+ROLLBACK;
+"""
+
+
 def disarm_sql():
     roles = "\n".join(
         f"ALTER ROLE ciq_history_{role} NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';"

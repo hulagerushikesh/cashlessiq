@@ -557,9 +557,20 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
             )
         require(not SOCKET.exists() and not SOCKET.is_symlink())
     except Exception:
-        if ci_fixture():
-            for name in names:
+        for label, name in zip(("source", "coordinator"), names, strict=True):
+            try:
                 result = state(name)
+            except Exception:
+                print(f"FAIL: fixture {label} lifecycle unavailable", flush=True)
+                continue
+            # Report only systemd's bounded lifecycle fields. No process output,
+            # unit environment, credential material or clinical payload is logged.
+            active, outcome, status = (result.get(key, "") for key in ("ActiveState", "Result", "ExecMainStatus"))
+            if (re.fullmatch(r"[a-z-]{1,24}", active)
+                    and re.fullmatch(r"[a-z-]{1,24}", outcome)
+                    and re.fullmatch(r"[0-9]{1,4}", status)):
+                print(f"FAIL: fixture {label} state {active} result {outcome} status {status}", flush=True)
+            if ci_fixture():
                 print(
                     "Fixture unit result:", name,
                     {key: result.get(key) for key in ("ActiveState", "Result", "ExecMainStatus")},

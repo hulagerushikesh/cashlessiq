@@ -278,6 +278,25 @@ def outer(history, clinical, namespace):
                     == denied.head.document()
                 )
                 assert pair.sql(history, statements.retire_sql()) == "t"
+                system_identifier = pair.sql(history, "SELECT system_identifier::text FROM pg_control_system();")
+                evidence_sql = statements.retired_evidence_sql(
+                    pin, store, int(identity["installation"]["database_oid"]), system_identifier
+                )
+                try:
+                    pair.sql(history, evidence_sql)
+                except RuntimeError:
+                    pass  # The real guard requires a socket-only history host.
+                else:
+                    raise AssertionError("Evidence guard accepted a TCP listener")
+                evidence = json.loads(pair.sql(history, evidence_sql.replace(
+                    "current_setting('listen_addresses')<>''",
+                    "current_setting('listen_addresses')<>'127.0.0.1'",
+                ).replace("'ciq_history'", f"'{pair.DATABASE}'")))
+                assert evidence["claims"] == 1 and evidence["consent"] is False
+                assert evidence["attempt"]["fenced"] is True and len(evidence["records"]) == 3
+                assert evidence["records"][-1]["sha256"] == published["sha256"]
+                assert evidence["checkpoint"]["sequence"] == final["checkpoint"]["sequence"]
+                print("PASS: retired SQL evidence captured read-only; complete cursor", evidence["checkpoint"]["sequence"], flush=True)
                 stream.send({"action": "retire"})
                 assert child.wait(timeout=20) == 0
                 assert relay.counts[b"h"] > 0 and relay.counts[b"i"] == 2 and relay.counts[b"g"] > 0
