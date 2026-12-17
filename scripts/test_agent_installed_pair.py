@@ -844,7 +844,7 @@ def scenario(
     pin = (
         synthetic_pin()
         if material is None
-        else ReviewedCallPin.model_validate(material["custody"]["pin"])
+        else ReviewedCallPin.model_validate_json(json.dumps(material["custody"]["pin"]))
     )
     pin_sha = hashlib.sha256(pin.canonical().encode()).hexdigest()
     sha = hashlib.sha256(ca.encode()).hexdigest()
@@ -1068,6 +1068,22 @@ def scenario(
 
 @contextmanager
 def fixture_identities():
+    def retire_group(name, uid):
+        # userdel may already retire its same-named private group.
+        try:
+            group = grp.getgrnam(name)
+        except KeyError:
+            group = None
+        if group is not None:
+            assert group.gr_gid == uid and not group.gr_mem
+            run("groupdel", name)
+        for lookup in (pwd.getpwuid, grp.getgrgid):
+            try:
+                lookup(uid)
+            except KeyError:
+                continue
+            raise RuntimeError("Fixture identity still present")
+
     with ExitStack() as cleanup:
         for name, uid in (
             ("ciq-agent-custody", 53002),
@@ -1086,7 +1102,7 @@ def fixture_identities():
                     continue
                 raise RuntimeError("Occupied fixture identity")
             run("groupadd", "--gid", str(uid), name)
-            cleanup.callback(run, "groupdel", name)
+            cleanup.callback(retire_group, name, uid)
             run(
                 "useradd",
                 "--no-create-home",
@@ -1138,7 +1154,7 @@ def full_journey(
         write(trust / "cert.pem", ca.encode(), 0o644)
         (trust / "cert.pem").chmod(0o644)
         with clinical_fixture(directory) as material, fixture_identities():
-            pin = ReviewedCallPin.model_validate(material["custody"]["pin"])
+            pin = ReviewedCallPin.model_validate_json(json.dumps(material["custody"]["pin"]))
             assert pin.hostname == PROVIDER_HOST and pin.address_ipv4 == PROVIDER_ADDRESS
             database = material["custody"]["database"]
             product_schema = material["product_schema"]
