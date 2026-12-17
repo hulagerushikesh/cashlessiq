@@ -404,6 +404,7 @@ def unit(name, namespace, hosts, fifo=None, diagnostic=None, trust=None):
     content += f"\nNetworkNamespacePath={namespace}\nBindReadOnlyPaths={hosts}:/etc/hosts\n"
     if trust is not None:
         content += f"BindReadOnlyPaths={trust}:/etc/ssl\n"
+        content += f"BindReadOnlyPaths={trust.parent / 'opt'}:/opt:rbind\n"
     write(path, content.encode(), mode=0o644)
     return path
 
@@ -927,6 +928,7 @@ def scenario(
     os.mkfifo(fifo, mode=0o600)
     paths = []
     trace_paths = [directory / (name + ".trace") for name in (source, coordinator)]
+    offset = len(events)
     try:
         paths.append(
             unit(
@@ -1042,6 +1044,15 @@ def scenario(
             print(
                 f"PASS: original installed pair {mode}; both units and socket retired", flush=True
             )
+    except BaseException:
+        if material is not None:
+            print("PUBLIC: installed pair state: " + mode + ": " + str(events[offset:]), flush=True)
+            print(
+                "PUBLIC: history records at refusal: "
+                + sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;"),
+                flush=True,
+            )
+        raise
     finally:
         for name, path in zip((source, coordinator)[: len(paths)], paths, strict=True):
             run("/usr/bin/systemctl", "stop", name)
@@ -1422,22 +1433,41 @@ def main():
         if previous_core != "0":
             run("sysctl", "-w", "fs.suid_dumpable=0")
             cleanup.callback(run, "sysctl", "-w", f"fs.suid_dumpable={previous_core}")
-        for path in (INSTALL, ETC, RUN):
-            path.mkdir(mode=0o755 if path == INSTALL else 0o700)
+        for path in (ETC, RUN):
+            path.mkdir(mode=0o700)
             cleanup.callback(path.rmdir)
-        mount("-t", "tmpfs", "-o", "size=320m,mode=755,nosuid,nodev", "ciq-pair-runtime", INSTALL)
-        cleanup.callback(unmount, INSTALL)
-        run("cp", "-a", "--", str(staging / "cashlessiq-agent") + "/.", str(INSTALL))
-        mount("-o", "remount,ro,nosuid,nodev", INSTALL)
         directory = cleanup.enter_context(
             tempfile.TemporaryDirectory(prefix="ciq-pair-", dir="/run")
         )
+        full = os.environ.get("CIQ_AGENT_FULL_PAIR_TEST") == "1"
+        if full:
+            opt = Path(directory) / "opt"
+            opt.mkdir(mode=0o755)
+            opt.chmod(0o755)
+            target = opt / INSTALL.name
+        else:
+            target = INSTALL
+        target.mkdir(mode=0o755)
+        cleanup.callback(target.rmdir)
+        mount("-t", "tmpfs", "-o", "size=320m,mode=755,nosuid,nodev", "ciq-pair-runtime", target)
+        cleanup.callback(unmount, target)
+        run("cp", "-a", "--", str(staging / "cashlessiq-agent") + "/.", str(target))
+        mount("-o", "remount,ro,nosuid,nodev", target)
         identifier, namespace = cleanup.enter_context(postgres())
         clinical = []
-        if os.environ.get("CIQ_AGENT_FULL_PAIR_TEST") == "1":
+        command = [str(RUNTIME_PYTHON)]
+        if full:
             clinical_id, clinical_namespace = cleanup.enter_context(postgres(peer=identifier))
             assert os.readlink(namespace) == os.readlink(clinical_namespace)
             clinical.append(clinical_id)
+            command = [
+                "/bin/bash",
+                "-euc",
+                'mount --rbind "$1" /opt; shift; exec "$@"',
+                "ciq-private-opt",
+                str(opt),
+                *command,
+            ]
         subprocess.run(
             (
                 "nsenter",
@@ -1446,7 +1476,7 @@ def main():
                 "--mount",
                 "--propagation",
                 "private",
-                str(RUNTIME_PYTHON),
+                *command,
                 "-B",
                 "-m",
                 "scripts.test_agent_installed_pair",
