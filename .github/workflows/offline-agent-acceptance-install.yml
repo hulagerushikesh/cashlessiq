@@ -6,23 +6,31 @@ on:
         description: Pinned Debian package to rehearse
         type: choice
         default: pair-fix
-        options: [pair-fix, original]
+        options: [pair-fix, original, journal-fix]
 permissions:
   actions: read
   contents: read
 jobs:
   original-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       CIQ_AGENT_FIXTURE_RELEASE: ${{ inputs.release }}
-      PACKAGE_RUN: ${{ inputs.release == 'original' && '49710141718' || '49871481367' }}
-      PACKAGE_REVISION: ${{ inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
+      PACKAGE_RUN: ${{ inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || '49871481367' }}
+      PACKAGE_REVISION: ${{ inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        if: inputs.release == 'journal-fix'
+        with:
+          version: '0.11.25'
+          enable-cache: false
+      - name: Prepare synthetic clinical fixture dependencies
+        if: inputs.release == 'journal-fix'
+        run: uv sync --project apps/api --frozen
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -103,11 +111,19 @@ jobs:
           umount /opt
           PROBE
 
-          if test "$CIQ_AGENT_FIXTURE_RELEASE" = pair-fix; then
+          if test "$CIQ_AGENT_FIXTURE_RELEASE" != original; then
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
               CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 \
+              /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
+              "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
+          fi
+          if test "$CIQ_AGENT_FIXTURE_RELEASE" = journal-fix; then
+            sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+              RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
+              CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_AGENT_FULL_PAIR_TEST=1 \
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi

@@ -1,8 +1,13 @@
 """Run the verified installed entries under separate PID 1 units in disposable CI."""
 
+import copy
+import grp
 import hashlib
 import json
 import os
+import pwd
+import re
+import shutil
 import signal
 import socket
 import ssl
@@ -37,6 +42,10 @@ ROLES = ("writer", "recovery", "host")
 DATABASE = "ciq_offline_pair"
 PG = "postgres:17-bookworm"
 PG_HOME = "/var/lib/postgresql/data"
+HISTORY_PORT = 5433
+PROVIDER_HOST = "reviewed-account.snowflakecomputing.com"
+PROVIDER_ADDRESS = "1.1.1.1"
+PROVIDER_TOKEN = "DUMMY-installed-pair-provider"
 IAM_HOST = "iamcredentials.googleapis.com"
 GCS_HOST = "storage.googleapis.com"
 PG_HOST = "history.ciq.example"
@@ -68,7 +77,7 @@ def write(path, data, mode=0o600):
         stream.write(data)
 
 
-def sql(identifier, command, *, database=DATABASE):
+def sql(identifier, command, *, database=DATABASE, port=HISTORY_PORT):
     result = subprocess.run(
         (
             "docker",
@@ -82,6 +91,8 @@ def sql(identifier, command, *, database=DATABASE):
             "-Aqt",
             "-v",
             "ON_ERROR_STOP=1",
+            "-p",
+            str(port),
             "-d",
             database,
         ),
@@ -95,15 +106,17 @@ def sql(identifier, command, *, database=DATABASE):
 
 
 @contextmanager
-def postgres():
+def postgres(peer=None):
     docker("pull", PG, timeout=100)
+    port = 5432 if peer else HISTORY_PORT
+    network = "container:" + peer if peer else "none"
     identifier = (
         docker(
             "create",
             "--name",
             "ciq-installed-pair-" + uuid4().hex,
             "--network",
-            "none",
+            network,
             "--read-only",
             "--memory",
             "512m",
@@ -129,12 +142,19 @@ def postgres():
             "--tmpfs",
             "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777",
             "--env",
-            "POSTGRES_PASSWORD=ciq-unused-local-pair-superuser-password",
+            "POSTGRES_PASSWORD="
+            + (
+                "ciq-disposable-agent-ledger"
+                if peer
+                else "ciq-unused-local-pair-superuser-password"
+            ),
             "--env",
             "POSTGRES_INITDB_ARGS=--auth-local=trust --auth-host=scram-sha-256",
             PG,
             "-c",
             "listen_addresses=127.0.0.1",
+            "-c",
+            f"port={port}",
             "-c",
             "log_connections=on",
             "-c",
@@ -147,7 +167,7 @@ def postgres():
         assert len(identifier) == 64 and all(c in "0123456789abcdef" for c in identifier)
         config = json.loads(docker("inspect", identifier).stdout)[0]
         host = config["HostConfig"]
-        assert host["NetworkMode"] == "none" and not host["PortBindings"] and not host["Binds"]
+        assert host["NetworkMode"] == network and not host["PortBindings"] and not host["Binds"]
         assert host["ReadonlyRootfs"] and not host["Privileged"]
         assert all(item["Type"] == "tmpfs" for item in config["Mounts"])
         docker("start", identifier)
@@ -157,7 +177,7 @@ def postgres():
                 docker("exec", identifier, "cat", "/proc/1/comm", check=False).stdout
                 == b"postgres\n"
                 and docker(
-                    "exec", identifier, "pg_isready", "-U", "postgres", check=False
+                    "exec", identifier, "pg_isready", "-U", "postgres", "-p", str(port), check=False
                 ).returncode
                 == 0
             )
@@ -216,7 +236,7 @@ def certificates(directory):
     extensions.write_text(
         "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
         "extendedKeyUsage=serverAuth\nsubjectAltName="
-        + ",".join("DNS:" + h for h in (PG_HOST, IAM_HOST, GCS_HOST))
+        + ",".join("DNS:" + h for h in (PG_HOST, IAM_HOST, GCS_HOST, PROVIDER_HOST))
         + "\n"
     )
     run(
@@ -299,7 +319,9 @@ def setup_database(identifier, leaf, key):
             GRANT CONNECT ON DATABASE {DATABASE} TO {login};
             GRANT USAGE ON SCHEMA ciq_agent_history TO {login};
             GRANT EXECUTE ON FUNCTION ciq_agent_history.connection(uuid,text,text),
-              ciq_agent_history.credential_lease(uuid,text,text,bigint) TO {login};
+              ciq_agent_history.credential_lease(uuid,text,text,bigint),
+              ciq_agent_history.checkpoint_open(text,uuid,text,bigint,text),
+              ciq_agent_history.checkpoint_close(text,uuid,text,bigint,text,text) TO {login};
             INSERT INTO ciq_agent_history.principal SELECT '{role}',oid,rolname,true
               FROM pg_roles WHERE rolname='{login}';
             """,
@@ -307,9 +329,10 @@ def setup_database(identifier, leaf, key):
     sql(
         identifier,
         """
-        GRANT EXECUTE ON FUNCTION ciq_agent_history.host(text,uuid,text,text,text),
-          ciq_agent_history.checkpoint_open(text,uuid,text,bigint,text),
-          ciq_agent_history.checkpoint_close(text,uuid,text,bigint,text,text) TO ciq_pair_host;
+        GRANT EXECUTE ON FUNCTION ciq_agent_history.host(text,uuid,text,text,text) TO ciq_pair_host;
+        GRANT EXECUTE ON FUNCTION ciq_agent_history.append(text,uuid,text,text) TO ciq_pair_writer;
+        GRANT EXECUTE ON FUNCTION ciq_agent_history.fence(text,uuid),
+          ciq_agent_history.latest(text,uuid) TO ciq_pair_recovery;
         """,
     )
     hba = (
@@ -361,7 +384,7 @@ def state(unit):
     return dict(line.split("=", 1) for line in data.splitlines())
 
 
-def unit(name, namespace, hosts, fifo=None, diagnostic=None):
+def unit(name, namespace, hosts, fifo=None, diagnostic=None, trust=None):
     path = Path("/run/systemd/system") / name
     content = UNIT_TEMPLATE.read_text()
     if fifo is not None:
@@ -379,6 +402,8 @@ def unit(name, namespace, hosts, fifo=None, diagnostic=None):
         )
         content = content.replace("StandardError=null", f"StandardError=file:{diagnostic}")
     content += f"\nNetworkNamespacePath={namespace}\nBindReadOnlyPaths={hosts}:/etc/hosts\n"
+    if trust is not None:
+        content += f"BindReadOnlyPaths={trust}:/etc/ssl\n"
     write(path, content.encode(), mode=0o644)
     return path
 
@@ -454,12 +479,11 @@ def successful_retirement(name, invocation):
     )
 
 
-def fixture_checkpoint(identifier, pin, witness):
+def fixture_checkpoint(identifier, pin, witness, public_record="DUMMY-public-ready-record"):
     from ciq_api.agent_contracts import canonical_json
     from ciq_api.agent_history_witness import WitnessHead
 
     epoch = "b" * 64
-    public_record = "DUMMY-public-ready-record"
     digest = hashlib.sha256(public_record.encode()).hexdigest()
     operation, raw = pin.operation_id, pin.canonical()
     state = json.loads(
@@ -470,7 +494,7 @@ def fixture_checkpoint(identifier, pin, witness):
         INSERT INTO ciq_agent_history.attempt
           VALUES ('{operation}', $pin${raw}$pin$, true, false, 1, '{digest}');
         INSERT INTO ciq_agent_history.record
-          VALUES ('{operation}', 1, '{public_record}', '{digest}');
+          VALUES ('{operation}', 1, $record${public_record}$record$, '{digest}');
         INSERT INTO ciq_agent_history.consent VALUES ('{operation}', true);
         INSERT INTO ciq_agent_history.checkpoint(operation_id,epoch)
           VALUES ('{operation}','{epoch}');
@@ -570,6 +594,8 @@ def fake_services(leaf, key, events, expected):
             assert (before.status, head.status, head.sequence - before.sequence) in {
                 ("ready", "pending", 0),
                 ("pending", "ready", 1),
+                ("ready", "denied", 0),
+                ("pending", "denied", 0),
             }
             saved["metadata"] = replacement["metadata"]
             saved["generation"] = str(int(saved["generation"]) + 1)
@@ -610,6 +636,184 @@ def fake_services(leaf, key, events, expected):
     return server, thread
 
 
+@contextmanager
+def clinical_fixture(directory):
+    target = directory / "clinical.json"
+    python = ROOT / "apps/api/.venv/bin/python"
+    assert python.is_file()
+    env = {
+        **os.environ,
+        "CIQ_AGENT_CONTROLLER_TEST": "1",
+        "TEST_DATABASE_URL": "postgresql+psycopg://postgres:"
+        "ciq-disposable-agent-ledger@127.0.0.1:5432/postgres",
+    }
+    with (directory / "clinical-stderr").open("xb") as diagnostics:
+        process = subprocess.Popen(
+            (
+                str(python),
+                "-B",
+                "-m",
+                "scripts.prepare_agent_pair_clinical",
+                str(target),
+                str(directory),
+            ),
+            cwd=ROOT,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=diagnostics,
+        )
+        try:
+
+            def prepared():
+                if process.poll() is not None:
+                    raise RuntimeError("Synthetic clinical setup failed")
+                return target.is_file() and target.stat().st_size > 0
+
+            wait_for(prepared, "Synthetic clinical setup timed out", seconds=45)
+            # The helper closes the file immediately after writing this JSON.
+            material = json.loads(target.read_bytes())
+            target.unlink()
+            yield material
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
+            if process.returncode:
+                # Fixed coordinates only; the setup uses dummy credentials.
+                text = (directory / "clinical-stderr").read_text(errors="replace")
+                print(
+                    "PUBLIC: clinical setup sites: "
+                    + ",".join(
+                        name + ":" + line
+                        for name, line in re.findall(r"/([a-z_]+\.py)\", line ([0-9]+)", text)[-8:]
+                    ),
+                    flush=True,
+                )
+                raise RuntimeError("Synthetic clinical setup/retirement failed")
+
+
+@contextmanager
+def retained_journal(pin):
+    from ciq_api.agent_single_call_history_files import capture_single_call_history
+
+    roots = (
+        JOURNAL,
+        Path("/run/ciq-agent-host"),
+        Path("/run/ciq-agent-custody"),
+        Path("/run/ciq-agent-single-call"),
+        Path("/run/ciq-agent-provider"),
+    )
+    with ExitStack() as owned:
+        for path in roots:
+            assert not path.exists() and not path.is_symlink()
+            path.mkdir(mode=0o700 if path.name == "ciq-agent-host" else 0o755)
+            path.chmod(0o700 if path.name == "ciq-agent-host" else 0o755)
+            owned.callback(shutil.rmtree, path)
+        for name, uid in (("ciq-agent-single-call", 53003), ("ciq-agent-provider", 53004)):
+            ipc = Path("/run") / name / "ipc"
+            ipc.mkdir(mode=0o755)
+            ipc.chmod(0o755)
+            os.chown(ipc, uid, uid)
+        parent = JOURNAL / "single-call"
+        parent.mkdir(mode=0o700)
+        os.chown(parent, 53003, 53003)
+        leaf = parent / "retained"
+        provision = subprocess.run(
+            (
+                str(RUNTIME_PYTHON),
+                "-I",
+                "-B",
+                "-c",
+                "from pathlib import Path\n"
+                "from ciq_api.agent_single_call_journal import SingleCallJournal,ReviewedCallPin\n"
+                f"SingleCallJournal.provision(Path({str(leaf)!r}),"
+                f"ReviewedCallPin.model_validate_json({pin.model_dump_json()!r}))",
+            ),
+            user=53003,
+            group=53003,
+            extra_groups=[],
+            cwd="/",
+            env={"LANG": "C.UTF-8"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=5,
+        )
+        assert provision.returncode == 0, "Receipt journal provisioning failed"
+        os.chown(parent, 0, 0)
+        parent.chmod(0o755)
+        descriptor = os.open(leaf, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        owned.callback(os.close, descriptor)
+        captured = capture_single_call_history(descriptor, owner_uid=53003, pin=pin)
+        yield descriptor, captured
+
+
+@contextmanager
+def fixture_provider(leaf, key, material, events, history, clinical):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            if (
+                self.path != "/api/v2/cortex/agent:run"
+                or self.headers.get("Host") != PROVIDER_HOST
+                or self.headers.get("Authorization") != "Bearer " + PROVIDER_TOKEN
+                or self.headers.get("X-Snowflake-Authorization-Token-Type")
+                != "PROGRAMMATIC_ACCESS_TOKEN"
+                or not 0 < length <= 256000
+                or self.rfile.read(length) != material["body"].encode()
+            ):
+                events.append("unexpected-provider")
+                self.send_error(400)
+                return
+            # The original receipt/claim transaction must be committed before
+            # even the synthetic endpoint sees a POST.
+            assert sql(history, "SELECT count(*) FROM ciq_agent_history.host_claim;") == "1"
+            assert sql(history, "SELECT count(*) FROM ciq_agent_history.record;") == "2"
+            assert clinical_state(clinical, material) == "checkpointed|0"
+            events.append("provider-post")
+            response = material["response"].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(leaf, key)
+    context.set_servername_callback(
+        lambda _sock, name, _ctx: events.append(
+            "provider-tls" if name == PROVIDER_HOST else "unexpected-provider-tls"
+        )
+    )
+    server = HTTPServer((PROVIDER_ADDRESS, 443), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+        thread.join(timeout=3)
+        server.server_close()
+        assert not thread.is_alive()
+
+
+def clinical_state(identifier, material):
+    return sql(
+        identifier,
+        "SELECT phase,(SELECT count(*) FROM ciq_agent_single_call.comparison) "
+        "FROM ciq_agent_single_call.authorization;",
+        database=material["custody"]["database"],
+        port=5432,
+    )
+
+
 def scenario(
     mode,
     identifier,
@@ -623,6 +827,9 @@ def scenario(
     expected,
     *,
     diagnostic=False,
+    material=None,
+    ready_record=None,
+    trust=None,
 ):
     from dataclasses import asdict
     from uuid import UUID
@@ -630,10 +837,15 @@ def scenario(
     from ciq_api.agent_history_connection import HistoryConnectionProfile
     from ciq_api.agent_history_credentials import enrollment_digest
     from ciq_api.agent_history_gcs_witness import FIELDS, GCSWitnessProfile
+    from ciq_api.agent_single_call_journal import ReviewedCallPin
 
     from scripts.test_agent_acceptance_mount import synthetic_pin
 
-    pin = synthetic_pin()
+    pin = (
+        synthetic_pin()
+        if material is None
+        else ReviewedCallPin.model_validate(material["custody"]["pin"])
+    )
     pin_sha = hashlib.sha256(pin.canonical().encode()).hexdigest()
     sha = hashlib.sha256(ca.encode()).hexdigest()
     db_oid = int(sql(identifier, "SELECT oid FROM pg_database WHERE datname=current_database();"))
@@ -652,15 +864,29 @@ def scenario(
         oid = int(sql(identifier, f"SELECT oid FROM pg_roles WHERE rolname='{login}';"))
         profiles.append(
             HistoryConnectionProfile(
-                PG_HOST, "127.0.0.1", 5432, DATABASE, db_oid, login, oid, UUID(store), role, sha
+                PG_HOST,
+                "127.0.0.1",
+                HISTORY_PORT,
+                DATABASE,
+                db_oid,
+                login,
+                oid,
+                UUID(store),
+                role,
+                sha,
             )
         )
     witness = GCSWitnessProfile("ciq-offline-pair-witness", UUID(store), pin_sha, sha)
-    ready_digest, expected["checkpoint"] = (
-        fixture_checkpoint(identifier, pin, witness)
-        if mode == "material-refused"
-        else ("a" * 64, None)
-    )
+    if mode == "success":
+        ready_digest, expected["checkpoint"] = fixture_checkpoint(
+            identifier, pin, witness, ready_record.decode()
+        )
+    elif mode == "recovery":
+        ready_digest = hashlib.sha256(ready_record).hexdigest()
+    elif mode == "material-refused":
+        ready_digest, expected["checkpoint"] = fixture_checkpoint(identifier, pin, witness)
+    else:
+        ready_digest, expected["checkpoint"] = "a" * 64, None
     expected["object"] = (
         f"/storage/v1/b/{witness.bucket}/o/{quote(witness.key, safe='')}?"
         + urlencode({"fields": FIELDS})
@@ -691,7 +917,10 @@ def scenario(
             "passwords": passwords,
             "delegation_token": DELEGATION,
         },
-        "material": {"custody": {}, "provider_token": "DUMMY-unused-provider-token"},
+        "material": {
+            "custody": material["custody"] if material else {},
+            "provider_token": PROVIDER_TOKEN if material else "DUMMY-unused-provider-token",
+        },
     }
     source, coordinator = ["ciq-single-attempt-" + uuid4().hex + ".service" for _ in range(2)]
     fifo = directory / (mode + ".fifo")
@@ -700,10 +929,23 @@ def scenario(
     trace_paths = [directory / (name + ".trace") for name in (source, coordinator)]
     try:
         paths.append(
-            unit(source, namespace, hosts, fifo, diagnostic=trace_paths[0] if diagnostic else None)
+            unit(
+                source,
+                namespace,
+                hosts,
+                fifo,
+                diagnostic=trace_paths[0] if diagnostic else None,
+                trust=trust,
+            )
         )
         paths.append(
-            unit(coordinator, namespace, hosts, diagnostic=trace_paths[1] if diagnostic else None)
+            unit(
+                coordinator,
+                namespace,
+                hosts,
+                diagnostic=trace_paths[1] if diagnostic else None,
+                trust=trust,
+            )
         )
         systemctl("daemon-reload")
         systemctl("start", "--no-block", source)
@@ -719,9 +961,22 @@ def scenario(
         offset = len(events)
         before = docker("logs", identifier).stderr
         systemctl("start", "--no-block", coordinator)
-        final = wait_for(lambda: finished(coordinator), "Installed coordinator did not retire")
-        assert_retired(final, coordinator)
-        if mode == "material-refused":
+        if mode == "success":
+
+            def active_invocation():
+                value = state(coordinator)["InvocationID"]
+                return value if re.fullmatch(r"[0-9a-f]{32}", value) and value != "0" * 32 else None
+
+            invocation = wait_for(active_invocation, "Coordinator invocation missing")
+            wait_for(
+                lambda: successful_retirement(coordinator, invocation),
+                "PID 1 did not confirm original coordinator success",
+                seconds=35,
+            )
+        else:
+            final = wait_for(lambda: finished(coordinator), "Installed coordinator did not retire")
+            assert_retired(final, coordinator)
+        if mode in {"material-refused", "success"}:
             wait_for(
                 lambda: successful_retirement(source, original["InvocationID"]),
                 "PID 1 did not confirm original source success",
@@ -730,7 +985,8 @@ def scenario(
             assert_retired(
                 wait_for(lambda: finished(source), "Installed source did not retire"), source
             )
-        assert not SOCKET.exists() and not JOURNAL.exists()
+        assert not SOCKET.exists()
+        assert JOURNAL.exists() == (material is not None)
         tail = docker("logs", identifier).stderr[len(before) :]
         expected_events = {
             "missing-witness": ["iam", "witness-missing"],
@@ -739,10 +995,22 @@ def scenario(
                 *(["witness-read", "witness-pending", "witness-ready"] * 2),
             ],
         }.get(mode, [])
-        assert events[offset:] == expected_events, (
-            f"{mode}: observed {events[offset:]}; enrolled SQL logins: "
-            + ",".join(role for role in ROLES if f"user=ciq_pair_{role}".encode() in tail)
-        )
+        actual_events = events[offset:]
+        if mode == "success":
+            assert actual_events[0] == "iam"
+            assert actual_events.count("provider-post") == actual_events.count("provider-tls") == 1
+            assert not any(event.startswith("unexpected") for event in actual_events)
+            history_events = [event for event in actual_events[1:] if event.startswith("witness-")]
+            assert history_events == ["witness-read", "witness-pending", "witness-ready"] * (
+                len(history_events) // 3
+            )
+        elif mode == "recovery":
+            assert actual_events == ["iam", "witness-read"]
+        else:
+            assert actual_events == expected_events, (
+                f"{mode}: observed {events[offset:]}; enrolled SQL logins: "
+                + ",".join(role for role in ROLES if f"user=ciq_pair_{role}".encode() in tail)
+            )
         if mode == "wrong-expiry":
             assert b"single_call_history_credential_lease_unavailable" in tail
         if mode == "wrong-invocation":
@@ -760,6 +1028,13 @@ def scenario(
                 == "t|2|t"
             )
             assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "1"
+        elif mode == "success":
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "3"
+            assert sql(identifier, "SELECT fenced FROM ciq_agent_history.attempt;") == "t"
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.host_claim;") == "1"
+        elif mode == "recovery":
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "3"
+            assert sql(identifier, "SELECT fenced FROM ciq_agent_history.attempt;") == "t"
         else:
             assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.attempt;") == "0"
             assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "0"
@@ -791,7 +1066,239 @@ def scenario(
                     )
 
 
-def inside(identifier, namespace, directory, record):
+@contextmanager
+def fixture_identities():
+    with ExitStack() as cleanup:
+        for name, uid in (
+            ("ciq-agent-custody", 53002),
+            ("ciq-agent-receipt", 53003),
+            ("ciq-agent-provider", 53004),
+        ):
+            for lookup, key in (
+                (pwd.getpwnam, name),
+                (pwd.getpwuid, uid),
+                (grp.getgrnam, name),
+                (grp.getgrgid, uid),
+            ):
+                try:
+                    lookup(key)
+                except KeyError:
+                    continue
+                raise RuntimeError("Occupied fixture identity")
+            run("groupadd", "--gid", str(uid), name)
+            cleanup.callback(run, "groupdel", name)
+            run(
+                "useradd",
+                "--no-create-home",
+                "--no-user-group",
+                "--uid",
+                str(uid),
+                "--gid",
+                str(uid),
+                "--shell",
+                "/usr/sbin/nologin",
+                "--home-dir",
+                "/nonexistent",
+                "--password",
+                "!",
+                name,
+            )
+            cleanup.callback(run, "userdel", name)
+        yield
+
+
+def full_journey(
+    identifier, clinical, store, directory, namespace, hosts, ca, leaf, key, raw, events, expected
+):
+    from uuid import UUID
+
+    from ciq_api.agent_history_gcs_witness import GCSHistoryWitness, GCSWitnessProfile
+    from ciq_api.agent_history_witness import deny_history_witness
+    from ciq_api.agent_single_call_history_files import capture_single_call_history
+    from ciq_api.agent_single_call_journal import ReviewedCallPin
+    from ciq_api.agent_single_call_recovery import assess_single_call_history
+
+    assert not Path("/proc/net/route").read_text().splitlines()[1:]
+    run("ip", "address", "add", PROVIDER_ADDRESS + "/32", "dev", "lo")
+    try:
+        route = json.loads(run("ip", "-j", "route", "get", PROVIDER_ADDRESS))[0]
+        assert route.get("type") == "local" and route["dev"] == "lo"
+        assert set(name for _, name in socket.if_nameindex()) == {"lo"}
+        assert not Path("/proc/net/route").read_text().splitlines()[1:]
+        # The reviewed standalone Python's default OpenSSL trust paths are
+        # /etc/ssl/cert.pem and /etc/ssl/certs. Shadow /etc/ssl in just the two
+        # service mount namespaces; never edit the runner's trust store.
+        paths = ssl.get_default_verify_paths()
+        assert paths.openssl_cafile == "/etc/ssl/cert.pem"
+        assert paths.openssl_capath == "/etc/ssl/certs"
+        trust = directory / "ssl"
+        trust.mkdir(mode=0o755)
+        trust.chmod(0o755)
+        (trust / "certs").mkdir(mode=0o755)
+        write(trust / "cert.pem", ca.encode(), 0o644)
+        (trust / "cert.pem").chmod(0o644)
+        with clinical_fixture(directory) as material, fixture_identities():
+            pin = ReviewedCallPin.model_validate(material["custody"]["pin"])
+            assert pin.hostname == PROVIDER_HOST and pin.address_ipv4 == PROVIDER_ADDRESS
+            database = material["custody"]["database"]
+            product_schema = material["product_schema"]
+            assert re.fullmatch(r"ciq_controller_[a-f0-9]{24}", database)
+            assert re.fullmatch(r"test_[a-f0-9]{32}", product_schema)
+            assert clinical_state(clinical, material) == "staged|0"
+            backup = run(
+                "docker",
+                "exec",
+                "-u",
+                "postgres",
+                clinical,
+                "pg_dump",
+                "-Fc",
+                "-p",
+                "5432",
+                "-d",
+                database,
+                timeout=15,
+            )
+            assert backup.startswith(b"PGDMP") and len(backup) < 8_000_000
+            with (
+                retained_journal(pin) as (descriptor, initial),
+                fixture_provider(leaf, key, material, events, identifier, clinical),
+            ):
+                scenario(
+                    "success",
+                    identifier,
+                    store,
+                    directory,
+                    namespace,
+                    hosts,
+                    ca,
+                    raw,
+                    events,
+                    expected,
+                    material=material,
+                    ready_record=initial.record,
+                    trust=trust,
+                )
+                assert clinical_state(clinical, material) == "published|1"
+                for name, count in material["counts"].items():
+                    assert name in {"mvp_event", "review_audit", "review_outbox", "analytics_event"}
+                    assert sql(
+                        clinical,
+                        f'SELECT count(*) FROM "{product_schema}"."{name}";',
+                        database=database,
+                        port=5432,
+                    ) == str(count)
+                assert (
+                    sql(
+                        clinical,
+                        f"SELECT version FROM {product_schema}.review_case "
+                        "WHERE request_id='REQ-FAKE-0';",
+                        database=database,
+                        port=5432,
+                    )
+                    == "0"
+                )
+                observed = capture_single_call_history(descriptor, owner_uid=53003, pin=pin)
+                remote_record = sql(
+                    identifier,
+                    "SELECT raw FROM ciq_agent_history.record ORDER BY sequence DESC LIMIT 1;",
+                )
+                assert remote_record == observed.record.decode().strip()
+                observed_digest = hashlib.sha256(observed.record).hexdigest()
+                assert (
+                    sql(
+                        identifier,
+                        "SELECT sha256 FROM ciq_agent_history.record "
+                        "ORDER BY sequence DESC LIMIT 1;",
+                    )
+                    == observed_digest
+                )
+                assert (
+                    assess_single_call_history(
+                        observed.image,
+                        pin=pin,
+                        retained=observed.record,
+                        retained_sha256=observed_digest,
+                    ).outcome
+                    == "held"
+                )
+                rollback = assess_single_call_history(
+                    initial.image,
+                    pin=pin,
+                    retained=observed.record,
+                    retained_sha256=observed_digest,
+                )
+                assert rollback.outcome == "quarantined" and not rollback.dispatch_allowed
+                print(
+                    "PASS: installed receipt history matches independent observed record; "
+                    "ready rollback quarantined",
+                    flush=True,
+                )
+
+                # Deny outside authority BEFORE restoring the disposable product
+                # DB. All original cgroups are gone and the synthetic provider
+                # remains isolated. The original history and diagnostic head stay.
+                witness = GCSWitnessProfile(
+                    "ciq-offline-pair-witness",
+                    UUID(store),
+                    hashlib.sha256(pin.canonical().encode()).hexdigest(),
+                    hashlib.sha256(ca.encode()).hexdigest(),
+                )
+                client = GCSHistoryWitness(
+                    witness, ca_pem=ca.encode(), access_token=lambda: WITNESS_TOKEN
+                )
+                try:
+                    deny_history_witness(client)
+                finally:
+                    client.close()
+                denied = copy.deepcopy(expected["checkpoint"])
+                run(
+                    "docker",
+                    "exec",
+                    "-i",
+                    "-u",
+                    "postgres",
+                    clinical,
+                    "pg_restore",
+                    "--clean",
+                    "--if-exists",
+                    "--exit-on-error",
+                    "-p",
+                    "5432",
+                    "-d",
+                    database,
+                    input=backup,
+                    timeout=25,
+                )
+                assert clinical_state(clinical, material) == "staged|0"
+                scenario(
+                    "recovery",
+                    identifier,
+                    store,
+                    directory,
+                    namespace,
+                    hosts,
+                    ca,
+                    raw,
+                    events,
+                    expected,
+                    material=material,
+                    ready_record=initial.record,
+                    trust=trust,
+                )
+                assert expected["checkpoint"] == denied and events.count("provider-post") == 1
+                assert clinical_state(clinical, material) == "staged|0"
+                assert capture_single_call_history(descriptor, owner_uid=53003, pin=pin) == observed
+                print(
+                    "PASS: real product DB restore after outside denial; "
+                    "new installed pair refused; no repeat POST",
+                    flush=True,
+                )
+    finally:
+        run("ip", "address", "del", PROVIDER_ADDRESS + "/32", "dev", "lo")
+
+
+def inside(identifier, namespace, directory, record, clinical=None):
     assert sys.prefix == str(INSTALL / "venv")
     assert set(name for _, name in socket.if_nameindex()) == {"lo"}
     assert os.readlink(namespace) == os.readlink("/proc/self/ns/net")
@@ -808,6 +1315,26 @@ def inside(identifier, namespace, directory, record):
     events, expected = [], {}
     server, thread = fake_services(leaf, key, events, expected)
     try:
+        if clinical:
+            mount("--bind", hosts, "/etc/hosts")
+            try:
+                full_journey(
+                    identifier,
+                    clinical,
+                    store,
+                    directory,
+                    namespace,
+                    hosts,
+                    ca,
+                    leaf,
+                    key,
+                    raw,
+                    events,
+                    expected,
+                )
+            finally:
+                unmount("/etc/hosts")
+            return
         for mode in ("missing-witness", "wrong-expiry", "wrong-invocation", "material-refused"):
             try:
                 scenario(
@@ -864,8 +1391,8 @@ def main():
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     signal.signal(signal.SIGTERM, interrupted)
     if sys.argv[1:2] == ["--inside"]:
-        identifier, namespace, directory, record = sys.argv[2:]
-        inside(identifier, Path(namespace), Path(directory), Path(record))
+        identifier, namespace, directory, record, *clinical = sys.argv[2:]
+        inside(identifier, Path(namespace), Path(directory), Path(record), *clinical)
         return
     staging, record = map(Path, sys.argv[1:])
     assert staging.name == "_data" and staging.parent.name.startswith("ciq-original-")
@@ -890,10 +1417,19 @@ def main():
             tempfile.TemporaryDirectory(prefix="ciq-pair-", dir="/run")
         )
         identifier, namespace = cleanup.enter_context(postgres())
+        clinical = []
+        if os.environ.get("CIQ_AGENT_FULL_PAIR_TEST") == "1":
+            clinical_id, clinical_namespace = cleanup.enter_context(postgres(peer=identifier))
+            assert os.readlink(namespace) == os.readlink(clinical_namespace)
+            clinical.append(clinical_id)
         subprocess.run(
             (
                 "nsenter",
                 "--net=" + str(namespace),
+                "unshare",
+                "--mount",
+                "--propagation",
+                "private",
                 str(RUNTIME_PYTHON),
                 "-B",
                 "-m",
@@ -903,10 +1439,11 @@ def main():
                 str(namespace),
                 directory,
                 str(record),
+                *clinical,
             ),
             cwd=ROOT,
             check=True,
-            timeout=90,
+            timeout=180 if clinical else 90,
         )
     print("PASS: paired fixture configuration, network and runtime removed", flush=True)
 

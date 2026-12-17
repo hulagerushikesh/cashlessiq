@@ -44,7 +44,15 @@ PAIR_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "d20d36b32d144cb13473a4300053bb58f0da17dfba966c137ad6c0f442970d0b",
 )
-RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX}
+JOURNAL_FIX = ReleasePins(
+    "31fad84511ee9f9b8c9c1190128201e4a1a67dc3",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/49984012856",
+    "483f7c3b6d0cc68268a0ef8cb52da06f7f1bb4e3be323548882bf75819a1c3f2",
+    "34c6a77479370ebd62c3f5af3a6555998e170e9e818789de5fffcf68d0726c33",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "7af1ea10ff3ca16d5948247f9c7ef020ab5287464bc917cacd53eba61bf8a3fc",
+)
+RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX}
 
 
 def fixture_release():
