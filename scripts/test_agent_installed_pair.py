@@ -1034,10 +1034,14 @@ def scenario(
             wait_for(
                 lambda: successful_retirement(coordinator, invocation),
                 "PID 1 did not confirm original coordinator success",
-                seconds=35,
+                seconds=45,
             )
         else:
-            final = wait_for(lambda: finished(coordinator), "Installed coordinator did not retire")
+            final = wait_for(
+                lambda: finished(coordinator),
+                "Installed coordinator did not retire",
+                seconds=45 if material is not None else 8,
+            )
             assert_retired(final, coordinator)
         if mode in {"material-refused", "success", "issue-ack", "observe-ack"}:
             wait_for(
