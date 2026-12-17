@@ -7,7 +7,6 @@ import platform
 import stat
 import subprocess
 import sys
-import tarfile
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -75,7 +74,6 @@ def execution_checks():
             and platform.freedesktop_os_release().get("VERSION_ID") == "12"),
         "amd64-glibc": lambda: (platform.machine() == "x86_64"
                                 and platform.libc_ver() == ("glibc", "2.36")),
-        "tar-data-filter": lambda: hasattr(tarfile, "data_filter"),
         "protected-install-parent": lambda: protected_directory("/")
         and protected_directory(RUNTIME.parent),
         "runtime-absent": lambda: not RUNTIME.exists() and not RUNTIME.is_symlink(),

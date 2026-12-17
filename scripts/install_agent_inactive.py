@@ -5,6 +5,7 @@ import grp
 import io
 import os
 import platform
+import posixpath
 import pwd
 import shutil
 import stat
@@ -48,7 +49,7 @@ def inactive():
 
 
 def host_guard():
-    require(sys.platform == "linux" and os.geteuid() == 0 and hasattr(tarfile, "data_filter"))
+    require(sys.platform == "linux" and os.geteuid() == 0)
     system = platform.freedesktop_os_release()
     require(system.get("ID") == "debian" and system.get("VERSION_ID") == "12"
             and platform.machine() == "x86_64" and platform.libc_ver() == ("glibc", "2.36"))
@@ -65,29 +66,69 @@ def guard():
 
 def unpack(data, destination):
     """Only the already hash-verified archive reaches this fresh owned directory."""
+    require(not (destination / "python").exists() and not (destination / "python").is_symlink())
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        members, names, total = [], set(), 0
+        members, total = {}, 0
         for member in archive:
             path = PurePosixPath(member.name)
             require(len(members) < 6000 and not path.is_absolute()
                     and path.parts and path.parts[0] == "python"
                     and ".." not in path.parts and str(path) == member.name.rstrip("/")
-                    and str(path) not in names
+                    and len(path.parts) <= 32 and len(str(path)) <= 512
+                    and path not in members
                     and (member.isfile() or member.isdir() or member.issym())
                     and 0 <= member.size <= 32_000_000)
             total += member.size
             require(total <= 128_000_000)
-            names.add(str(path))
-            members.append(member)
-        # data_filter additionally checks link destinations and extraction paths
-        # against the actual filesystem. No pre-existing tree may be adopted.
-        archive.extractall(destination, members=members, filter="data")
+            members[path] = member
+
+        # Validate the complete tree, including implicit directories, before any
+        # write. A file or link can never be an ancestor of another member.
+        directories = {PurePosixPath("python")}
+        for path, member in members.items():
+            directories.update(parent for parent in path.parents if parent.parts)
+            if member.isdir():
+                directories.add(path)
+        require(len(directories) <= 6000
+                and all(path not in members or members[path].isdir() for path in directories))
+        for path, member in members.items():
+            if member.issym():
+                target = PurePosixPath(member.linkname)
+                require(not target.is_absolute() and target.parts and len(target.parts) <= 32
+                        and len(member.linkname) <= 512 and str(target) == member.linkname)
+                # Resolve only through real archive directories. Refuse even a
+                # temporary excursion above python, and all link chains.
+                current = path.parent
+                for part in target.parts[:-1]:
+                    current = current.parent if part == ".." else current / part
+                    require(current in directories)
+                resolved = PurePosixPath(posixpath.normpath(str(current / target.parts[-1])))
+                require(resolved in members and members[resolved].isfile())
+
+        # Explicit modes, exclusive creation and links written last avoid
+        # dependence on the host tarfile extraction filter or caller's umask.
+        for path in sorted(directories, key=lambda path: (len(path.parts), path)):
+            target = destination / path
+            target.mkdir(mode=0o755)
+            target.chmod(0o755)
+        for path, member in members.items():
+            if member.isfile():
+                target = destination / path
+                with archive.extractfile(member) as source, target.open("xb") as stream:
+                    shutil.copyfileobj(source, stream, length=65536)
+                mode = member.mode & 0o755
+                if not mode & 0o100:
+                    mode &= ~0o111
+                target.chmod(mode | 0o600)
+        for path, member in members.items():
+            if member.issym():
+                (destination / path).symlink_to(member.linkname)
 
 
 def run(python, *args, timeout=120):
     result = subprocess.run([str(python), "-I", "-B", *args], env=ENV,
                             cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
-                            timeout=timeout)
+                            timeout=timeout, umask=0o022)
     require(result.returncode == 0)  # Never expose arbitrary installer diagnostics.
 
 
@@ -139,6 +180,7 @@ def install(wheels, interpreter, revision, digest):
     _, pin, _ = python_bundle.expected(revision)
     require(release.review.sha256(data) == pin["sha256"])
     INSTALL.mkdir(mode=0o755)  # Fresh root-owned parent; never repair or overwrite.
+    INSTALL.chmod(0o755)
     snapshot = INSTALL / ".bootstrap-wheels"
     snapshot.mkdir(mode=0o700)
     for name, value in verified.items():

@@ -166,7 +166,7 @@ sudo /trusted/python3.11 -m scripts.install_agent_inactive --wheels /reviewed/wh
 ```
 
 Run the module from a trusted checkout of the reviewed installer revision using a
-trusted host Python with `tarfile.data_filter` support and a clean administrator
+trusted host Python 3.11 and a clean administrator
 environment. The artifact revision and external wheel manifest digest are
 independently selected review inputs; the manifest is not its own authority.
 
@@ -182,8 +182,11 @@ Both artifact sets are verified before writes. Wheel/requirement bytes are copie
 from the verifier's in-memory result into a private installation-owned snapshot;
 later changes to the input directory cannot change installation requirements.
 Interpreter bytes are rehashed before bounded extraction, admitting only the
-`python` tree with regular files/directories/internal links and Python's data
-extraction filter. The installer creates a venv without pip, then runs pip 24.0
+`python` tree with regular files, directories and direct internal file links.
+All archive names, parent directories and link targets are checked before writes.
+Files are created exclusively, links are created last, and permissions are set
+explicitly; the host Python does not need a backported tar extraction filter.
+The installer creates a venv without pip, then runs pip 24.0
 directly from the pinned interpreter's bundled wheel. Pip is isolated, all config
 files are disabled, and installation uses only explicit local hash-locked binary
 wheels with no index, dependency resolution, cache or bytecode compilation.

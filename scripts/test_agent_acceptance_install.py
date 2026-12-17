@@ -6,6 +6,7 @@ import os
 import shutil
 import socket
 import subprocess
+import tarfile
 from pathlib import Path
 
 from scripts import install_agent_acceptance as acceptance
@@ -39,7 +40,15 @@ def verify_inventory():
 
 
 def install():
-    acceptance.install(ARTIFACTS, PINS)
+    # Reproduce the older Debian guest's missing backport and the private
+    # staging shell's restrictive umask without changing artifact bytes.
+    if hasattr(tarfile, "data_filter"):
+        del tarfile.data_filter
+    previous = os.umask(0o077)
+    try:
+        acceptance.install(ARTIFACTS, PINS)
+    finally:
+        os.umask(previous)
     verify_inventory()
     native.inactive()
     print("PASS: Git-free fresh installation matches the original six-root runtime inventory",

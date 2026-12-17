@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import tarfile
 from pathlib import Path
 
@@ -58,21 +59,40 @@ def archive_bytes(fault=None):
         archive.addfile(item, io.BytesIO(b"code") if item.isfile() else None)
         if fault == "duplicate":
             archive.addfile(item, io.BytesIO(b"code"))
-        if fault is None:
+        if fault in (None, "link-parent", "link-chain", "absolute-link", "outside-return"):
             link = tarfile.TarInfo("python/bin/python")
             link.type, link.linkname = tarfile.SYMTYPE, "python3.11"
+            if fault == "absolute-link":
+                link.linkname = "/python/bin/python3.11"
+            elif fault == "outside-return":
+                link.linkname = "../../python/bin/python3.11"
             archive.addfile(link)
+            if fault == "link-parent":
+                child = tarfile.TarInfo("python/bin/python/child")
+                archive.addfile(child)
+            elif fault == "link-chain":
+                alias = tarfile.TarInfo("python/bin/python3")
+                alias.type, alias.linkname = tarfile.SYMTYPE, "python"
+                archive.addfile(alias)
     return output.getvalue()
 
 
-def test_extracts_only_under_fresh_root_with_internal_link(tmp_path):
-    installer.unpack(archive_bytes(), tmp_path)
+def test_extracts_only_under_fresh_root_with_internal_link(tmp_path, monkeypatch):
+    monkeypatch.delattr(tarfile, "data_filter", raising=False)
+    previous = os.umask(0o077)
+    try:
+        installer.unpack(archive_bytes(), tmp_path)
+    finally:
+        os.umask(previous)
     assert (tmp_path / "python/bin/python3.11").read_bytes() == b"code"
     assert (tmp_path / "python/bin/python").resolve() == tmp_path / "python/bin/python3.11"
+    assert (tmp_path / "python/bin").stat().st_mode & 0o777 == 0o755
+    assert (tmp_path / "python/bin/python3.11").stat().st_mode & 0o777 == 0o644
 
 
 @pytest.mark.parametrize("fault", [
     "traversal", "absolute", "other-root", "device", "hardlink", "symlink", "duplicate",
+    "link-parent", "link-chain", "absolute-link", "outside-return",
 ])
 def test_unsafe_archive_cannot_escape_or_replace_owner_data(tmp_path, fault):
     destination = tmp_path / "install"
@@ -82,7 +102,14 @@ def test_unsafe_archive_cannot_escape_or_replace_owner_data(tmp_path, fault):
     with pytest.raises((ValueError, tarfile.TarError)):
         installer.unpack(archive_bytes(fault), destination)
     assert owner.read_bytes() == b"owner"
-    assert not (destination / "python/bin/python3.11").exists()
+    assert not list(destination.iterdir())
+
+
+def test_existing_python_tree_is_refused(tmp_path):
+    (tmp_path / "python").mkdir()
+    with pytest.raises(ValueError, match=installer.ERROR):
+        installer.unpack(archive_bytes(), tmp_path)
+    assert not list((tmp_path / "python").iterdir())
 
 
 @pytest.mark.parametrize("fail_probe", [False, True])
