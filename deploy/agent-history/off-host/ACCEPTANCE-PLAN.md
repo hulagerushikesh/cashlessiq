@@ -1,5 +1,47 @@
 # Authenticated SQL/IAM and installed runtime: staged test preparation
 
+## 17 December 2026 compatibility result and preparation
+
+The owner approved a second single-start window with the same $0.03 estimate
+and 30-minute per-VM limit. Both original guests were reachable over IAP. All
+history readiness checks passed. The execution readiness checks passed except
+`tar-data-filter`: the VM's existing Debian Python lacks that backport. The
+controller stopped before transferring artifacts, opening SQL or issuing
+credentials. The diagnostic bucket stayed empty. The original witness and
+bucket IAM were restored, the temporary delegator was disabled and stripped,
+and the SQL firewall remained disabled. Both VMs were confirmed TERMINATED,
+with no external IP retained.
+
+The execution VM ran 67.420 seconds and the history VM ran 188.107 seconds,
+including shutdown. Modeled VM/IP usage was approximately $0.00085, excluding
+operations, storage, traffic, logs and tax. Total active VM time across both
+17 December sessions is 601.939 seconds. The second approval is consumed;
+the private receipts remain under ignored
+`output/agent-auth-live/20261217-retry-preparation/`.
+
+The inactive installer now validates the complete pinned interpreter tree
+before creating files. It refuses file/link ancestors, escaping or chained
+links and occupied trees. It creates regular files exclusively, applies fixed
+safe modes and creates direct internal symbolic links last. It no longer needs
+the missing tar filter or a system Python upgrade. Installation subprocesses
+use a deterministic umask to match the existing reviewed inventory even when
+the enclosing private staging shell uses `0077`.
+
+The [disconnected Debian compatibility rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49976899930)
+passed with the tar filter removed and umask `0077`. The installed files, modes,
+hashes and links matched the original six-root inventory; the native and both
+launcher refusals, backing-filesystem read-only checks and original installed
+pair's systemd scenarios also passed. Forty-nine focused local tests passed,
+including archive path/link rejection before writes and occupied-tree refusal.
+The pinned runtime artifacts were unchanged.
+
+The next private bundle is staged under ignored
+`output/agent-auth-live/20261217-compatibility-preparation/`, with a fresh
+synthetic object path, fresh dedicated delegator selection, verified hashes,
+named execution installation phases and the cumulative runtime ledger. The
+bundle has no approval or start marker. The live PostgreSQL/IAM probe remains
+pending. Present the same bounded $0.03 estimate before another paid window.
+
 ## 17 December 2026 GCP attempt
 
 The owner approved one start of each existing VM at the estimated $0.03, with
