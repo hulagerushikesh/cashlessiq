@@ -50,6 +50,56 @@ def stage(record):
     write(BASE / "operator-approval.json", b'{"fixture":true}')
 
 
+def interrupted_fixture_rehearsal(pin, ready):
+    """Review and preserve the separate synthetic journal from an interrupted run."""
+    import base64
+    import shutil
+    from unittest.mock import patch
+
+    from ciq_api.agent_single_call_journal import SingleCallJournal
+    from ciq_api.agent_single_call_recovery import retain_single_call_history
+    from scripts import agent_test_interrupted_fixture as interrupted
+
+    rehearsal = BASE / "interrupted-rehearsal"
+    rehearsal.mkdir(mode=0o700)
+    runtime, config, journal = (rehearsal / name for name in ("runtime", "config", "journal"))
+    runtime.mkdir(mode=0o755)
+    runtime.chmod(0o755)
+    config.mkdir(mode=0o700)
+    write(config / "runtime.json", guest.RECORD.read_bytes())
+    journal.mkdir(mode=0o755)
+    journal.chmod(0o755)
+    parent = journal / "single-call"
+    parent.mkdir(mode=0o755)
+    parent.chmod(0o755)
+    leaf = parent / "retained"
+    SingleCallJournal.provision(leaf, pin)
+    for path in (leaf, *leaf.iterdir()):
+        os.chown(path, 53003, 53003)
+    with (
+        patch.multiple(interrupted, RUNTIME=runtime, CONFIG=config, JOURNAL=journal, VOLATILE=()),
+        patch.object(interrupted, "fixture_identities", return_value=[]),
+        patch.object(interrupted, "stopped_container", return_value=None),
+        interrupted.capture() as receipt,
+    ):
+        image = base64.b64decode(receipt["journal_image"], validate=True)
+        assert retain_single_call_history(image, pin) == ready["record"].encode()
+        assert receipt["runtime_sha256"] == COMPOSED_FIX.runtime
+        try:
+            interrupted.archive(receipt, "0" * 64)
+        except RuntimeError:
+            assert journal.exists() and config.exists() and runtime.exists()
+        else:
+            raise AssertionError("Incorrect archive digest accepted")
+        digest = sha(interrupted.canonical(receipt))
+        interrupted.archive(receipt, digest)
+        assert not any(path.exists() for path in (runtime, config, journal))
+        archived = rehearsal / (journal.name + "-interrupted-" + digest[:24]) / journal.name
+        assert (archived / "single-call/retained/single-call.sqlite3").read_bytes() == image
+    shutil.rmtree(rehearsal)
+    print("PASS: exact interrupted READY journal archived; mismatched digest refused", flush=True)
+
+
 def outer(history, clinical, namespace):
     from ciq_api.agent_contracts import canonical_json
     from ciq_api.agent_history_gcs_witness import FIELDS, GCSHistoryWitness, GCSWitnessProfile
@@ -123,6 +173,7 @@ def outer(history, clinical, namespace):
                 pin = statements.selection(
                     ready, sha((BASE / "operator-approval.json").read_bytes())
                 )
+                interrupted_fixture_rehearsal(pin, ready)
                 checkpoint = json.loads(
                     pair.sql(
                         history,
