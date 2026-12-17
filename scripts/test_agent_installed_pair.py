@@ -7,6 +7,7 @@ import json
 import os
 import pwd
 import re
+import select
 import shutil
 import signal
 import socket
@@ -602,6 +603,19 @@ def fake_services(leaf, key, events, expected):
             saved["metadata"] = replacement["metadata"]
             saved["generation"] = str(int(saved["generation"]) + 1)
             events.append("witness-" + head.status)
+            fault = expected.get("fault")
+            if (
+                fault
+                and not expected.get("fault_fired")
+                and head.status == "ready"
+                and expected["record_count"]() == {"issue-ack": 2, "observe-ack": 3}[fault]
+            ):
+                # SQL and the CAS have committed. Lose exactly this response;
+                # no code substitution or second POST can resolve the ambiguity.
+                expected["fault_fired"] = True
+                events.append(fault + "-lost")
+                self.close_connection = True
+                return
             self.reply(200, saved)
 
         def do_GET(self):
@@ -636,6 +650,52 @@ def fake_services(leaf, key, events, expected):
     thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
     return server, thread
+
+
+@contextmanager
+def history_observer(identifier):
+    process = subprocess.Popen(
+        (
+            "docker",
+            "exec",
+            "-i",
+            "-u",
+            "postgres",
+            identifier,
+            "psql",
+            "-XAtq",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-d",
+            DATABASE,
+            "-p",
+            str(HISTORY_PORT),
+        ),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+
+        def record_count():
+            process.stdin.write(b"SELECT count(*) FROM ciq_agent_history.record;\n")
+            process.stdin.flush()
+            assert select.select([process.stdout], [], [], 2)[0]
+            value = process.stdout.readline().strip()
+            assert value in {b"0", b"1", b"2", b"3"}
+            return int(value)
+
+        assert record_count() == 0
+        yield record_count
+    finally:
+        process.stdin.close()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+        process.stdout.close()
+        assert process.returncode == 0
 
 
 @contextmanager
@@ -879,7 +939,7 @@ def scenario(
             )
         )
     witness = GCSWitnessProfile("ciq-offline-pair-witness", UUID(store), pin_sha, sha)
-    if mode == "success":
+    if mode in {"success", "issue-ack", "observe-ack"}:
         ready_digest, expected["checkpoint"] = fixture_checkpoint(
             identifier, pin, witness, ready_record.decode()
         )
@@ -979,7 +1039,7 @@ def scenario(
         else:
             final = wait_for(lambda: finished(coordinator), "Installed coordinator did not retire")
             assert_retired(final, coordinator)
-        if mode in {"material-refused", "success"}:
+        if mode in {"material-refused", "success", "issue-ack", "observe-ack"}:
             wait_for(
                 lambda: successful_retirement(source, original["InvocationID"]),
                 "PID 1 did not confirm original source success",
@@ -1009,6 +1069,11 @@ def scenario(
             )
         elif mode == "recovery":
             assert actual_events == ["iam", "witness-read"]
+        elif mode in {"issue-ack", "observe-ack"}:
+            assert actual_events[0] == "iam" and expected["fault_fired"]
+            assert actual_events.count(mode + "-lost") == 1
+            assert actual_events.count("provider-post") == int(mode == "observe-ack")
+            assert not any(event.startswith("unexpected") for event in actual_events)
         else:
             assert actual_events == expected_events, (
                 f"{mode}: observed {events[offset:]}; enrolled SQL logins: "
@@ -1031,12 +1096,17 @@ def scenario(
                 == "t|2|t"
             )
             assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "1"
-        elif mode == "success":
-            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "3"
-            assert sql(identifier, "SELECT fenced FROM ciq_agent_history.attempt;") == "t"
+        elif mode in {"success", "issue-ack", "observe-ack"}:
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == (
+                "2" if mode == "issue-ack" else "3"
+            )
+            if mode == "success":
+                assert sql(identifier, "SELECT fenced FROM ciq_agent_history.attempt;") == "t"
             assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.host_claim;") == "1"
         elif mode == "recovery":
-            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == "3"
+            assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.record;") == (
+                "2" if expected.get("fault") == "issue-ack" else "3"
+            )
             assert sql(identifier, "SELECT fenced FROM ciq_agent_history.attempt;") == "t"
         else:
             assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.attempt;") == "0"
@@ -1169,6 +1239,8 @@ def full_journey(
         write(trust / "cert.pem", ca.encode(), 0o644)
         (trust / "cert.pem").chmod(0o644)
         with clinical_fixture(directory) as material, fixture_identities():
+            mode = os.environ.get("CIQ_AGENT_PAIR_FAULT", "success")
+            assert mode in {"success", "issue-ack", "observe-ack"}
             pin = ReviewedCallPin.model_validate_json(json.dumps(material["custody"]["pin"]))
             assert pin.hostname == PROVIDER_HOST and pin.address_ipv4 == PROVIDER_ADDRESS
             database = material["custody"]["database"]
@@ -1194,10 +1266,13 @@ def full_journey(
             with (
                 retained_journal(pin) as (descriptor, initial),
                 fixture_provider(leaf, key, material, events, identifier, clinical),
+                history_observer(identifier) as record_count,
             ):
+                if mode != "success":
+                    expected.update(fault=mode, record_count=record_count)
                 diagnostic = os.environ.get("CIQ_AGENT_PAIR_DIAGNOSTIC") == "1"
                 scenario(
-                    "success",
+                    mode,
                     identifier,
                     store,
                     directory,
@@ -1216,7 +1291,9 @@ def full_journey(
                     raise RuntimeError(
                         "Diagnostic-only entry is not the original paired acceptance"
                     )
-                assert clinical_state(clinical, material) == "published|1"
+                assert clinical_state(clinical, material) == (
+                    "published|1" if mode == "success" else "checkpointed|0"
+                )
                 for name, count in material["counts"].items():
                     assert name in {"mvp_event", "review_audit", "review_outbox", "analytics_event"}
                     assert sql(
@@ -1267,7 +1344,7 @@ def full_journey(
                 )
                 assert rollback.outcome == "quarantined" and not rollback.dispatch_allowed
                 print(
-                    "PASS: installed receipt history matches independent observed record; "
+                    "PASS: installed receipt history matches independent final record; "
                     "ready rollback quarantined",
                     flush=True,
                 )
@@ -1289,6 +1366,16 @@ def full_journey(
                 finally:
                     client.close()
                 denied = copy.deepcopy(expected["checkpoint"])
+                # Loss of a witness reply may fence the original client before
+                # it can retire remotely. The separate fixture operator first
+                # commits outside denial, then revokes and fences SQL consent.
+                if mode != "success":
+                    sql(
+                        identifier,
+                        "BEGIN; UPDATE ciq_agent_history.consent SET enabled=false; "
+                        "UPDATE ciq_agent_history.attempt SET fenced=true WHERE NOT fenced; "
+                        "COMMIT;",
+                    )
                 run(
                     "docker",
                     "exec",
@@ -1323,11 +1410,12 @@ def full_journey(
                     ready_record=initial.record,
                     trust=trust,
                 )
-                assert expected["checkpoint"] == denied and events.count("provider-post") == 1
+                assert expected["checkpoint"] == denied
+                assert events.count("provider-post") == int(mode != "issue-ack")
                 assert clinical_state(clinical, material) == "staged|0"
                 assert capture_single_call_history(descriptor, owner_uid=53003, pin=pin) == observed
                 print(
-                    "PASS: real product DB restore after outside denial; "
+                    f"PASS: real product DB restore ({mode}) after outside denial; "
                     "new installed pair refused; no repeat POST",
                     flush=True,
                 )

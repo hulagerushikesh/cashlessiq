@@ -133,6 +133,16 @@ jobs:
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
+          if test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix && test "$CIQ_AGENT_PAIR_DIAGNOSTIC" = 0; then
+            for fault in issue-ack observe-ack; do
+              sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+                RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
+                CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_AGENT_FULL_PAIR_TEST=1 \
+                CIQ_AGENT_PAIR_FAULT="$fault" \
+                /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
+                "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
+            done
+          fi
 
           docker volume rm "$job_id" >/dev/null
           trap - EXIT
