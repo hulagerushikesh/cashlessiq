@@ -283,9 +283,9 @@ def main():
         run("cp", "-a", str(staging / INSTALL.name) + "/.", str(runtime))
         mount("-o", "remount,ro,nosuid,nodev", runtime)
         history, history_ns = owned.enter_context(pair.postgres())
-        # Model the existing stopped preview database using its cached image
-        # identity. The actual staged operator must select it without a pull,
-        # create its separate temporary container, and retire that container.
+        # Exercise both preview shutdown states. Compose down removes the
+        # original container while keeping its local image and named volume.
+        cached = guest.cached_clinical_image()
         dummy = (
             pair.docker(
                 "create",
@@ -304,7 +304,28 @@ def main():
             .stdout.decode()
             .strip()
         )
-        owned.callback(pair.docker, "rm", "-f", "-v", dummy)
+        try:
+            assert guest.cached_clinical_image() == cached
+        finally:
+            pair.docker("rm", "-f", "-v", dummy)
+        assert guest.cached_clinical_image() == cached
+        print("PASS: cached image selected with preview container removed", flush=True)
+        # Exercise the actual transient systemd fixture launcher and protected
+        # staging working directory before the two-namespace journey.
+        source = BASE / "source"
+        shutil.copytree(pair.ROOT / "scripts", source / "scripts", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        write(BASE / "owns-mountpoint", b"")
+        INSTALL.mkdir(mode=0o755)
+        with ExitStack() as preflight:
+            preflight.callback(INSTALL.rmdir)
+            mount("--bind", runtime, INSTALL)
+            preflight.callback(unmount, INSTALL)
+            subprocess.run(
+                ("/bin/bash", str(pair.ROOT / "deploy/agent-history/off-host/full-test-app.sh"), "preflight-fixture"),
+                check=True,
+                timeout=45,
+            )
+        print("PASS: exact systemd fixture preflight and staged imports", flush=True)
         clinical, clinical_ns = owned.enter_context(guest.clinical_container())
         assert os.readlink(history_ns) != os.readlink(clinical_ns)
         subprocess.run(

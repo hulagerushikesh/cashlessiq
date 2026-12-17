@@ -74,26 +74,41 @@ approval)
     test "$(wc -c < "$base/operator-approval.json")" -le 2048
     printf 'PASS: approved private operator input staged\n'
     ;;
-fixture)
+preflight-fixture|fixture)
     test -f "$base/operator-approval.json"
     test -f "$base/owns-mountpoint"
-    test "$(systemctl show -p LoadState --value ciq-full-fixture.service)" = not-found
+    unit=ciq-full-fixture.service
+    args=()
+    if [[ "$1" == preflight-fixture ]]; then
+        unit=ciq-full-fixture-preflight.service
+        args=(--preflight)
+    fi
+    test "$(systemctl show -p LoadState --value "$unit")" = not-found
     # Original runtime has its own independent 38-second bound per entry.
     # This unit also bounds the fixture operator, relays, and namespace child.
-    exec systemd-run --quiet --wait --pipe --unit=ciq-full-fixture.service \
+    printf 'PASS: synthetic fixture launch boundary selected\n'
+    code=0
+    systemd-run --quiet --wait --pipe --unit="$unit" \
         --property=Type=exec --property=RuntimeMaxSec=720s --property=TimeoutStopSec=8s \
         --property=KillMode=control-group --property=SendSIGKILL=yes --property=Restart=no \
         --property=LimitCORE=0 --property=MemoryMax=512M --property=MemorySwapMax=0 \
         --property=TasksMax=128 --property=UMask=0077 --property=WorkingDirectory="$base/source" \
-        "$runtime/venv/bin/python" -B -m scripts.agent_gcp_full_guest
+        "$runtime/venv/bin/python" -B -m scripts.agent_gcp_full_guest "${args[@]}" || code=$?
+    if ((code)); then
+        printf 'FAIL: synthetic fixture systemd unit returned %s\n' "$code"
+        exit "$code"
+    fi
+    printf 'PASS: synthetic fixture systemd unit finished\n'
     ;;
 cleanup)
     # Close the owned fixture and independently bounded units before unmounting.
-    if test "$(systemctl show -p LoadState --value ciq-full-fixture.service)" != not-found; then
-        systemctl stop ciq-full-fixture.service
-        test ! -e /sys/fs/cgroup/system.slice/ciq-full-fixture.service
-        systemctl reset-failed ciq-full-fixture.service || true
-    fi
+    for unit in ciq-full-fixture.service ciq-full-fixture-preflight.service; do
+        if test "$(systemctl show -p LoadState --value "$unit")" != not-found; then
+            systemctl stop "$unit"
+            test ! -e "/sys/fs/cgroup/system.slice/$unit"
+            systemctl reset-failed "$unit" || true
+        fi
+    done
     shopt -s nullglob
     for marker in "$base"/*.units; do
         mapfile -t units < "$marker"

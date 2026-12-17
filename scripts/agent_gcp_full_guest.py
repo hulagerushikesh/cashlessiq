@@ -121,10 +121,16 @@ def docker(*args, input=None, timeout=15):
     return run("docker", *args, input=input, timeout=timeout)
 
 
-@contextmanager
-def clinical_container():
-    # Reuse only the exact already cached PostgreSQL image of the owner's
-    # stopped preview database. No image pull, build, mount or owner volume.
+def cached_clinical_image():
+    # Compose down removes the preview container but retains its image and
+    # database volume. Resolve the reviewed Compose image to a local ID.
+    reference = "postgres:17-bookworm"
+    image, platform, architecture = (
+        docker("image", "inspect", "--format", "{{.Id}} {{.Os}} {{.Architecture}}", reference)
+        .decode()
+        .split()
+    )
+    require(re.fullmatch(r"sha256:[a-f0-9]{64}", image) and (platform, architecture) == ("linux", "amd64"))
     originals = (
         docker(
             "ps",
@@ -138,18 +144,23 @@ def clinical_container():
         .decode()
         .splitlines()
     )
-    require(len(originals) == 1 and re.fullmatch(r"[a-f0-9]{64}", originals[0]))
-    original = originals[0]
-    require(
-        docker("inspect", "--format", "{{.State.Running}} {{.Config.Image}}", original).strip()
-        == b"false postgres:17-bookworm"
-    )
-    image = docker("inspect", "--format", "{{.Image}}", original).decode().strip()
-    require(re.fullmatch(r"sha256:[a-f0-9]{64}", image))
-    require(
-        docker("image", "inspect", "--format", "{{.Os}} {{.Architecture}}", image).strip()
-        == b"linux amd64"
-    )
+    require(len(originals) <= 1)
+    if originals:
+        original = originals[0]
+        require(re.fullmatch(r"[a-f0-9]{64}", original))
+        require(
+            docker("inspect", "--format", "{{.State.Running}} {{.Config.Image}} {{.Image}}", original)
+            .decode().strip() == f"false {reference} {image}"
+        )
+    return image
+
+
+@contextmanager
+def clinical_container():
+    # Create only from the already cached image ID. No pull, build, preview
+    # container dependency or attachment of the owner's retained volume.
+    image = cached_clinical_image()
+    print("PASS: reviewed cached PostgreSQL image selected", flush=True)
     name = "ciq-full-clinical-" + uuid4().hex
     write(BASE / "clinical-container-name", name.encode())
     identifier = (
@@ -733,8 +744,9 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == "--inside":
         inside(sys.argv[2], sys.argv[3])
         return
-    require(len(sys.argv) == 1)
+    require(sys.argv[1:] in ([], ["--preflight"]))
     require(os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"))
+    print("PASS: original fixture interpreter and execution namespace", flush=True)
     # Existing e2-small only. A full fixture adds a bounded DB container and
     # original units after the owned preview has been stopped.
     memory = next(
@@ -742,7 +754,18 @@ def main():
         for line in Path("/proc/meminfo").read_text().splitlines()
         if line.startswith("MemAvailable:")
     )
-    require(int(memory) >= 1048576)
+    if int(memory) < 1048576:
+        print("FAIL: fixture available memory below one GiB", flush=True)
+        raise RuntimeError(ERROR)
+    print("PASS: fixture memory gate", flush=True)
+    if sys.argv[1:] == ["--preflight"]:
+        try:
+            cached_clinical_image()
+        except Exception:
+            print("FAIL: reviewed cached PostgreSQL image unavailable", flush=True)
+            raise
+        print("PASS: reviewed cached PostgreSQL image selected", flush=True)
+        return
     with (
         clinical_container() as (identifier, namespace),
         IsolatedRelay(namespace, live_targets(), source_address=("10.42.0.2", 0)) as relay,
@@ -772,6 +795,7 @@ if __name__ == "__main__":
     try:
         main()
     except (Exception, KeyboardInterrupt) as error:
+        print("FAIL: bounded synthetic guest refused", flush=True)
         if ci_fixture():
             import traceback
 
