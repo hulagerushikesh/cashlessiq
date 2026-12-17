@@ -139,7 +139,7 @@ def capture():
     directory(parent, 0, 0o755, ('retained',))
     leaf = parent / 'retained'
     directory(leaf, 53003, 0o700, ('single-call.lock', 'single-call.sqlite3'))
-    with opened(CONFIG / 'runtime.json', 0, 1048576) as (_, record), opened(
+    with opened(CONFIG / 'runtime.json', 0, 2 * 1024 * 1024) as (_, record), opened(
         leaf / 'single-call.lock', 53003, 0
     ) as (lock, _):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
