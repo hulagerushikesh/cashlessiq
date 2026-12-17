@@ -25,7 +25,8 @@ from ciq_api.agent_single_call_journal import ReviewedCallPin
 ERROR = "single_call_installed_enrollment_unavailable"
 CONFIG = Path("/etc/cashlessiq-agent/single-call.json")
 RECORD = Path("/etc/cashlessiq-agent/runtime.json")
-JOURNAL = Path("/var/lib/cashlessiq-agent/single-call")
+JOURNAL = Path("/var/lib/cashlessiq-agent/single-call/retained")
+RECEIPT_UID = 53003
 
 
 def require(value):
@@ -33,7 +34,13 @@ def require(value):
         raise ValueError(ERROR)
 
 
-def identity(info):
+def identity(info, *, mutable_directory=False):
+    if mutable_directory:
+        require(stat.S_ISDIR(info.st_mode) and info.st_nlink > 0)
+        # Receipt transactions create/remove SQLite's transient journal under
+        # this directory. Retain its original inode, mode and ownership while
+        # the history bridge separately validates locked file contents.
+        return info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid
     return tuple(
         getattr(info, name)
         for name in (
@@ -57,7 +64,8 @@ class InstalledEnrollment:
         self._pid, self._handles, self._closed = os.getpid(), [], False
         self.document = self.pin = None
 
-    def _open(self, parent, name, *, directory, maximum=None):
+    def _open(self, parent, name, *, directory, maximum=None, receipt_directory=False):
+        require(not receipt_directory or directory)
         fd = os.open(
             name,
             os.O_RDONLY
@@ -67,10 +75,11 @@ class InstalledEnrollment:
             | (os.O_DIRECTORY if directory else 0),
             dir_fd=parent,
         )
-        self._handles.append((parent, name, fd, None, None))
+        self._handles.append((parent, name, fd, None, None, receipt_directory))
         info = os.fstat(fd)
+        owner = RECEIPT_UID if receipt_directory else 0
         require(
-            info.st_uid == info.st_gid == 0
+            info.st_uid == info.st_gid == owner
             and not info.st_mode & 0o022
             and (
                 stat.S_ISDIR(info.st_mode)
@@ -83,7 +92,11 @@ class InstalledEnrollment:
         )
         raw = None if directory else os.pread(fd, maximum + 1, 0)
         require(directory or len(raw) == info.st_size)
-        self._handles[-1] = parent, name, fd, identity(info), raw
+        if receipt_directory:
+            require(stat.S_IMODE(info.st_mode) == 0o700)
+        self._handles[-1] = (parent, name, fd,
+                             identity(info, mutable_directory=receipt_directory),
+                             raw, receipt_directory)
         return fd, raw
 
     def load(self, attempt):
@@ -196,11 +209,12 @@ class InstalledEnrollment:
             and pin == self.pin
             and self.attempt.check()
         )
-        for parent, name, fd, original, raw in self._handles:
+        for parent, name, fd, original, raw, receipt_directory in self._handles:
             require(
                 original
-                == identity(os.fstat(fd))
-                == identity(os.stat(name, dir_fd=parent, follow_symlinks=False))
+                == identity(os.fstat(fd), mutable_directory=receipt_directory)
+                == identity(os.stat(name, dir_fd=parent, follow_symlinks=False),
+                            mutable_directory=receipt_directory)
             )
             if raw is not None:
                 require(os.pread(fd, len(raw) + 1, 0) == raw)
@@ -219,10 +233,14 @@ class InstalledEnrollment:
     def journal(self):
         require(self.admit(self.pin) == "fresh")
         parent = None
-        for name in JOURNAL.parts:
+        for name in JOURNAL.parts[:-1]:
             parent, _ = self._open(parent, name, directory=True)
-        require(stat.S_IMODE(os.fstat(parent).st_mode) == 0o700)
-        return parent
+        # Root owns the parent and excludes other writers; the fixed receipt
+        # UID must be able to traverse it to its own private retained leaf.
+        require(stat.S_IMODE(os.fstat(parent).st_mode) == 0o755)
+        retained, _ = self._open(parent, JOURNAL.name, directory=True, receipt_directory=True)
+        require(self.admit(self.pin) == "fresh")
+        return retained
 
     def close(self):
         require(os.getpid() == self._pid)
@@ -232,7 +250,7 @@ class InstalledEnrollment:
         handles, self._handles = self._handles, []
         interrupted = None
         failed = False
-        for _, _, fd, _, _ in reversed(handles):
+        for _, _, fd, _, _, _ in reversed(handles):
             try:
                 os.close(fd)
             except BaseException as error:

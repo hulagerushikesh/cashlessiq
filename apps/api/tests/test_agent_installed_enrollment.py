@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import stat
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -159,3 +160,33 @@ def test_original_file_replacement_is_denied_even_with_identical_bytes(tmp_path,
             owner.admit(owner.pin)
     finally:
         owner.close()
+
+
+def test_journal_selects_receipt_owned_retained_leaf(monkeypatch):
+    owner = m.InstalledEnrollment()
+    owner.pin = object()
+    monkeypatch.setattr(owner, "admit", lambda _: "fresh")
+    opened = []
+
+    def open_path(parent, name, *, directory, receipt_directory=False):
+        opened.append((parent, name, directory, receipt_directory))
+        return len(opened), None
+
+    monkeypatch.setattr(owner, "_open", open_path)
+    monkeypatch.setattr(os, "fstat", lambda _: SimpleNamespace(st_mode=stat.S_IFDIR | 0o755))
+    assert owner.journal() == len(m.JOURNAL.parts)
+    assert [entry[1] for entry in opened] == list(m.JOURNAL.parts)
+    assert opened[-1] == (len(opened) - 1, "retained", True, True)
+    assert not any(entry[3] for entry in opened[:-1])
+
+
+def test_receipt_directory_identity_allows_transaction_changes_and_refuses_replacement(tmp_path):
+    retained = tmp_path / "retained"
+    retained.mkdir(mode=0o700)
+    original = m.identity(retained.stat(), mutable_directory=True)
+    (retained / "single-call.sqlite3-journal").touch()
+    assert m.identity(retained.stat(), mutable_directory=True) == original
+    (retained / "single-call.sqlite3-journal").unlink()
+    retained.rename(tmp_path / "old-retained")
+    retained.mkdir(mode=0o700)
+    assert m.identity(retained.stat(), mutable_directory=True) != original
