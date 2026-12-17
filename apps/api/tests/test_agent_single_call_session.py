@@ -93,6 +93,26 @@ def test_composed_admission_brackets_each_local_proof_without_nested_remote_samp
         session.close()
 
 
+@pytest.mark.parametrize("index", range(3))
+def test_each_composed_local_refusal_terminally_fences_the_session(setup, index):
+    s = setup
+    session = prepare(s)
+    owner = session._owned[index]
+    original = owner._check_local
+    owner._check_local = Mock(side_effect=ValueError("local proof refused"))
+    authority = s.runtime.authority.admit
+    authority.reset_mock()
+    try:
+        assert not session._host.check()
+        assert authority.call_count == 1
+        owner._check_local = original
+        assert not session._host.check()
+        assert session.admit(s.runtime.pin) == "denied"
+        assert authority.call_count == 1
+    finally:
+        session.close()
+
+
 @pytest.mark.parametrize("mode", ["recovery", "denied", None, True, "fresh "])
 def test_independent_recovery_or_uncertainty_precedes_runtime_and_private_writes(setup, mode):
     s = setup

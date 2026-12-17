@@ -52,7 +52,16 @@ JOURNAL_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "7af1ea10ff3ca16d5948247f9c7ef020ab5287464bc917cacd53eba61bf8a3fc",
 )
-RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX}
+COMPOSED_FIX = ReleasePins(
+    "b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/49986445520",
+    "0d4fd15b82bf9be4fb6ba601e2064b3e41df14703f5b7d5159291164a39f8376",
+    "25506bcfeef8c2d132756ac31c747c376a87befd3f74079a8855433223172517",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "36f2cb85af9138ba70231019b6fb972e5b5939b140a56e7c9711c3c07e295ee0",
+)
+RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
+            "composed-fix": COMPOSED_FIX}
 
 
 def fixture_release():
