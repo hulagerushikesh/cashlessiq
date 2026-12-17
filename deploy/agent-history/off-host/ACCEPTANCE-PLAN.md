@@ -1,5 +1,84 @@
 # Authenticated SQL/IAM and installed runtime: staged test preparation
 
+## 17 December 2026 full installed offline journey
+
+The [original installed pair and logical recovery rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49986812579)
+passed on the independently pinned `composed-fix` release. It downloads the
+four public Debian package artifacts, reinstalls them without Git, matches the
+original complete inventory and uses the fixed launcher files under two
+different real PID 1 units with the original 38-second bounds. No installed
+worker, allocator, credential issuer, history bridge or transport is substituted.
+The disposable runner uses separate history and product PostgreSQL containers
+in a network-none namespace, a synthetic Google IAM/GCS service, and a synthetic
+provider on a local-only pinned IPv4 route. Its fake CA is bound only into the
+original units' private mount namespaces. The synthetic clinical database is
+created from the product migrations and existing capture/authorization fixtures.
+
+Two integration defects were corrected in reviewed successor sources:
+
+- `31fad84` opens the receipt-owned `single-call/retained` leaf from its
+  protected root-owned traversable parent, retaining its original identity and
+  allowing only legitimate directory-content updates during SQLite transactions.
+- `b522bde` brackets the combined original runtime, lease and private-file
+  proofs with two fresh independent authority samples. Before this change a
+  diagnostic run performed 147 nested witness transactions before refusing a
+  start at the unchanged two-second supervision observation gap. Standalone
+  gate semantics, exact pin checks and terminal local or remote denial are
+  preserved. The new composition does not cache a remote answer or widen any
+  issuer, process or supervision deadline.
+
+The accepted release comes from the [Debian package job](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49986445520),
+with its wheel, interpreter, native and runtime-record pins stored in
+`scripts.verify_agent_acceptance_artifacts` as `composed-fix`. Copies of the
+four artifacts and their offline verification are retained under ignored
+`output/agent-auth-preparation/20261217-composed-fix/`. The native ELF and
+interpreter archive remain unchanged from the prior accepted release.
+
+The original installed units published exactly one synthetic advisory after
+the independent host claim and issued history committed. The product review
+version and event/audit/outbox/analytics record counts were unchanged. The
+observed receipt record matched the independent history bytes and digest;
+comparison with the earlier ready journal image quarantined its full allowance.
+The outside witness was then denied, the product database restored from an
+actual `pg_dump`/`pg_restore` backup, and a new pair with the same pin and fresh
+synthetic credentials refused before a second provider POST. Its original
+history and outside denied head were retained unchanged. Both original units,
+their cgroups and source socket retired, and both disposable databases and test
+runtime were removed. The four previous installed refusal scenarios also passed.
+
+The [expanded original-entry fault and restore run](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50024843736)
+passed all three fresh, separately provisioned scenarios. Its synthetic outside
+service discards exactly the successful CAS response after the designated SQL
+record was committed. The installed worker and history bridge remain unchanged.
+
+| Scenario | Independent history | Provider POSTs | Clinical publication | After outside denial and product restore |
+| --- | --- | ---: | --- | --- |
+| Successful journey | Ready, issued, observed | 1 | One comparison; human review unchanged | Fresh installed pair refused, no second POST |
+| Issued history ACK lost | Ready, issued | 0 | Checkpointed, no comparison | Fresh installed pair refused, no POST |
+| Observed history ACK lost | Ready, issued, observed | 1 | Checkpointed, no comparison | Fresh installed pair refused, no second POST |
+
+For lost replies, the separate fixture operator committed outside denial first,
+then revoked SQL consent and fenced the SQL attempt before the restore. In all
+three cases original retained history matched the independent final digest,
+the rolled-back ready image was quarantined, audit/human-review state was
+unchanged, and the new installed units refused without changing the original
+outside denied head or retained journal. All owned cgroups, sockets, both
+disposable containers, fixture identities and runtime mounts retired. The
+expanded run also passed the four earlier refusal cases and inactive runtime
+inventory checks. The full successor [product foundation workflow](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49986445520)
+passed all 12 jobs. No local Docker session or paid GCP start was required.
+
+This is complete offline paired publication, acknowledgement-loss and logical
+product/journal rollback evidence for the exercised scenarios. The earlier GCP
+results remain scoped authentication evidence from
+the prior paired release. The current successor must be verified on the actual
+hosts using a fresh reviewed synthetic pin, with the retained diagnostic witness
+head preserved. A full GCP rehearsal needs a privately provisioned synthetic
+clinical database and an isolated routable test namespace with a local-only
+synthetic provider and narrowly admitted SQL/Google egress. Prepare and verify
+those inputs and the independent STOP/retirement path offline before requesting
+another paid session. Off-host and physical restore acceptance remain separate.
+
 ## 17 December 2026 live authentication result
 
 The third approved window passed the scoped live authentication probe using the

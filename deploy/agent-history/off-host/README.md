@@ -6,18 +6,22 @@ runtime, three live TLS/SCRAM lease commits, real restricted Google IAM
 issuance, original two-second sealed credential handoff, exact-object GCS
 scope and retirement checks passed. Both VMs are stopped, temporary SQL and
 IAM access is removed, and the retained diagnostic object is permanently
-denied. See the [dated live result and acceptance plan](ACCEPTANCE-PLAN.md).
-The remaining milestone is the full installed two-entry journey and independent
-recovery/restore acceptance. Further paid testing requires a new approval.
+denied. The subsequent paired installed publication, lost issue/observation
+acknowledgements and logical product/journal rollback rehearsals also passed in
+disposable CI on the independently pinned
+`composed-fix` successor release. See the [dated results and acceptance plan](ACCEPTANCE-PLAN.md).
+The remaining milestone is the actual off-host installed journey, independent
+recovery and physical restore acceptance. Further paid testing requires a new approval.
 
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup
 window. The [offline package verification](OFFLINE-POSTGRES.md) passed on
 disposable Debian and was reverified on the actual pinned GCE image before
-installation. The first setup and scoped authenticated connection test are
-complete. The paired installed coordinator/source journey and recovery
-acceptance remain outstanding. See the [history setup result](SETUP-RESULT-20261216.md)
+installation. The first setup, scoped authenticated connection test, and
+offline paired publication/logical rollback rehearsal are complete. Live paired
+coordinator/source and physical restore acceptance remain outstanding. See the
+[history setup result](SETUP-RESULT-20261216.md)
 for the original one-hour history-only session.
 
 The acceptance plan records saved original runtime artifacts, the inactive
