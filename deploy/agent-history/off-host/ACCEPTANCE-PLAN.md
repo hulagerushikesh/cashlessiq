@@ -32,6 +32,49 @@ named guest readiness checks and a read-only post-alignment audit. Save both
 guests' per-step results, and allow the STOP observer to follow an already
 submitted shutdown until the control plane reports completion.
 
+### Offline retry preparation, 17 December
+
+The existing app bootstrap did not explicitly install Git. Its presence on the
+guest remains unverified. The new `scripts.install_agent_acceptance` entry
+selects the already independently pinned wheel manifest, verifies the enclosed
+public review archive against its digest and canonical content, and supplies
+those exact source bytes to the unchanged wheel/interpreter/native/launcher
+installation and inventory checks. This eliminates Git as a guest prerequisite.
+Normal source verification still uses the pinned Git commit. The artifact release
+and the six-root inventory remain unchanged.
+
+The [Git-free installation rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49972559752)
+passed in disconnected Debian 12 using the saved paired release. It verified
+the original six-root inventory, the read-only filesystem gates, both inactive
+entries and the paired systemd fixture. The new
+[PostgreSQL audit rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/49972560677)
+verified both explicitly selected inactive namespaces in read-only transactions,
+rejected the incorrect namespace and an extra function grant, and proved the
+original alignment still preserves OIDs and ACLs. The rendered original
+correction is byte-identical to the first approved input.
+
+The private retry bundle is staged under ignored
+`output/agent-auth-live/20261217-retry-preparation/`. It retains the original
+runtime pins and records separate reviewed helper and bundle digests. The
+next guest wrapper sends only the small named readiness script initially, waits
+briefly for clock synchronization, records every gate and each remote step's
+exit status, and transfers the full artifacts only after both guests pass.
+The execution guest checks headroom after stopping the owned preview workload
+and exercises a fresh bounded unit before receiving private credential input.
+The history guest selects the existing namespace, audits it, and applies the
+original correction only if it is still in the original inactive state.
+It audits the aligned state before opening SQL. The shutdown observer allows
+five minutes for confirmation of an already requested STOP; GCE's 30-minute
+STOP timers remain the upper runtime limits with earlier local shutdown.
+The staging receipt reconciles 346.412 seconds of prior active VM time in the
+current local day. No test window, IAM change or paid action was performed for
+this preparation.
+
+The next proposed paid session is still a single start of each existing VM,
+at most 30 minutes per VM, estimated about $0.03 at today's list rates, plus
+the existing storage, traffic, logs and tax. Approval is required for that
+new session. Live guest readiness and authentication remain to be measured.
+
 ## 16 December 2026 staged preparation
 
 Prepared 16 December 2026. **Preparation only. Both VMs remain stopped.** The
