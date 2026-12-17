@@ -1,5 +1,69 @@
 # Authenticated SQL/IAM and installed runtime: staged test preparation
 
+## 17 December 2026 live authentication result
+
+The third approved window passed the scoped live authentication probe using the
+existing two VMs. The guest readiness and memory checks passed, the previously
+aligned inactive history schema passed the socket-only exact grant audit, and
+the pinned runtime's complete inventory matched on the execution host. Both
+the exact installation mount and its backing filesystem were read-only. The
+two installed launchers refused inactive invocations with their expected exit
+codes, and a separate bounded diagnostic unit acquired the original PID 1
+boundary. The shell phase logger emitted two misleading failure markers for
+the expected launcher exits because an ERR trap runs even with `set +e`. The
+explicit exit-code check and installation step return code were successful.
+Preserve those raw receipts; use conditional command status capture in any
+successor test wrapper.
+
+| Live check | Result |
+| --- | --- |
+| Remote SQL admission | Exact private coordinator `/32`, three hostssl SCRAM rules, plaintext rejected, cleanup timer armed. |
+| SQL negative cases | Wrong CA, hostname, password, expiry, login OID, store and plaintext refused. |
+| Installed credential backend | Three exact TLS/SCRAM SQL lease commits and real Google IAM mint in 0.262 seconds. |
+| Original credential issuer | Sealed handoff accepted in 0.339 seconds against the unchanged two-second deadline. |
+| Object scope | Initial selected-object absence observed; alternate object, bucket and listing denied. |
+| Object operations | Permanently denied diagnostic head created/read, wrong metageneration rejected, conditional replacement and reread verified. |
+| Guest retirement | Diagnostic cgroup and invocation retired, execution runtime and staging removed, SQL roles disabled with null passwords and expired validity, inactive installation/principals and empty operational history verified, SQL service stopped with original configuration. |
+
+The diagnostic unit did not run the paired coordinator/source journey or invoke
+a provider. The diagnostic object remains permanently denied (`activation`
+disabled and `dispatch_allowed` false); it is evidence, never an operational
+checkpoint. Any successor session must independently read back this retained
+head, preserve its identity, generation and metageneration, and select a fresh
+exact object scope. The previous empty-bucket precondition is no longer true.
+Reject an unexpected object, changed diagnostic head or reused pin. The expired
+temporary passwords and tokens cannot be reused as credentials for a new run.
+
+The SQL firewall was disabled before retirement and both VM STOP requests were
+submitted immediately following guest cleanup. GCE readback confirmed both VMs
+TERMINATED with no ephemeral external IP, the original disks retained and the
+1,800-second STOP policies unchanged. The initial IAM cleanup observer reported
+an unconfirmed delegator readback; independent subsequent reads verified that
+the temporary account was disabled, had zero bindings and no user-managed keys,
+the bucket, witness and project IAM bindings matched their original policies,
+the firewall was disabled and the retained diagnostic head was unchanged. No
+additional start was necessary to confirm these results.
+
+| Existing VM | Measured active time including shutdown |
+| --- | ---: |
+| Execution `e2-small` | 186.156 seconds |
+| Private history `e2-micro` | 298.263 seconds |
+| Combined active time for this session | 484.419 seconds |
+| Combined active time across all three 17 December sessions | 1,086.358 seconds |
+
+Modeled VM/IPv4 usage for this session was approximately $0.00182 before
+operations, retained storage, transfer, logs and tax. The $0.03 approved test
+window is closed. The private per-step receipts, independent cleanup receipt,
+diagnostic generation receipt and GCE timestamps are under ignored
+`output/agent-auth-live/20261217-compatibility-preparation/`.
+
+Next, rehearse the complete pinned two-entry journey with synthetic clinical
+data and an isolated synthetic provider on a disposable runner. Include the
+remaining issuance, exact authority, publication and rollback scenarios below
+before requesting another paid test. The scoped authenticated connection
+milestone is complete. Full installed journey, independent rollback/restore
+and physical off-host acceptance remain open; agent activation remains disabled.
+
 ## 17 December 2026 compatibility result and preparation
 
 The owner approved a second single-start window with the same $0.03 estimate
@@ -35,12 +99,12 @@ pair's systemd scenarios also passed. Forty-nine focused local tests passed,
 including archive path/link rejection before writes and occupied-tree refusal.
 The pinned runtime artifacts were unchanged.
 
-The next private bundle is staged under ignored
+The third private bundle was staged under ignored
 `output/agent-auth-live/20261217-compatibility-preparation/`, with a fresh
 synthetic object path, fresh dedicated delegator selection, verified hashes,
 named execution installation phases and the cumulative runtime ledger. The
-bundle has no approval or start marker. The live PostgreSQL/IAM probe remains
-pending. Present the same bounded $0.03 estimate before another paid window.
+bundle initially had no approval or start marker. Its separately approved live
+result and closure are recorded above.
 
 ## 17 December 2026 GCP attempt
 
@@ -112,10 +176,10 @@ The staging receipt reconciles 346.412 seconds of prior active VM time in the
 current local day. No test window, IAM change or paid action was performed for
 this preparation.
 
-The next proposed paid session is still a single start of each existing VM,
-at most 30 minutes per VM, estimated about $0.03 at today's list rates, plus
-the existing storage, traffic, logs and tax. Approval is required for that
-new session. Live guest readiness and authentication remain to be measured.
+The subsequent test proposal was a single start of each existing VM,
+at most 30 minutes per VM, estimated about $0.03 at the modeled list rates, plus
+the existing storage, traffic, logs and tax. The two later approvals and results
+are recorded above.
 
 ## 16 December 2026 staged preparation
 
@@ -344,8 +408,8 @@ an additional compute host.
 
 | Proposed active allowance | VM/IP subtotal | With a planning allowance of 1,000 each Standard Class A/B witness requests |
 | --- | --- | --- |
-| Next authentication/inactive-installation session: 30 minutes on each VM | $0.0151 | **About $0.03**, rounded up |
-| Later installed-runtime session: up to one hour on each VM, only after fixture acceptance | $0.0301 | **About $0.04**, rounded up |
+| Completed authentication/inactive-installation window allowance: 30 minutes on each VM | $0.0151 | **About $0.03**, rounded up |
+| Future installed-runtime session: up to one hour on each VM, only after fixture acceptance | $0.0301 | **About $0.04**, rounded up |
 
 The request allowance models $0.0054; it is not a hard request/billing cap. Retained
 disks already cost about **$1.20/month total** ($0.80 existing app + $0.40 history),

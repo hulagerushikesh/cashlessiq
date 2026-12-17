@@ -1,24 +1,28 @@
 # Protected off-host setup and remaining acceptance
 
-The agent remains disabled. The separately approved 16 December one-hour
-history-only setup installed PostgreSQL 17 on the dedicated private host and
-provisioned witness/delegation IAM. See the
-[dated setup result](SETUP-RESULT-20261216.md) for measured evidence, stopped cloud
-state and acceptance limits. No combined test, provider activation or further
-paid start is authorized by these review inputs.
+The agent remains disabled. The separately approved 17 December combined
+authentication test passed on the two existing GCP VMs. The pinned inactive
+runtime, three live TLS/SCRAM lease commits, real restricted Google IAM
+issuance, original two-second sealed credential handoff, exact-object GCS
+scope and retirement checks passed. Both VMs are stopped, temporary SQL and
+IAM access is removed, and the retained diagnostic object is permanently
+denied. See the [dated live result and acceptance plan](ACCEPTANCE-PLAN.md).
+The remaining milestone is the full installed two-entry journey and independent
+recovery/restore acceptance. Further paid testing requires a new approval.
 
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup
 window. The [offline package verification](OFFLINE-POSTGRES.md) passed on
 disposable Debian and was reverified on the actual pinned GCE image before
-installation. The first setup is complete; live authenticated coordinator/IAM
-connections, installed execution units and recovery acceptance remain outstanding.
+installation. The first setup and scoped authenticated connection test are
+complete. The paired installed coordinator/source journey and recovery
+acceptance remain outstanding. See the [history setup result](SETUP-RESULT-20261216.md)
+for the original one-hour history-only session.
 
-The [next acceptance plan](ACCEPTANCE-PLAN.md) records saved original runtime
-artifacts, the inactive schema-name correction, authenticated SQL/IAM checks,
-full installed-journey fixture gates and new session estimates. It authorizes no
-cloud start, IAM change, credential issuance or provider call.
+The acceptance plan records saved original runtime artifacts, the inactive
+schema-name correction, authenticated SQL/IAM checks, full installed-journey
+fixture gates and future session estimates.
 
 ## Proposed small testing layout
 
