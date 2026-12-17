@@ -458,6 +458,41 @@ Google scope propagation, live latency, publication and recovery remain the
 next acceptance test. The agent stays inactive. A failed phase ends the window
 and preserves evidence; a fresh attempt needs separate approval.
 
+### First live installed-journey attempt, 17 December 2026
+
+The owner approved a new 30-minute-per-host window. Both VMs passed host
+readiness, IAP SSH, and bundle delivery. The history host passed the exact
+aligned inactive SQL audit. The execution host stopped the preview, installed
+the pinned runtime on an actual read-only backing filesystem, verified the
+inventory, confirmed both inactive launcher exit statuses and passed the
+original PID 1/cgroup boundary probe. The synthetic fixture exited before its
+first readiness receipt, so publication, independent enrollment and logical
+recovery were not exercised in the live session.
+
+The controller retired the execution runtime and restored socket-only SQL
+configuration, stopped both VMs, restored the original IAM policies and
+disabled the temporary keyless delegator. Independent readback confirmed both
+instances TERMINATED, 1,800-second STOP settings and disabled SQL firewall.
+The execution VM recorded 170.516 seconds and the history VM 293.614 seconds;
+estimated VM/IP usage at the modeled list rates is US$0.00171 before other
+charges. There was no new witness object or provider call.
+
+The earlier preview shutdown receipt records Compose removing the stopped
+database container while retaining its named volume. That is consistent with
+the fixture's earlier assumption that a stopped original container must
+exist. The revised helper selects the local reviewed `postgres:17-bookworm`
+image by immutable ID, checks any remaining original container against that
+ID, and creates only a separate disposable container with `--pull=never`.
+The revised bundle also adds an actual systemd fixture preflight with fixed
+phase receipts, so a missing cache, insufficient memory or launch error is
+observable before independent enrollment. The exact live cause remains to be
+confirmed by the next approved run. The [corrected integrated rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50040590056)
+passed both cache-selection cases, the actual systemd preflight in the staged
+working directory, the full synthetic publication and denied logical recovery.
+The sealed revised transfer bundle uses the same original artifacts, exact
+scope setup, verified STOP backstop and fresh approval gate; no second paid
+start has been authorized.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.

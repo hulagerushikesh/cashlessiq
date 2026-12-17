@@ -21,6 +21,12 @@ early STOP, temporary credentials and exact-object scope. Estimated additional
 test usage is about US$0.03, plus existing storage and variable charges.
 See the [rehearsal evidence and cost basis](ACCEPTANCE-PLAN.md).
 
+The first installed-journey GCP attempt passed actual host installation and
+the independent history audit, then retired early when the fixture exited
+before readiness. Both hosts are stopped. The corrected cache-selection and
+systemd preflight passed offline and are staged for a separately approved
+retry. Live publication and recovery acceptance are pending.
+
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup
