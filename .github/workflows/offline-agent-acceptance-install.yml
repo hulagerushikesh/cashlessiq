@@ -54,7 +54,7 @@ jobs:
           job_id="ciq-original-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           image=$(docker build --platform linux/amd64 --quiet - <<'DOCKERFILE'
           FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
-          RUN apt-get update -qq && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          RUN ! command -v git
           DOCKERFILE
           )
           if docker volume inspect "$job_id" >/dev/null 2>&1; then

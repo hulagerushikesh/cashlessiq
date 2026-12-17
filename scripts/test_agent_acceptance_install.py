@@ -3,21 +3,20 @@
 import argparse
 import errno
 import os
+import shutil
 import socket
 import subprocess
 from pathlib import Path
 
+from scripts import install_agent_acceptance as acceptance
 from scripts import install_agent_inactive as installer
 from scripts import install_agent_launcher as launchers
 from scripts import install_agent_native as native
 from scripts import verify_agent_acceptance_artifacts as accepted
-from scripts import verify_agent_runtime as integrity
 
 ARTIFACTS = Path("/ciq-artifacts")
-RECORD = ARTIFACTS / "runtime/agent-runtime.json"
 RUNTIME = installer.INSTALL
 PINS = accepted.fixture_release()
-IDENTITY = (PINS.revision, PINS.wheels, PINS.native)
 
 
 def guard():
@@ -31,22 +30,20 @@ def guard():
             or not os.statvfs(Path(__file__)).f_flag & os.ST_RDONLY):
         raise RuntimeError("Requires the disconnected disposable Debian acceptance job")
     native.inactive()
+    if shutil.which("git") is not None:
+        raise RuntimeError("The fixture must verify/install without Git")
 
 
 def verify_inventory():
-    integrity.verify(RECORD, *IDENTITY, PINS.runtime)
+    acceptance.verify_inventory(ARTIFACTS, PINS)
 
 
 def install():
-    installer.guard()
-    accepted.verify(ARTIFACTS, PINS)
-    print("PASS: original public release artifacts verified in Debian", flush=True)
-    installer.install(ARTIFACTS / "wheel-release", ARTIFACTS / "python", *IDENTITY[:2])
-    native.install(ARTIFACTS / "native", *IDENTITY)
-    launchers.install(*IDENTITY)
+    acceptance.install(ARTIFACTS, PINS)
     verify_inventory()
     native.inactive()
-    print("PASS: fresh installation matches the original six-root runtime inventory", flush=True)
+    print("PASS: Git-free fresh installation matches the original six-root runtime inventory",
+          flush=True)
 
 
 def expect_refusal(entry, *arguments, error=b""):

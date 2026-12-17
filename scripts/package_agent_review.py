@@ -8,7 +8,9 @@ import json
 import re
 import subprocess
 import tarfile
-from pathlib import Path
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = (
@@ -71,6 +73,7 @@ MAX_TOTAL = 8_000_000
 MAX_TAR = 10_000_000
 MAX_COMPRESSED = 4_000_000
 ERROR = "Agent review package unconfirmed"
+_PINNED_SOURCE = ContextVar("agent_review_pinned_source", default=None)
 
 
 def require(value):
@@ -93,8 +96,13 @@ def sha256(data):
 
 
 def committed_files(revision):
-    """Read exact allowed blobs from Git, never the operator working tree."""
+    """Read exact allowed blobs from Git or an explicitly pinned review archive."""
     require(type(revision) is str and re.fullmatch(r"[0-9a-f]{40}", revision))
+    pinned = _PINNED_SOURCE.get()
+    if pinned is not None:
+        selected, files = pinned
+        require(revision == selected)
+        return files.copy()
     require(git("rev-parse", "--verify", revision + "^{commit}").decode().strip() == revision)
     inventory = git("ls-tree", "-rlz", "--full-tree", revision, "--", *FIXED, *TREES)
     entries = {}
@@ -157,6 +165,48 @@ def verify_data(data, revision, files):
     # Compare the entire canonical tar, including headers, padding and end markers.
     # Never parse/extract an incoming tar or accept hidden trailing/concatenated entries.
     require(len(raw) <= MAX_TAR and raw == archive_bytes(revision, files))
+
+
+def read_pinned_archive(data, revision, digest):
+    """Read an independently digest-pinned archive into memory without extracting it."""
+    require(type(revision) is str and re.fullmatch(r"[0-9a-f]{40}", revision))
+    require(type(digest) is str and re.fullmatch(r"[0-9a-f]{64}", digest))
+    require(type(data) is bytes and len(data) <= MAX_COMPRESSED and sha256(data) == digest)
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as compressed:
+        raw = compressed.read(MAX_TAR + 1)
+    require(len(raw) <= MAX_TAR)
+    entries = {}
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+        for item in archive:
+            name = item.name
+            path = PurePosixPath(name)
+            require(len(entries) <= MAX_FILES and name not in entries
+                    and not path.is_absolute() and ".." not in path.parts and str(path) == name
+                    and item.type == tarfile.REGTYPE and 0 <= item.size <= MAX_FILE)
+            require(name == MANIFEST or name in FIXED or any(
+                name.startswith(prefix) and name.endswith(suffixes)
+                for prefix, suffixes in TREES.items()))
+            with archive.extractfile(item) as body:
+                entries[name] = body.read(item.size + 1)
+                require(len(entries[name]) == item.size)
+    metadata = entries.pop(MANIFEST, None)
+    require(set(FIXED) <= entries.keys() and len(entries) <= MAX_FILES
+            and sum(map(len, entries.values())) <= MAX_TOTAL
+            and all(any(name.startswith(prefix) for name in entries) for prefix in TREES))
+    require(metadata == manifest(revision, entries) and raw == archive_bytes(revision, entries))
+    return entries
+
+
+@contextmanager
+def pinned_source(data, revision, digest):
+    """Explicit source selection for one verification/install; refuse mixed revisions."""
+    require(_PINNED_SOURCE.get() is None)
+    files = read_pinned_archive(data, revision, digest)
+    token = _PINNED_SOURCE.set((revision, files))
+    try:
+        yield
+    finally:
+        _PINNED_SOURCE.reset(token)
 
 
 def create(revision):

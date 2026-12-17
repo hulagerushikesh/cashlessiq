@@ -236,3 +236,38 @@ def test_trailing_archive_cannot_hide_behind_tar_end_markers(repository):
     data = gzip.compress(raw + raw)
     with pytest.raises(ValueError, match=package.ERROR):
         package.verify_data(data, revision, files)
+
+
+def test_pinned_archive_supplies_original_bytes_without_git(repository, monkeypatch):
+    _, _, revision = repository
+    files = package.committed_files(revision)
+    data = package.encode(revision, files)
+    digest = package.sha256(data)
+
+    def no_git(*args, **kwargs):
+        raise AssertionError("Git must not be called")
+
+    monkeypatch.setattr(package, "git", no_git)
+    with package.pinned_source(data, revision, digest):
+        returned = package.committed_files(revision)
+        assert returned == files
+        returned.clear()
+        assert package.committed_files(revision) == files
+        with pytest.raises(ValueError, match=package.ERROR):
+            package.committed_files("a" * 40)
+    with pytest.raises(AssertionError, match="Git must not be called"):
+        package.committed_files(revision)
+
+
+def test_pinned_archive_rejects_substitution_and_noncanonical_tar(repository):
+    _, _, revision = repository
+    files = package.committed_files(revision)
+    data = package.encode(revision, files)
+    digest = package.sha256(data)
+    changed = package.encode(revision, {**files, package.FIXED[0]: b"changed"})
+    with pytest.raises(ValueError, match=package.ERROR):
+        package.read_pinned_archive(changed, revision, digest)
+    raw = package.archive_bytes(revision, files)
+    trailing = gzip.compress(raw + raw)
+    with pytest.raises(ValueError, match=package.ERROR):
+        package.read_pinned_archive(trailing, revision, package.sha256(trailing))

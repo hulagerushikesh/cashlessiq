@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,6 +51,27 @@ def fixture_release():
     return RELEASES[os.environ.get("CIQ_AGENT_FIXTURE_RELEASE", "original")]
 
 
+@contextmanager
+def pinned_source(directory, pins):
+    """Select public review bytes from the independently pinned wheel manifest."""
+    if pins not in RELEASES.values():
+        raise ValueError(ERROR)
+    directory = directory / "wheel-release"
+    raw = wheels.dependencies.read_regular(directory / wheels.MANIFEST, wheels.MAX_METADATA)
+    if hashlib.sha256(raw).hexdigest() != pins.wheels:
+        raise ValueError(ERROR)
+    manifest = json.loads(raw)
+    if manifest["revision"] != pins.revision:
+        raise ValueError(ERROR)
+    entry = manifest["files"][wheels.SOURCE]
+    data = wheels.dependencies.read_regular(directory / wheels.SOURCE,
+                                            wheels.review.MAX_COMPRESSED)
+    if len(data) != entry["size"]:
+        raise ValueError(ERROR)
+    with wheels.review.pinned_source(data, pins.revision, entry["sha256"]):
+        yield
+
+
 def verify(directory, pins=ORIGINAL):
     wheels.verify(directory / "wheel-release", pins.revision, pins.wheels)
     if native.verify(directory / "native", pins.revision, pins.native) != pins.elf:
@@ -90,9 +112,16 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--release", choices=sorted(RELEASES), default="original")
+    parser.add_argument("--pinned-source", action="store_true",
+                        help="Use the pinned wheel package's review archive, without Git")
     args = parser.parse_args()
     try:
-        report = verify(args.directory, RELEASES[args.release])
+        pins = RELEASES[args.release]
+        if args.pinned_source:
+            with pinned_source(args.directory, pins):
+                report = verify(args.directory, pins)
+        else:
+            report = verify(args.directory, pins)
         if args.output:
             save(args.output, report)
         print("PASS: independently pinned public artifacts verified offline; "
