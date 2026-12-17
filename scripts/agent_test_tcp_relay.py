@@ -102,6 +102,9 @@ def copy_stream(left, right):
     ends = {left: right, right: left}
     deadline = monotonic() + 120
     for endpoint in ends:
+        # TLS handshake and HTTP records can arrive in separate small writes.
+        # Avoid adding a Nagle/delayed-ACK wait at each hop of the opaque relay.
+        endpoint.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         endpoint.settimeout(4)
     while ends and monotonic() < deadline:
         ready, _, _ = select.select(list(ends), [], [], max(0, min(8, deadline - monotonic())))
