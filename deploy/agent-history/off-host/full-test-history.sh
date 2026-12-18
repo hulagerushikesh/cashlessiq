@@ -53,6 +53,22 @@ align)
     touch "$base/aligned"
     printf 'PASS: SQL socket-only alignment audit complete and service stopped\n'
     ;;
+align-retired)
+    /usr/bin/python3 -B "$base/check_agent_acceptance_host.py" history >/dev/null
+    test ! -e "$drop"
+    test -z "$(ss -lntH 'sport = :5432')"
+    sha256sum --check --status "$base/original.sha256"
+    openssl verify -CAfile "$cfg/tls/ca.crt" -verify_hostname ciq-history-test.internal "$cfg/tls/server.crt" >/dev/null
+    trap 'systemctl stop ciq-history-postgres.service' EXIT
+    systemctl start "$unit"
+    ready
+    psql <"$base/audit-retired.sql" >/dev/null
+    psql <"$base/retired-evidence.sql"
+    systemctl stop "$unit"
+    trap - EXIT
+    test -z "$(ss -lntH 'sport = :5432')"
+    touch "$base/aligned"
+    ;;
 open)
     test -f "$base/aligned"
     test ! -e "$drop"

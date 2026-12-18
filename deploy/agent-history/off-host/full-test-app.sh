@@ -27,6 +27,11 @@ headroom)
     /usr/bin/python3 -B "$base/check_agent_acceptance_host.py" execution --after-preview-stop
     ;;
 install)
+    release=composed-fix
+    if test -f "$base/runtime-release"; then
+        read -r release < "$base/runtime-release"
+        [[ "$release" == composed-fix || "$release" == latency-fix || "$release" == cursor-fix ]]
+    fi
     phase=runtime-absence
     trap 'echo "FAIL: execution install phase $phase"' ERR
     test ! -e "$runtime" && test ! -L "$runtime"
@@ -37,8 +42,8 @@ install)
     unshare --mount --propagation private /bin/bash -eu -c '
         mount --bind /run/ciq-full-live/opt /opt
         cd /run/ciq-full-live/source
-        /usr/bin/python3 -B -m scripts.install_agent_acceptance install /run/ciq-full-live/artifacts --release composed-fix
-    '
+        /usr/bin/python3 -B -m scripts.install_agent_acceptance install /run/ciq-full-live/artifacts --release "$1"
+    ' ciq-install "$release"
     phase=immutable-mount
     mount -o remount,ro "$base/opt"
     mkdir -m755 "$runtime"
@@ -56,7 +61,7 @@ install)
     findmnt -n -M "$runtime" -o FS-OPTIONS | grep -Eq '(^|,)ro(,|$)'
     phase=immutable-inventory
     cd "$base/source"
-    /usr/bin/python3 -B -m scripts.install_agent_acceptance verify "$base/artifacts" --release composed-fix
+    /usr/bin/python3 -B -m scripts.install_agent_acceptance verify "$base/artifacts" --release "$release"
     phase=inactive-launchers
     coordinator=0; source=0
     if "$runtime/approved-coordinator" </dev/null; then :; else coordinator=$?; fi
