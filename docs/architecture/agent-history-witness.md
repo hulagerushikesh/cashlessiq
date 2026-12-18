@@ -109,6 +109,18 @@ product app identities and unattended restore tools. Never treat object versioni
 or an old object copy as the current authority. No irreversible bucket lock is
 proposed. Provider availability loss produces denial, not fallback.
 
+The fixed composed host may verify its already retained local runtime, lease
+and input handles within an original witnessed host-check transaction. The
+external pending reservation precedes SQL, its exact authority response is
+verified before local proofs, and the attempt/consent locks stay held through
+the checkpoint close and SQL COMMIT. Exact outside completion must be confirmed
+afterward. This replaces redundant separate host-check transactions for those
+local proofs. A denied SQL response never executes the proof, a local refusal
+never returns admission, and an uncertain outside completion fences the shared
+cursor. The proof cannot issue/observe, allocate or launch a role, or enter a
+second history command. Generic and standalone owners keep their established
+independent admission brackets.
+
 ## Acceptance and remaining work
 
 Offline tests check ordering, malformed heads, lost acknowledgments, cancellation,

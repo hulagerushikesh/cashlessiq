@@ -6,7 +6,7 @@ on:
         description: Pinned Debian package to rehearse
         type: choice
         default: composed-fix
-        options: [bracket-fix, cursor-fix, latency-fix, composed-fix, journal-fix, pair-fix, original]
+        options: [checkpoint-fix, bracket-fix, cursor-fix, latency-fix, composed-fix, journal-fix, pair-fix, original]
       diagnostic:
         description: Trace a fresh full fixture for public failure coordinates only
         type: boolean
@@ -37,8 +37,8 @@ jobs:
       CIQ_AGENT_STAGED_CLINICAL: ${{ inputs.staged_clinical && '1' || '0' }}
       CIQ_GCP_BUNDLE_TEST: ${{ inputs.gcp_bundle && '1' || '0' }}
       CIQ_GCP_LATENCY_MS: ${{ inputs.gcp_latency_ms }}
-      PACKAGE_RUN: ${{ inputs.release == 'bracket-fix' && '50291093866' || inputs.release == 'cursor-fix' && '50269777692' || inputs.release == 'latency-fix' && '50198973650' || inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
-      PACKAGE_REVISION: ${{ inputs.release == 'bracket-fix' && '9925fd12b6e3b757e3c60036c1862d21e993b542' || inputs.release == 'cursor-fix' && '2ca26d6b8d6a86ad140108669adc1215fbd259e4' || inputs.release == 'latency-fix' && 'c597ef13d49565d918f29b5cffcfdbb06dc799a5' || inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
+      PACKAGE_RUN: ${{ inputs.release == 'checkpoint-fix' && '50292131321' || inputs.release == 'bracket-fix' && '50291093866' || inputs.release == 'cursor-fix' && '50269777692' || inputs.release == 'latency-fix' && '50198973650' || inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
+      PACKAGE_REVISION: ${{ inputs.release == 'checkpoint-fix' && 'eafb8aec96cba70ca78776b9f4d49aa3f147a6e0' || inputs.release == 'bracket-fix' && '9925fd12b6e3b757e3c60036c1862d21e993b542' || inputs.release == 'cursor-fix' && '2ca26d6b8d6a86ad140108669adc1215fbd259e4' || inputs.release == 'latency-fix' && 'c597ef13d49565d918f29b5cffcfdbb06dc799a5' || inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -162,7 +162,7 @@ jobs:
             done
           fi
           if test "$CIQ_GCP_BUNDLE_TEST" = 1; then
-            [[ "$CIQ_AGENT_FIXTURE_RELEASE" == composed-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == latency-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == cursor-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == bracket-fix ]]
+            [[ "$CIQ_AGENT_FIXTURE_RELEASE" == composed-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == latency-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == cursor-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == bracket-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == checkpoint-fix ]]
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_GCP_BUNDLE_TEST=1 \

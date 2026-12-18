@@ -95,7 +95,13 @@ thirty-second elapsed ceiling; the original 18-second clinical, 12-second provid
 22-second receipt pair and 25/15-second process bounds are unchanged. Sampling
 rejects backwards/nonfinite clocks, observation gaps over two seconds and wall
 versus elapsed drift over one second. Checks occur before and after trusted
-adapter calls. They detect delay after a call returns, rather than preempting a
+adapter calls. The fixed original adapter also samples at its admitted launch
+checkpoints, after receiving the original native gate, and between the receipt
+bridge and peer observations. A single stalled checkpoint still refuses START
+or delivery at the same two-second sampling bound. The three-second readiness,
+thirty-second supervision and original whole-attempt bounds remain independent.
+Generic adapters retain their enclosing before/after sampling. These checks
+detect delay after a call returns, rather than preempting a
 blocked adapter: each adapter method needs its own external bound, and process
 lifetimes need effective cgroups and external supervision. These checks cannot
 retract an already issued request or establish a durable clock fence.
