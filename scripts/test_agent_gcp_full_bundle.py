@@ -15,7 +15,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from time import time
 from urllib.parse import quote, urlencode
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from scripts import agent_gcp_full_guest as guest
 from scripts import test_agent_installed_pair as pair
@@ -100,6 +100,52 @@ def interrupted_fixture_rehearsal(pin, ready):
         assert (archived / "single-call/retained/single-call.sqlite3").read_bytes() == image
     shutil.rmtree(rehearsal)
     print("PASS: exact interrupted READY journal archived; mismatched digest refused", flush=True)
+
+
+def followup_eligibility(history, old_pin, evidence):
+    """Enroll a distinct synthetic pin without modifying the retired attempt."""
+    import shutil
+    from copy import deepcopy
+
+    from ciq_api.agent_single_call_journal import SingleCallJournal
+    from ciq_api.agent_single_call_recovery import retain_single_call_history
+
+    from scripts import agent_gcp_full_history as statements
+
+    store = evidence["installation"]["store_id"]
+    new_pin = old_pin.model_copy(update={name: uuid4() for name in (
+        "grant_id", "database_id", "epoch_id", "operation_id", "submission_id"
+    )})
+    journal = SingleCallJournal.provision(BASE / "followup-journal", new_pin)
+    record = retain_single_call_history(journal.path.read_bytes(), new_pin).decode()
+    epoch = secrets.token_hex(32)
+    changed = deepcopy(evidence)
+    changed["checkpoint"]["epoch"] = secrets.token_hex(32)
+    try:
+        pair.sql(history, statements.seed_sql(new_pin, record, store, epoch, previous=changed))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Changed retired cursor accepted for enrollment")
+    initial = json.loads(pair.sql(
+        history, statements.seed_sql(new_pin, record, store, epoch, previous=evidence)
+    ))
+    assert initial["sequence"] == 0 and initial["epoch"] == epoch
+    current = json.loads(pair.sql(history, statements.readback_sql(new_pin, store)))
+    assert current["records"] == 1 and current["claims"] == 0 and current["consent"] is True
+    assert current["record"] == record
+    _, proof = statements.retired_guard(evidence, store)
+    assert pair.sql(history, "SELECT " + proof) == "t"
+    # Exercise the scoped SQL admission guard in the offline loopback fixture.
+    passwords = {role: secrets.token_hex(32) for role in statements.ROLES}
+    query = statements.arm_sql(new_pin, passwords, int(time()) + 112,
+                               recovery=False, previous=evidence)
+    pair.sql(history, query.replace("<> '10.42.0.3'", "<> '127.0.0.1'"))
+    assert pair.sql(history, statements.disarm_sql()) == "t"
+    assert pair.sql(history, statements.retire_sql(previous=evidence)) == "t"
+    assert pair.sql(history, "SELECT " + proof) == "t"
+    shutil.rmtree(journal.directory)
+    print("PASS: fresh synthetic enrollment preserved all prior retired SQL evidence", flush=True)
 
 
 def outer(history, clinical, namespace):
@@ -309,6 +355,7 @@ def outer(history, clinical, namespace):
                 stream.send({"action": "retire"})
                 assert child.wait(timeout=20) == 0
                 assert relay.counts[b"h"] > 0 and relay.counts[b"i"] == 2 and relay.counts[b"g"] > 0
+                followup_eligibility(history, pin, evidence)
                 print(
                     "PASS: complete staged guest, actual two-entry publication, denied recovery "
                     "and SQL retirement",

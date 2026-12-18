@@ -7,6 +7,7 @@ provider permission, credential files or cloud operation in this module.
 
 import base64
 import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from uuid import UUID
@@ -62,12 +63,63 @@ def selection(doc, approval_sha256):
     return pin
 
 
-def seed_sql(pin, record, store, epoch):
+def retired_guard(evidence, store):
+    """Select the exact previously captured, terminal synthetic attempt."""
+    require(type(evidence) is dict and evidence["installation"]["store_id"] == store
+            and evidence["installation"]["enabled"] is False
+            and evidence["consent"] is False and evidence["claims"] in (0, 1))
+    attempt, records, checkpoint = evidence["attempt"], evidence["records"], evidence["checkpoint"]
+    pin = ReviewedCallPin.model_validate_json(attempt["pin"])
+    operation = str(pin.operation_id)
+    require(attempt["pin"] == pin.canonical() and attempt["operation_id"] == operation
+            and attempt["fenced"] is True and type(records) is list and 1 <= len(records) <= 3
+            and attempt["sequence"] == len(records)
+            and attempt["head_sha256"] == records[-1]["sha256"]
+            and type(checkpoint["sequence"]) is int and checkpoint["sequence"] >= 0
+            and re.fullmatch(r"[a-f0-9]{64}", checkpoint["epoch"])
+            and checkpoint["transaction_open"] is False and checkpoint["used"] is False)
+    phases = []
+    for index, item in enumerate(records, 1):
+        require(item["operation_id"] == operation and item["sequence"] == index)
+        phases.append(retained_history(item["raw"].encode(), item["sha256"], pin).phase)
+    require(phases == ["ready", "issued", "observed"][:len(records)])
+    attempt_json = literal(json.dumps(attempt, sort_keys=True, separators=(",", ":")))
+    records_json = literal(json.dumps(records, sort_keys=True, separators=(",", ":")))
+    return operation, f"""(
+ (SELECT to_jsonb(a) FROM {SCHEMA}.attempt a WHERE operation_id='{operation}')
+     IS NOT DISTINCT FROM ({attempt_json})::jsonb
+ AND (SELECT jsonb_agg(to_jsonb(r) ORDER BY sequence) FROM {SCHEMA}.record r
+     WHERE operation_id='{operation}') IS NOT DISTINCT FROM ({records_json})::jsonb
+ AND (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent
+     WHERE operation_id='{operation}')
+ AND (SELECT count(*)={evidence['claims']} FROM {SCHEMA}.host_claim
+     WHERE operation_id='{operation}')
+ AND (SELECT count(*)=1 AND bool_and(sequence={checkpoint['sequence']}
+     AND epoch='{checkpoint['epoch']}' AND opened_xid IS NULL AND NOT used)
+     FROM {SCHEMA}.checkpoint WHERE operation_id='{operation}'))"""
+
+
+def seed_sql(pin, record, store, epoch, *, previous=None):
     store = str(UUID(str(store)))
     require(pin.database_id != UUID(store) and re.fullmatch(r"[a-f0-9]{64}", epoch))
     raw, sha = literal(pin.canonical()), digest(record.encode())
     value, operation = literal(record), str(pin.operation_id)
     require(retained_history(record.encode(), sha, pin).phase == "ready")
+    if previous is None:
+        initial = f"""NOT EXISTS(SELECT 1 FROM {SCHEMA}.attempt)
+ AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.record)
+ AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.consent)
+ AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.host_claim)
+ AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.checkpoint)"""
+    else:
+        prior, proof = retired_guard(previous, store)
+        require(prior != operation)
+        initial = f"""{proof}
+ AND (SELECT count(*)=1 FROM {SCHEMA}.attempt)
+ AND (SELECT count(*)={len(previous['records'])} FROM {SCHEMA}.record)
+ AND (SELECT count(*)=1 FROM {SCHEMA}.consent)
+ AND (SELECT count(*)={previous['claims']} FROM {SCHEMA}.host_claim)
+ AND (SELECT count(*)=1 FROM {SCHEMA}.checkpoint)"""
     return f"""BEGIN;
 DO $guard$
 BEGIN
@@ -75,9 +127,7 @@ BEGIN
  OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled AND store_id='{store}'::uuid)
          FROM {SCHEMA}.installation)
  OR NOT (SELECT count(*)=3 AND bool_and(NOT enabled) FROM {SCHEMA}.principal)
- OR EXISTS(SELECT 1 FROM {SCHEMA}.attempt) OR EXISTS(SELECT 1 FROM {SCHEMA}.record)
- OR EXISTS(SELECT 1 FROM {SCHEMA}.consent) OR EXISTS(SELECT 1 FROM {SCHEMA}.host_claim)
- OR EXISTS(SELECT 1 FROM {SCHEMA}.checkpoint)
+ OR NOT ({initial})
  THEN RAISE EXCEPTION 'initial synthetic history refused'; END IF;
 END $guard$;
 UPDATE {SCHEMA}.installation SET enabled=true WHERE slot=1;
@@ -93,7 +143,7 @@ SELECT {SCHEMA}._checkpoint_state({raw},'{store}');
 """
 
 
-def arm_sql(pin, passwords, expiry, *, recovery):
+def arm_sql(pin, passwords, expiry, *, recovery, previous=None):
     require(
         set(passwords) == set(ROLES)
         and all(re.fullmatch(r"[0-9a-f]{64}", p) for p in passwords.values())
@@ -106,6 +156,14 @@ def arm_sql(pin, passwords, expiry, *, recovery):
     fenced = "true" if recovery else "false"
     consent = "false" if recovery else "true"
     records = 3 if recovery else 1
+    operation = str(pin.operation_id)
+    if previous is None:
+        total_attempts, prior_records, prior_claims, proof = 1, 0, 0, "true"
+    else:
+        prior, proof = retired_guard(previous, previous["installation"]["store_id"])
+        require(prior != operation)
+        total_attempts = 2
+        prior_records, prior_claims = len(previous["records"]), previous["claims"]
     roles = "\n".join(
         f"ALTER ROLE ciq_history_{role} LOGIN PASSWORD '{passwords[role]}' VALID UNTIL '{until}';"
         for role in ROLES
@@ -118,11 +176,17 @@ BEGIN
  OR NOT {DISARMED}
  OR NOT (SELECT count(*)=1 AND bool_and(enabled) FROM {SCHEMA}.installation)
  OR NOT (SELECT count(*)=3 AND bool_and(enabled) FROM {SCHEMA}.principal)
+ OR NOT ({proof})
+ OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{total_attempts}
  OR NOT (SELECT count(*)=1 AND bool_and(enabled AND fenced={fenced} AND pin={raw})
-         FROM {SCHEMA}.attempt)
- OR NOT (SELECT count(*)=1 AND bool_and(enabled={consent}) FROM {SCHEMA}.consent)
- OR (SELECT count(*) FROM {SCHEMA}.record)<>{records}
- OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>{int(recovery)}
+         FROM {SCHEMA}.attempt WHERE operation_id='{operation}')
+ OR NOT (SELECT count(*)=1 AND bool_and(enabled={consent}) FROM {SCHEMA}.consent
+         WHERE operation_id='{operation}')
+ OR (SELECT count(*) FROM {SCHEMA}.consent)<>{total_attempts}
+ OR (SELECT count(*) FROM {SCHEMA}.record WHERE operation_id='{operation}')<>{records}
+ OR (SELECT count(*) FROM {SCHEMA}.record)<>{records + prior_records}
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim WHERE operation_id='{operation}')<>{int(recovery)}
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>{int(recovery) + prior_claims}
  OR NOT (to_timestamp({expiry})-clock_timestamp()
          BETWEEN interval '45 seconds' AND interval '120 seconds')
  THEN RAISE EXCEPTION 'synthetic admission refused'; END IF;
@@ -134,14 +198,17 @@ COMMIT;
 
 def readback_sql(pin, store):
     raw, store = literal(pin.canonical()), str(UUID(str(store)))
+    operation = str(pin.operation_id)
     return f"""SELECT jsonb_build_object(
  'checkpoint',{SCHEMA}._checkpoint_state({raw},'{store}'),
  'fenced',(SELECT fenced FROM {SCHEMA}.attempt WHERE pin={raw}),
- 'consent',(SELECT enabled FROM {SCHEMA}.consent),
- 'claims',(SELECT count(*) FROM {SCHEMA}.host_claim),
- 'records',(SELECT count(*) FROM {SCHEMA}.record),
- 'record',(SELECT raw FROM {SCHEMA}.record ORDER BY sequence DESC LIMIT 1),
- 'record_sha256',(SELECT sha256 FROM {SCHEMA}.record ORDER BY sequence DESC LIMIT 1));
+ 'consent',(SELECT enabled FROM {SCHEMA}.consent WHERE operation_id='{operation}'),
+ 'claims',(SELECT count(*) FROM {SCHEMA}.host_claim WHERE operation_id='{operation}'),
+ 'records',(SELECT count(*) FROM {SCHEMA}.record WHERE operation_id='{operation}'),
+ 'record',(SELECT raw FROM {SCHEMA}.record WHERE operation_id='{operation}'
+     ORDER BY sequence DESC LIMIT 1),
+ 'record_sha256',(SELECT sha256 FROM {SCHEMA}.record WHERE operation_id='{operation}'
+     ORDER BY sequence DESC LIMIT 1));
 """
 
 
@@ -203,7 +270,12 @@ SELECT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attem
 """
 
 
-def retire_sql():
+def retire_sql(previous=None):
+    if previous is None:
+        maximum, proof = 1, "true"
+    else:
+        _, proof = retired_guard(previous, previous["installation"]["store_id"])
+        maximum = 2
     roles = "\n".join(
         f"ALTER ROLE ciq_history_{role} NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';"
         for role in ROLES
@@ -220,5 +292,6 @@ SELECT {DISARMED}
  AND (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.installation)
  AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.attempt WHERE NOT fenced)
  AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.consent WHERE enabled)
- AND (SELECT count(*)<=1 FROM {SCHEMA}.attempt);
+ AND (SELECT count(*)<={maximum} FROM {SCHEMA}.attempt)
+ AND ({proof});
 """
