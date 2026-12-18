@@ -145,6 +145,31 @@ def followup_eligibility(history, old_pin, evidence):
     assert pair.sql(history, statements.deny_consent_sql(new_pin, previous=evidence)) == "t"
     assert pair.sql(history, statements.retire_sql(previous=evidence)) == "t"
     assert pair.sql(history, "SELECT " + proof) == "t"
+    system_identifier = pair.sql(history,
+                                 "SELECT system_identifier::text FROM pg_control_system();")
+
+    def capture(previous):
+        query = statements.retired_evidence_sql(
+            new_pin, store, int(evidence["installation"]["database_oid"]),
+            system_identifier, previous=previous,
+        )
+        return json.loads(pair.sql(history, query.replace(
+            "current_setting('listen_addresses')<>''",
+            "current_setting('listen_addresses')<>'127.0.0.1'",
+        ).replace("'ciq_history'", f"'{pair.DATABASE}'")))
+
+    try:
+        capture(changed)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Changed retired history accepted by read-only evidence guard")
+    captured = capture(evidence)
+    assert captured["attempt"]["pin"] == new_pin.canonical()
+    assert captured["attempt"]["fenced"] and not captured["consent"]
+    assert [item["raw"] for item in captured["records"]] == [record]
+    assert captured["checkpoint"]["sequence"] == 0 and captured["claims"] == 0
+    assert pair.sql(history, "SELECT " + proof) == "t"
     shutil.rmtree(journal.directory)
     print("PASS: fresh synthetic enrollment preserved all prior retired SQL evidence", flush=True)
 

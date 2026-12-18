@@ -212,11 +212,19 @@ def readback_sql(pin, store):
 """
 
 
-def retired_evidence_sql(pin, store, database_oid, system_identifier):
+def retired_evidence_sql(pin, store, database_oid, system_identifier, *, previous=None):
     """Read the retained failed attempt over an independently disabled SQL socket."""
     raw, store = literal(pin.canonical()), str(UUID(str(store)))
     require(type(database_oid) is int and 0 < database_oid < 2**32
             and re.fullmatch(r"[0-9]{1,20}", system_identifier))
+    operation = str(pin.operation_id)
+    if previous is None:
+        maximum, old_records, old_claims, proof = 1, 0, 0, "true"
+    else:
+        prior, proof = retired_guard(previous, store)
+        require(prior != operation)
+        maximum, old_records, old_claims = 2, len(previous["records"]), previous["claims"]
+    scoped = f"WHERE operation_id='{operation}'"
     return f"""BEGIN READ ONLY;
 SET LOCAL statement_timeout='10s';
 SET LOCAL lock_timeout='1s';
@@ -230,22 +238,30 @@ BEGIN
  OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled AND store_id='{store}'::uuid
      AND database_oid={database_oid} AND database_name='ciq_history') FROM {SCHEMA}.installation)
  OR NOT (SELECT count(*)=3 AND bool_and(NOT enabled) FROM {SCHEMA}.principal)
- OR NOT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attempt)
- OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent)
- OR (SELECT count(*) FROM {SCHEMA}.record) NOT BETWEEN 1 AND 3
- OR (SELECT count(*) FROM {SCHEMA}.host_claim)>1
- OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>1
+ OR NOT ({proof})
+ OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{maximum}
+ OR (SELECT count(*) FROM {SCHEMA}.consent)<>{maximum}
+ OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>{maximum}
+ OR NOT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attempt {scoped})
+ OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent {scoped})
+ OR (SELECT count(*) FROM {SCHEMA}.checkpoint {scoped})<>1
+ OR (SELECT count(*) FROM {SCHEMA}.record {scoped}) NOT BETWEEN 1 AND 3
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim {scoped})>1
+ OR (SELECT count(*) FROM {SCHEMA}.record)<>
+     (SELECT count(*)+{old_records} FROM {SCHEMA}.record {scoped})
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>
+     (SELECT count(*)+{old_claims} FROM {SCHEMA}.host_claim {scoped})
  THEN RAISE EXCEPTION 'retired synthetic evidence refused'; END IF;
 END $guard$;
 SELECT jsonb_build_object(
  'installation',(SELECT to_jsonb(i) FROM {SCHEMA}.installation i),
  'principals',(SELECT jsonb_agg(to_jsonb(p) ORDER BY channel) FROM {SCHEMA}.principal p),
- 'attempt',(SELECT to_jsonb(a) FROM {SCHEMA}.attempt a),
- 'records',(SELECT jsonb_agg(to_jsonb(r) ORDER BY sequence) FROM {SCHEMA}.record r),
- 'consent',(SELECT enabled FROM {SCHEMA}.consent),
- 'claims',(SELECT count(*) FROM {SCHEMA}.host_claim),
+ 'attempt',(SELECT to_jsonb(a) FROM {SCHEMA}.attempt a {scoped}),
+ 'records',(SELECT jsonb_agg(to_jsonb(r) ORDER BY sequence) FROM {SCHEMA}.record r {scoped}),
+ 'consent',(SELECT enabled FROM {SCHEMA}.consent {scoped}),
+ 'claims',(SELECT count(*) FROM {SCHEMA}.host_claim {scoped}),
  'checkpoint',(SELECT jsonb_build_object('sequence',sequence,'epoch',epoch,
-     'transaction_open',opened_xid IS NOT NULL,'used',used) FROM {SCHEMA}.checkpoint));
+     'transaction_open',opened_xid IS NOT NULL,'used',used) FROM {SCHEMA}.checkpoint {scoped}));
 ROLLBACK;
 """
 
