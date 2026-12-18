@@ -132,6 +132,41 @@ def closed(s):
     return [event for event in s.events if event.startswith("close-")]
 
 
+@pytest.mark.parametrize("fault", [None, "local", "outside-denial", "lost-completion"])
+def test_local_proof_is_bracketed_by_original_witness_and_locked_sql(setup, fault):
+    from ciq_api.agent_history_witness import deny_history_witness
+
+    s = setup
+    session = s.prepare()
+    authority = session._session._authority
+    s.events.clear()
+
+    def proof():
+        assert s.witness.current.head.status == "pending"
+        s.events.append("local-proof")
+        if fault == "local":
+            raise ValueError("PRIVATE local proof failure")
+        if fault == "outside-denial":
+            deny_history_witness(s.witness)
+        if fault == "lost-completion":
+            s.witness.fault = "after-ready"
+
+    outcome = authority.admit_bracketed(s.pin, proof)
+    assert outcome == ("fresh" if fault is None else "denied")
+    assert s.events[:6] == ["pending", "sql-begin-host", "checkpoint_open",
+                             "host", "check", "local-proof"]
+    assert s.events.count("check") == 1
+    assert s.events.index("local-proof") < s.events.index("checkpoint_close")
+    assert s.events.index("checkpoint_close") < s.events.index("sql-commit-host")
+    if fault is None or fault == "local":
+        assert s.events[-1] == "ready"
+    if fault is not None:
+        before = list(s.events)
+        assert authority.admit_bracketed(s.pin, proof) == "denied"
+        assert s.events == before
+    session.close()
+
+
 def default_allocator_prepare(s):
     return m.ProtectedSingleCallSession.prepare(s.pin,
         history_profiles=s.sql, witness_profile=s.profile, history_ca_pem=b"DUMMY SQL CA",

@@ -12,6 +12,7 @@ import secrets
 import time
 from uuid import UUID
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_single_call_history_store import command, exact, inputs
 from ciq_api.agent_single_call_runtime import RuntimeHostAuthority
 
@@ -58,7 +59,7 @@ class ClaimedSingleCallAuthority:
                 raise
             raise ValueError(ERROR) from None
 
-    def _sample(self, action):
+    def _sample(self, action, local_proof=None):
         require(self._pid == os.getpid() and self._capability is not None)
         start, wall = time.monotonic(), time.time()
         if action != "retire":
@@ -67,7 +68,9 @@ class ClaimedSingleCallAuthority:
         nonce = secrets.token_hex(32)
         pin, params = inputs(self._pin, self._store)
         params.update(capability=self._capability, nonce=nonce, action=action)
+        local_denied = False
         def validate(answer):
+            nonlocal local_denied
             require(type(answer) is dict and type(answer.get("status")) is str
                     and answer["status"] in {"fresh", "recovery", "denied", "retired"})
             wanted = {"protocol": "single-call-host-authority-v1", "store_id": str(self._store),
@@ -76,6 +79,16 @@ class ClaimedSingleCallAuthority:
                       "nonce": nonce, "action": action, "status": answer["status"],
                       "activation": "disabled", "dispatch_allowed": False}
             exact(answer, wanted)
+            if answer["status"] == "fresh" and local_proof is not None:
+                # The original witnessed transaction holds the attempt and
+                # consent locks. Its live pending CAS precedes this proof;
+                # checkpoint close, SQL COMMIT and exact outside completion
+                # must all succeed before any dependent action can proceed.
+                try:
+                    require(local_proof() is None)
+                except Exception as error:
+                    remember_refusal(error)
+                    local_denied = True
             return answer["status"]
         answer = command(self._engine,
             "SELECT ciq_agent_history.host(:pin,:store,:capability,:nonce,:action)",
@@ -85,18 +98,31 @@ class ClaimedSingleCallAuthority:
         if action != "retire":
             platform_answer = self._platform.admit(self._pin)
             require(type(platform_answer) is str and platform_answer == "fresh")
+        require(not local_denied)
         return answer
 
     def admit(self, pin):
+        return self._admit(pin)
+
+    def supports_bracketed_proof(self):
+        from ciq_api.agent_history_witness import WitnessedHistoryEngine
+        return type(self._engine) is WitnessedHistoryEngine
+
+    def admit_bracketed(self, pin, local_proof):
+        require(self.supports_bracketed_proof() and callable(local_proof))
+        return self._admit(pin, local_proof)
+
+    def _admit(self, pin, local_proof=None):
         if self._closed or self._fenced:
             return "denied"
         try:
             validated, _ = inputs(pin, self._store)
             require(validated == self._pin and self._pid == os.getpid())
-            answer = self._sample("check")
+            answer = self._sample("check", local_proof)
             require(answer == "fresh")
             return "fresh"
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise
@@ -115,7 +141,8 @@ class ClaimedSingleCallAuthority:
         self._closed = self._fenced = True
         try:
             return self._sample("retire") in {"retired", "recovery"}
-        except Exception:
+        except Exception as error:
+            remember_refusal(error)
             return False
         finally:
             self._capability = None

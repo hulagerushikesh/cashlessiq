@@ -12,7 +12,9 @@ from threading import Lock
 
 from pydantic import SecretStr
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_https_transport import PinnedSinglePostHTTPS
+from ciq_api.agent_single_call_authority import ClaimedSingleCallAuthority
 from ciq_api.agent_single_call_host import NativeAllocator, PreparedSingleCallHost
 from ciq_api.agent_single_call_inputs import DeliveredSingleCallInputs
 from ciq_api.agent_single_call_journal import ReviewedCallPin
@@ -30,11 +32,11 @@ def require(value):
 
 
 class _ComposedAuthority:
-    """Bracket all original local proofs with two committed authority samples.
+    """Bracket all original local proofs with current independent authority.
 
-    Only the owning session constructs this from its retained owners. No prior
-    answer is cached, and no local proof can supply authority. Standalone gate
-    admissions retain their original independent before/after checks.
+    The exact witnessed owner retains the remote transaction's consent locks
+    during the local proof and requires outside completion afterward. Other
+    owners keep their original two independent before/after checks.
     """
 
     def __init__(self, session, *owners):
@@ -42,12 +44,14 @@ class _ComposedAuthority:
 
     def admit(self, pin):
         try:
-            require(self._session.admit(pin) == "fresh")
-            for owner in self._owners:
-                owner._check_local(pin)
-            require(self._session.admit(pin) == "fresh")
+            def local_proof():
+                for owner in self._owners:
+                    owner._check_local(pin)
+
+            require(self._session.admit_bracketed(pin, local_proof) == "fresh")
             return "fresh"
         except BaseException as error:
+            remember_refusal(error)
             self._session._fenced = True
             if not isinstance(error, Exception):
                 raise
@@ -139,15 +143,28 @@ class OwnedSingleCallSession:
         previous fresh answer as current authority. The independent authority is
         sampled on every call, including the shared host's pre-START checks.
         """
+        return self._admit(pin)
+
+    def admit_bracketed(self, pin, local_proof):
+        if (type(self._authority) is ClaimedSingleCallAuthority
+                and self._authority.supports_bracketed_proof()):
+            return self._admit(pin, local_proof)
+        require(self.admit(pin) == "fresh")
+        local_proof()
+        return self.admit(pin)
+
+    def _admit(self, pin, local_proof=None):
         if self._fenced or self._closed:
             return "denied"
         try:
             require(self._pid == os.getpid() and type(pin) is ReviewedCallPin and pin == self._pin)
             require(self._attempt is None or self._attempt.check())
-            answer = self._authority.admit(pin)
+            answer = (self._authority.admit(pin) if local_proof is None else
+                      self._authority.admit_bracketed(pin, local_proof))
             require(type(answer) is str and answer == "fresh")
             return "fresh"
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise
@@ -175,6 +192,7 @@ class OwnedSingleCallSession:
         try:
             result = coordinator.run()
         except BaseException as error:
+            remember_refusal(error)
             if not isinstance(error, Exception):
                 interrupted = error
         finally:
