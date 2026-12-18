@@ -143,7 +143,7 @@ os.write(1,b'observe-ack\\n')
         receipt = spawn(receipt, (group,))
         assert receipt.stdout.readline() == b"single_call_receipt_ready\n"
         if mode == "outside":
-            s.witness.fault = "read"
+            s.witness.fault = "unavailable"
         if mode in {"issue-ack", "observe-ack"}:
             original = bridge._send
             def send(connection, marker, value, end):

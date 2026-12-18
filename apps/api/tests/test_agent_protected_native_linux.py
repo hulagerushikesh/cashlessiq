@@ -186,7 +186,7 @@ def test_original_unit_native_journey_commits_history_before_dispatch_and_public
         elif mode == "outside":
             append = barrier.append_single_call_history
             def deny_outside(*args, **kwargs):
-                history.witness.fault = "read"
+                history.witness.fault = "unavailable"
                 return append(*args, **kwargs)
             monkeypatch.setattr(barrier, "append_single_call_history", deny_outside)
         prepared, coordinates, grants = [], [], []
