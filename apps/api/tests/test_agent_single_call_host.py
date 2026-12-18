@@ -94,13 +94,42 @@ def test_shared_host_completes_supervisor_then_permanently_refuses_new_coordinat
     assert s.allocator.allocate.call_count == 3
     # Deterministically ready peers require one admitted observation per group,
     # and the original start method already brackets its allocation and gate.
-    assert s.authority.admit.call_count == 28
+    assert s.authority.admit.call_count == 26
     for call in s.authority.admit.call_args_list:
         assert call.args == (s.pin,)
     assert SingleCallSupervisor(s.host).run() == SupervisionResult("unavailable", True)
     assert s.allocator.allocate.call_count == 3
     assert s.host.close() and all(owner.closed for owner in s.owners.values())
     assert not s.host.close() and not s.host.check()
+
+
+@pytest.mark.parametrize("stall", [False, True])
+def test_original_supervisor_samples_each_bounded_start_checkpoint(setup, monkeypatch, stall):
+    from ciq_api import agent_single_call_supervisor as supervisor
+
+    s = setup
+    now = [100.0]
+    monkeypatch.setattr(supervisor, "monotonic", lambda: now[0])
+    monkeypatch.setattr(supervisor, "time", lambda: now[0] + 1000)
+
+    def admit(_pin):
+        now[0] += 0.45
+        return "fresh"
+
+    s.authority.admit.side_effect = admit
+    if stall:
+        def allocate(_role, _invocation):
+            now[0] += 2.1
+            return True
+        s.allocator.allocate.side_effect = allocate
+    result = SingleCallSupervisor(s.host).run()
+    if stall:
+        assert result == SupervisionResult("unavailable", True)
+        assert not s.owners["receipt"].authorized and s.owners["receipt"].stopped
+    else:
+        assert result == SupervisionResult("published", True)
+        assert all(owner.authorized and owner.stopped for owner in s.owners.values())
+        assert now[0] - 100 < supervisor.TOTAL_SECONDS
 
 
 def test_original_peer_group_has_fresh_brackets_and_terminal_revocation(setup):

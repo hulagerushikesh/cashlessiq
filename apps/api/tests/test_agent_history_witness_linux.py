@@ -94,6 +94,27 @@ def test_full_history_claim_check_retirement_and_recovery_share_one_external_cur
         assert row == (9, None, False)
 
 
+def test_witnessed_local_proof_holds_current_sql_consent_until_commit(witnessed):
+    s = witnessed
+    append(s, 0)
+    original = claim(s)
+    before = s.witness.current.head.sequence
+
+    def proof():
+        assert s.witness.current.head.status == "pending"
+        # A separate privileged transaction cannot change consent during the
+        # guarded local proof. The fixture never commits that attempted edit.
+        with pytest.raises(DBAPIError) as error, s.admin.begin() as db:
+            db.execute(text("SET LOCAL lock_timeout='100ms'"))
+            db.execute(text("UPDATE ciq_agent_history.consent SET enabled=false"))
+        assert error.value.orig.sqlstate == "55P03"
+
+    assert original.admit_bracketed(s.pin, proof) == "fresh"
+    assert s.witness.current.head.sequence == before + 1
+    assert s.witness.current.head.status == "ready"
+    assert original.close()
+
+
 @pytest.mark.parametrize("command", ["append", "host", "fence", "latest", "private"])
 def test_sql_commands_cannot_bypass_checkpoint_on_witness_installation(witnessed, command):
     s = witnessed

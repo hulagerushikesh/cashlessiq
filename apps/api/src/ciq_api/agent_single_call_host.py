@@ -103,16 +103,22 @@ class PreparedSingleCallHost:
         owner = self._owners.get(role)
         return owner is None or owner.quiescent()
 
-    def start(self, role: Role):
+    def _admission_checkpoint(self, sample):
+        require(self.check())
+        if sample is not None:
+            sample()
+
+    def start(self, role: Role, *, sample=None):
         try:
             require(type(role) is str and len(self._owners) < len(ROLES)
-                    and role == ROLES[len(self._owners)] and self.check())
+                    and role == ROLES[len(self._owners)])
+            self._admission_checkpoint(sample)
             owner = OwnedSingleCallRole(
                 role, provider_pin=self._pin if role == "provider" else None,
                 **({"attempt": self._attempt} if self._attempt is not None else {}))
             self._owners[role] = owner  # Cleanup ownership BEFORE prepare or allocation.
             owner.prepare()
-            require(self.check())
+            self._admission_checkpoint(sample)
             invocation = owner.offer()
             confirmed = False
             try:
@@ -120,13 +126,16 @@ class PreparedSingleCallHost:
                 confirmed = self._allocator.allocate(role, invocation) is True
             finally:
                 owner.allocation_finished(confirmed=confirmed)
-            require(confirmed and self.check())
+            require(confirmed)
+            self._admission_checkpoint(sample)
             # The original launch owner validates credentials and its pidfd. A
             # successful allocator return is never used as process identity.
             require(owner.receive_bounded())
-            require(self.check())  # Fresh fence immediately BEFORE the native START gate.
+            if sample is not None:
+                sample()
+            self._admission_checkpoint(sample)  # Fresh fence immediately BEFORE native START.
             owner.authorize()
-            require(self.check())
+            self._admission_checkpoint(sample)
             return owner.incarnation
         except BaseException as error:
             remember_refusal(error)
@@ -138,18 +147,23 @@ class PreparedSingleCallHost:
     def observe(self, role: Role):
         return self.observe_roles((role,))[0]
 
-    def observe_roles(self, roles: tuple[Role, ...]):
+    def observe_roles(self, roles: tuple[Role, ...], *, sample=None):
         """Read original peer state in one freshly admitted, serialized sample."""
         try:
             require(type(roles) is tuple and 0 < len(roles) <= len(ROLES)
                     and all(type(role) is str and role in self._owners for role in roles)
-                    and len(set(roles)) == len(roles) and self.check())
+                    and len(set(roles)) == len(roles))
+            self._admission_checkpoint(sample)
             if self._receipt_history is not None:
                 # Serialized with every host/authority call. Receipt blocks on
                 # this independent COMMIT before allowing custody/provider I/O.
                 self._receipt_history.poll(self._owners.get("receipt"))
+                if sample is not None:
+                    sample()
             values = tuple(self._owners[role].observe() for role in roles)
-            require(self.check())
+            if sample is not None:
+                sample()
+            self._admission_checkpoint(sample)
             # A zero-exit waiter remains pending until both EOFs and original
             # group emptiness. A nonzero exit is never disguised as pending.
             observations = []

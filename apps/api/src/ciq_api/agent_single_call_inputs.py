@@ -134,11 +134,13 @@ class DeliveredSingleCallInputs:
                 except FileNotFoundError:
                     continue
                 raise ValueError(ERROR)
+            owned._admitted()
             for (parent, name, uid, _maximum), value in zip(TARGETS, raw, strict=True):
-                owned._admitted()
                 owned._check_files()
                 owned._publish(parents[parent], name, uid, value)
                 owned._check_files()
+                # This post-publication proof is also the fresh independent
+                # admission immediately preceding the next file's local check.
                 owned._admitted()
             owned._ready = True
             require(owned.admit(pin) == "fresh")

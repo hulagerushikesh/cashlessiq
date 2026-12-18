@@ -105,7 +105,7 @@ class OwnedSingleCallSession:
                 wheel_manifest_sha256=wheel_manifest_sha256,
                 native_manifest_sha256=native_manifest_sha256)
             session._owned.append(runtime)
-            lease = OwnedSingleCallHostLease.acquire(pin, runtime)
+            lease = OwnedSingleCallHostLease.acquire(pin, _ComposedAuthority(session, runtime))
             session._owned.append(lease)
             bridge = None
             if receipt_history is not None:

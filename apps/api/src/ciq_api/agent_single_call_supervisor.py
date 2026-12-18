@@ -136,7 +136,8 @@ class SingleCallSupervisor:
             self._check()
         # Register the role BEFORE start: a lost start ACK can hide a live cgroup.
         self._owned.append(role)
-        incarnation = self._host.start(role)
+        incarnation = (self._host.start(role, sample=self._sample) if self._original_host
+                       else self._host.start(role))
         require(type(incarnation) is str and re.fullmatch(r"[a-f0-9]{32}", incarnation)
                 and incarnation not in self._incarnations.values())
         self._incarnations[role] = incarnation
@@ -161,7 +162,7 @@ class SingleCallSupervisor:
         # and the independent issue/observe commits remain mandatory.
         selected = tuple(roles)
         self._sample()
-        observations = self._host.observe_roles(selected)
+        observations = self._host.observe_roles(selected, sample=self._sample)
         self._sample()
         require(type(observations) is tuple and len(observations) == len(selected))
         for role, observation in zip(selected, observations, strict=True):
@@ -219,6 +220,9 @@ class SingleCallSupervisor:
             self._check()
             for role in ROLES:
                 require(self._host.quiescent(role) is True)
+                if not self._original_host:
+                    self._check()
+            if self._original_host:
                 self._check()
             for role in ("receipt", "provider"):
                 self._start(role)

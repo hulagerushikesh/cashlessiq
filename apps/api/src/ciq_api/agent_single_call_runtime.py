@@ -132,8 +132,9 @@ class OwnedSingleCallRuntime:
             }, sort_keys=True, separators=(",", ":")).encode() + b"\n"
             require(record == expected)
             owned._check()
-            owned._admitted()
             owned._ready = True
+            # admit() itself brackets the final local proof; its first remote
+            # sample also follows the completed inventory verification.
             require(owned.admit(pin) == "fresh")
             return owned
         except BaseException as error:
