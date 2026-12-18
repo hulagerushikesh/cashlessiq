@@ -12,7 +12,12 @@ database UUID, timestamp, WAL position or content digest is not latestness.
 ## Transaction order
 
 1. Read the current outside head. Missing, malformed, pending or denied means no
-   database access, including the connector's identity transaction.
+   database access, including the connector's identity transaction. The fixed
+   protected composition may carry the exact generation and metageneration of
+   its previous fully acknowledged ready replacement across its three serialized
+   channels. In that case step 2 independently proves that version is still
+   current. A conflict fences the owner without reading a replacement head or
+   opening SQL. The first transaction always reads the current outside object.
 2. Conditionally replace that exact object generation with `pending`, retaining
    its old SQL checkpoint and adding a fresh reservation nonce.
 3. Open a fresh authenticated SQL transaction. `checkpoint_open` locks the exact
@@ -27,6 +32,9 @@ database UUID, timestamp, WAL position or content digest is not latestness.
 
 Any failure or cancellation permanently fences this engine owner. No automatic
 retry, pending reset, initialization, alternate generation read or repair exists.
+The shared original cursor also fences every channel on uncertainty. It retains
+only an acknowledged version for the next exact conditional reservation. Each
+command still advances the remote and SQL commit cursor and requires both ACKs.
 An external pending checkpoint after lost SQL COMMIT acknowledgment is deliberately
 unavailable, whether the database committed or rolled back. Lost final outside ACK
 may leave ready committed; the original caller still receives failure, never a
@@ -86,7 +94,8 @@ distinct request. Each request still obtains the current token and reads the
 current object or makes an exact conditional replacement. A server-requested
 close after a complete reply permits a new connection for a subsequent command.
 An incomplete, unexpectedly disconnected or failed transport fences its owner
-with no replay. No object head or authority answer is cached. The bounded live
+with no replay. No HTTP response or authorization answer is reused; the original
+cursor retains only its exact acknowledged version for the next live CAS. The bounded live
 diagnostic confirmed the retired SQL and outside cursor agreed after failure
 before issue. Live publication acceptance remains pending.
 

@@ -71,6 +71,98 @@ def test_both_commits_precede_return_and_exact_sql_scoped_cursor(setup):
     assert head.state_sha256 == "c"*64 and head.reservation is None
 
 
+def shared_cursor_fixture(s):
+    """Independent changing SQL checkpoint, shared original conditional versions."""
+    sql_state = {"sequence": 0, "epoch": s.head.epoch, "state_sha256": s.head.state_sha256}
+
+    @contextmanager
+    def begin():
+        s.events.append("begin")
+        next_state = None
+
+        def scalar(statement, params):
+            nonlocal next_state
+            name = str(statement).split(".")[-1].split("(")[0]
+            s.events.append(name)
+            if name == "checkpoint_open":
+                state = sql_state
+            elif name == "checkpoint_close":
+                next_state = {"sequence": sql_state["sequence"] + 1,
+                              "epoch": params["next"], "state_sha256": "c"*64}
+                state = next_state
+            else:
+                return "answer"
+            return {"protocol": "single-call-history-checkpoint-v1",
+                    "store_id": str(s.store), "pin_sha256": s.head.pin_sha256,
+                    **state, "activation": "disabled", "dispatch_allowed": False}
+
+        yield SimpleNamespace(scalar=scalar)
+        s.events.append("commit")
+        sql_state.update(next_state)
+
+    cursor = m.OriginalWitnessCursor(s.witness, s.pin, store_id=s.store)
+    host = m.WitnessedHistoryEngine(SimpleNamespace(begin=begin), s.witness, s.pin,
+                                   store_id=s.store, channel="host", cursor=cursor)
+    recovery = m.WitnessedHistoryEngine(SimpleNamespace(begin=begin), s.witness, s.pin,
+                                       store_id=s.store, channel="recovery", cursor=cursor)
+    statement = "SELECT ciq_agent_history.host(:pin,:store,:capability,:nonce,:action)"
+    return host, recovery, statement, sql_state
+
+
+def test_shared_acknowledged_cursor_uses_live_cas_before_each_channel(setup):
+    s = setup
+    host, recovery, statement, _ = shared_cursor_fixture(s)
+    assert host.command(statement, s.params, lambda answer: answer) == "answer"
+    assert recovery.command(STATEMENT, s.params, lambda answer: answer) == "answer"
+    assert s.events == ["read", "pending", "begin", "checkpoint_open", "host",
+        "checkpoint_close", "commit", "ready", "pending", "begin", "checkpoint_open", "fence",
+        "checkpoint_close", "commit", "ready"]
+    assert s.witness.current.head.sequence == 2
+
+
+@pytest.mark.parametrize("change", ["denied", "metadata-only"])
+def test_shared_cursor_cannot_bypass_concurrent_outside_change(setup, change):
+    s = setup
+    host, recovery, statement, _ = shared_cursor_fixture(s)
+    host.command(statement, s.params, lambda answer: answer)
+    if change == "denied":
+        m.deny_history_witness(s.witness)
+    else:
+        s.witness.current = replace(s.witness.current, metageneration=2)
+    s.events.clear()
+    with pytest.raises(ValueError, match=m.ERROR):
+        recovery.command(STATEMENT, s.params, lambda answer: answer)
+    assert s.events == ["pending"]  # No SQL and no fresh-head fallback.
+    with pytest.raises(ValueError, match=m.ERROR):
+        host.command(statement, s.params, lambda answer: answer)
+    assert s.events == ["pending"]
+
+
+def test_shared_cursor_still_fences_independent_sql_rollback(setup):
+    s = setup
+    host, recovery, statement, sql_state = shared_cursor_fixture(s)
+    host.command(statement, s.params, lambda answer: answer)
+    sql_state.update(sequence=0, epoch=s.head.epoch, state_sha256=s.head.state_sha256)
+    s.events.clear()
+    with pytest.raises(ValueError, match=m.ERROR):
+        recovery.command(STATEMENT, s.params, lambda answer: answer)
+    assert s.events == ["pending", "begin", "checkpoint_open"]
+    assert s.witness.current.head.status == "pending"
+
+
+def test_shared_cursor_lost_completion_ack_fences_all_channels(setup):
+    s = setup
+    host, recovery, statement, _ = shared_cursor_fixture(s)
+    s.witness.fault = "after-ready"
+    with pytest.raises(ValueError, match=m.ERROR):
+        host.command(statement, s.params, lambda answer: answer)
+    assert s.witness.current.head.status == "ready"
+    before = list(s.events)
+    with pytest.raises(ValueError, match=m.ERROR):
+        recovery.command(STATEMENT, s.params, lambda answer: answer)
+    assert s.events == before
+
+
 @pytest.mark.parametrize("stage", [
     "begin", "checkpoint_open", "fence", "checkpoint_close", "commit"])
 def test_any_sql_uncertainty_leaves_pending_and_owner_terminal(setup, stage):

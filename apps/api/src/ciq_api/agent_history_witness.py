@@ -97,6 +97,44 @@ def checkpoint(answer, pin, store, sequence, epoch):
     return state_hash
 
 
+class OriginalWitnessCursor:
+    """Share only exact acknowledged versions within one serialized owner.
+
+    A retained version is not a read or an admission. The very next operation
+    must conditionally reserve that generation AND metageneration in the live
+    outside service before opening SQL. A concurrent denial/edit, missing
+    object or lost acknowledgement therefore fences the whole owner, even
+    across channels. There is no stale-version retry or refreshed-head fallback.
+    """
+
+    def __init__(self, witness, pin, *, store_id):
+        self._pin, _ = inputs(pin, store_id)
+        self._store, self._witness = store_id, witness
+        self._pid = os.getpid()
+        self._confirmed = None
+        self._busy = self._fenced = False
+
+    def begin(self):
+        require(os.getpid() == self._pid and not self._fenced and not self._busy)
+        self._busy = True
+        confirmed, self._confirmed = self._confirmed, None
+        return self._witness.read() if confirmed is None else confirmed
+
+    def finish(self, confirmed):
+        require(os.getpid() == self._pid and not self._fenced and self._busy
+                and type(confirmed) is VersionedWitnessHead)
+        confirmed.validate()
+        head = confirmed.head
+        require(head.status == "ready" and head.store_id == self._store
+                and head.pin_sha256 == hashlib.sha256(self._pin.canonical().encode()).hexdigest())
+        self._confirmed, self._busy = confirmed, False
+
+    def close(self):
+        require(os.getpid() == self._pid)
+        self._fenced, self._busy, self._confirmed = True, False, None
+        return False
+
+
 class WitnessedHistoryEngine:
     """Serialized original-process commands with an external write-ahead fence.
 
@@ -107,12 +145,16 @@ class WitnessedHistoryEngine:
     External supervision bounds every callback, network call, COMMIT and close.
     """
 
-    def __init__(self, engine, witness, pin, *, store_id, channel):
+    def __init__(self, engine, witness, pin, *, store_id, channel, cursor=None):
         pin, _ = inputs(pin, store_id)
         require(type(channel) is str and channel in COMMANDS)
         self._engine, self._witness = engine, witness
         self._pin, self._store, self._channel = pin, store_id, channel
         self._pid, self._fenced, self._busy = os.getpid(), False, False
+        require(cursor is None or (type(cursor) is OriginalWitnessCursor
+                and cursor._witness is witness and cursor._pin == pin
+                and cursor._store == store_id and cursor._pid == self._pid))
+        self._cursor = cursor
 
     def command(self, statement, params, validate):
         from sqlalchemy import text
@@ -123,7 +165,7 @@ class WitnessedHistoryEngine:
             require(type(statement) is str and statement in COMMANDS[self._channel]
                     and params.get("pin") == self._pin.canonical()
                     and params.get("store") == self._store)
-            original = self._witness.read()
+            original = self._witness.read() if self._cursor is None else self._cursor.begin()
             require(type(original) is VersionedWitnessHead)
             original.validate()
             head = original.head
@@ -158,9 +200,13 @@ class WitnessedHistoryEngine:
             confirmed = self._witness.replace(reserved, completed)
             self._replacement(reserved, confirmed, completed)
             require(not self._fenced)
+            if self._cursor is not None:
+                self._cursor.finish(confirmed)
             return result  # BOTH stores acknowledged before any dependent action.
         except BaseException as error:
             self._fenced = True
+            if self._cursor is not None and os.getpid() == self._pid:
+                self._cursor.close()
             if not isinstance(error, Exception):
                 raise
             raise ValueError(ERROR) from None

@@ -14,7 +14,7 @@ from ciq_api.agent_history_connection import AuthenticatedHistoryEngine
 from ciq_api.agent_history_credentials import SealedHistoryCredentials, enrollment_digest
 from ciq_api.agent_history_gcs_witness import GCSHistoryWitness
 from ciq_api.agent_history_issuer import OwnedHistoryCredentialIssuer
-from ciq_api.agent_history_witness import WitnessedHistoryEngine
+from ciq_api.agent_history_witness import OriginalWitnessCursor, WitnessedHistoryEngine
 from ciq_api.agent_single_call_allocator import SupervisedNativeAllocator
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
 from ciq_api.agent_single_call_history_store import inputs
@@ -115,6 +115,8 @@ class ProtectedSingleCallSession:
         witness = GCSHistoryWitness(witness_profile, ca_pem=witness_ca_pem,
                                    access_token=credentials.access_token)
         self._owned.append(witness)
+        cursor = OriginalWitnessCursor(witness, pin, store_id=witness_profile.store_id)
+        self._owned.append(cursor)
         channels = {}
         for profile in history_profiles:
             require(attempt.check())
@@ -122,7 +124,7 @@ class ProtectedSingleCallSession:
                 password=credentials.password(profile.channel))
             self._owned.append(engine)
             wrapper = WitnessedHistoryEngine(engine, witness, pin,
-                store_id=witness_profile.store_id, channel=profile.channel)
+                store_id=witness_profile.store_id, channel=profile.channel, cursor=cursor)
             self._owned.append(wrapper)
             channels[profile.channel] = wrapper
         def material():

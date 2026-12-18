@@ -202,6 +202,7 @@ def test_boundary_first_both_stores_before_private_material_and_boundary_last(se
                                         ("writer", "recovery", "host"), strict=True):
         assert wrapper._engine is engine and wrapper._witness is s.witness
         assert wrapper._channel == channel
+        assert wrapper._cursor is s.wrappers[0]._cursor
     assert s.local_prepare.call_args.kwargs["attempt"] is s.attempt
     barrier = s.local_prepare.call_args.kwargs["receipt_history"]
     assert barrier == {"writer": s.wrappers[0], "store_id": s.profile.store_id,
@@ -212,6 +213,7 @@ def test_boundary_first_both_stores_before_private_material_and_boundary_last(se
         "close-sql-writer", "close-witness", "close-credentials", "close-boundary"]
     assert s.events.index("close-local") < s.events.index("retire")
     assert s.events.count("claim") == s.events.count("retire") == 1
+    assert s.events.count("read") == 1  # The second command is a new live CAS.
     assert s.witness.current.head.sequence == 2 and s.witness.current.head.status == "ready"
     assert not owner.close()
     with pytest.raises(ValueError, match=m.ERROR):
