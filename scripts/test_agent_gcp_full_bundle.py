@@ -59,6 +59,7 @@ def interrupted_fixture_rehearsal(pin, ready):
 
     from ciq_api.agent_single_call_journal import SingleCallJournal
     from ciq_api.agent_single_call_recovery import retain_single_call_history
+
     from scripts import agent_test_interrupted_fixture as interrupted
 
     rehearsal = BASE / "interrupted-rehearsal"
@@ -283,7 +284,9 @@ def outer(history, clinical, namespace):
                     == denied.head.document()
                 )
                 assert pair.sql(history, statements.retire_sql()) == "t"
-                system_identifier = pair.sql(history, "SELECT system_identifier::text FROM pg_control_system();")
+                system_identifier = pair.sql(
+                    history, "SELECT system_identifier::text FROM pg_control_system();"
+                )
                 evidence_sql = statements.retired_evidence_sql(
                     pin, store, int(identity["installation"]["database_oid"]), system_identifier
                 )
@@ -301,7 +304,8 @@ def outer(history, clinical, namespace):
                 assert evidence["attempt"]["fenced"] is True and len(evidence["records"]) == 3
                 assert evidence["records"][-1]["sha256"] == published["sha256"]
                 assert evidence["checkpoint"]["sequence"] == final["checkpoint"]["sequence"]
-                print("PASS: retired SQL evidence captured read-only; complete cursor", evidence["checkpoint"]["sequence"], flush=True)
+                print("PASS: retired SQL evidence captured read-only; complete cursor",
+                      evidence["checkpoint"]["sequence"], flush=True)
                 stream.send({"action": "retire"})
                 assert child.wait(timeout=20) == 0
                 assert relay.counts[b"h"] > 0 and relay.counts[b"i"] == 2 and relay.counts[b"g"] > 0
@@ -388,7 +392,8 @@ def main():
         # Exercise the actual transient systemd fixture launcher and protected
         # staging working directory before the two-namespace journey.
         source = BASE / "source"
-        shutil.copytree(pair.ROOT / "scripts", source / "scripts", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(pair.ROOT / "scripts", source / "scripts",
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         write(BASE / "owns-mountpoint", b"")
         INSTALL.mkdir(mode=0o755)
         with ExitStack() as preflight:
@@ -396,7 +401,8 @@ def main():
             mount("--bind", runtime, INSTALL)
             preflight.callback(unmount, INSTALL)
             subprocess.run(
-                ("/bin/bash", str(pair.ROOT / "deploy/agent-history/off-host/full-test-app.sh"), "preflight-fixture"),
+                ("/bin/bash", str(pair.ROOT / "deploy/agent-history/off-host/full-test-app.sh"),
+                 "preflight-fixture"),
                 check=True,
                 timeout=45,
             )

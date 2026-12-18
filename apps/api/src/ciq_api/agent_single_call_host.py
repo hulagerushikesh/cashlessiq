@@ -151,7 +151,9 @@ class PreparedSingleCallHost:
             # group emptiness. A nonzero exit is never disguised as pending.
             observations = []
             for value in values:
-                running = value.waiter.running or (value.waiter.exit_code == 0 and not value.completed)
+                running = value.waiter.running or (
+                    value.waiter.exit_code == 0 and not value.completed
+                )
                 observations.append(Observation(value.incarnation, running,
                                                 None if running else value.waiter.exit_code,
                                                 value.output.stdout, value.output.stderr))

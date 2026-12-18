@@ -106,8 +106,11 @@ def test_completed_keepalive_reuses_only_transport_with_fresh_token_and_cas(setu
     s.answer = s.metadata(pending, 2)
     assert s.witness.replace(original, pending) == VersionedWitnessHead(2, pending)
     assert s.factory.call_count == 1 and s.token.call_count == 2
-    assert s.connection.request.call_args.kwargs["headers"]["Authorization"] == "Bearer second-fresh-token-1234"
-    assert parse_qs(urlsplit(s.connection.request.call_args.args[1]).query)["ifGenerationMatch"] == ["1"]
+    assert s.connection.request.call_args.kwargs["headers"]["Authorization"] == (
+        "Bearer second-fresh-token-1234"
+    )
+    params = parse_qs(urlsplit(s.connection.request.call_args.args[1]).query)
+    assert params["ifGenerationMatch"] == ["1"]
     s.connection.close.assert_not_called()
     assert s.witness.close() is False
     s.connection.close.assert_called_once_with()

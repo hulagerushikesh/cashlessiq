@@ -130,7 +130,8 @@ def cached_clinical_image():
         .decode()
         .split()
     )
-    require(re.fullmatch(r"sha256:[a-f0-9]{64}", image) and (platform, architecture) == ("linux", "amd64"))
+    require(re.fullmatch(r"sha256:[a-f0-9]{64}", image)
+            and (platform, architecture) == ("linux", "amd64"))
     originals = (
         docker(
             "ps",
@@ -149,7 +150,8 @@ def cached_clinical_image():
         original = originals[0]
         require(re.fullmatch(r"[a-f0-9]{64}", original))
         require(
-            docker("inspect", "--format", "{{.State.Running}} {{.Config.Image}} {{.Image}}", original)
+            docker("inspect", "--format",
+                   "{{.State.Running}} {{.Config.Image}} {{.Image}}", original)
             .decode().strip() == f"false {reference} {image}"
         )
     return image
@@ -566,11 +568,14 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
                 continue
             # Report only systemd's bounded lifecycle fields. No process output,
             # unit environment, credential material or clinical payload is logged.
-            active, outcome, status = (result.get(key, "") for key in ("ActiveState", "Result", "ExecMainStatus"))
+            active, outcome, status = (
+                result.get(key, "") for key in ("ActiveState", "Result", "ExecMainStatus")
+            )
             if (re.fullmatch(r"[a-z-]{1,24}", active)
                     and re.fullmatch(r"[a-z-]{1,24}", outcome)
                     and re.fullmatch(r"[0-9]{1,4}", status)):
-                print(f"FAIL: fixture {label} state {active} result {outcome} status {status}", flush=True)
+                print(f"FAIL: fixture {label} state {active} result {outcome} status {status}",
+                      flush=True)
             if ci_fixture():
                 print(
                     "Fixture unit result:", name,
@@ -813,5 +818,6 @@ if __name__ == "__main__":
 
             # Print source coordinates only, never exception arguments or local values.
             for frame in traceback.extract_tb(error.__traceback__):
-                print(f"Fixture failure: {Path(frame.filename).name}:{frame.lineno} {frame.name}", file=sys.stderr)
+                print(f"Fixture failure: {Path(frame.filename).name}:{frame.lineno} {frame.name}",
+                      file=sys.stderr)
         raise SystemExit("FAIL: bounded synthetic guest refused") from None

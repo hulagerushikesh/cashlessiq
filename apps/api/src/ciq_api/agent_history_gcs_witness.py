@@ -93,7 +93,9 @@ class GCSHistoryWitness:
             # a real current-object read or conditional write. A failed or
             # silently disconnected connection is terminal; no retry/replay.
             if self._connection is None:
-                self._connection = http.client.HTTPSConnection(HOST, timeout=2, context=self._context)
+                self._connection = http.client.HTTPSConnection(
+                    HOST, timeout=2, context=self._context
+                )
             else:
                 require(self._connection.sock is not None)
             connection = self._connection

@@ -128,14 +128,20 @@ class SingleCallSupervisor:
         return self._sample()
 
     def _start(self, role):
-        self._sample() if self._original_host else self._check()
+        if self._original_host:
+            self._sample()
+        else:
+            self._check()
         # Register the role BEFORE start: a lost start ACK can hide a live cgroup.
         self._owned.append(role)
         incarnation = self._host.start(role)
         require(type(incarnation) is str and re.fullmatch(r"[a-f0-9]{32}", incarnation)
                 and incarnation not in self._incarnations.values())
         self._incarnations[role] = incarnation
-        self._sample() if self._original_host else self._check()
+        if self._original_host:
+            self._sample()
+        else:
+            self._check()
 
     def _observe(self, role, *, before_custody=False):
         self._check()
@@ -216,7 +222,9 @@ class SingleCallSupervisor:
                 self._start(role)
                 self._ready(role)
             peers = ("receipt", "provider")
-            for role, observation in zip(peers, self._observations(peers, before_custody=True), strict=True):
+            for role, observation in zip(
+                peers, self._observations(peers, before_custody=True), strict=True
+            ):
                 require(observation.stdout == READY[role])
             self._start("custody")
             while True:

@@ -69,7 +69,8 @@ def docker(*args):
 
 
 def stopped_container():
-    ids = docker('ps', '-aq', '--no-trunc', '--filter', 'label=ciq.synthetic-session').decode().splitlines()
+    ids = docker('ps', '-aq', '--no-trunc', '--filter', 'label=ciq.synthetic-session')
+    ids = ids.decode().splitlines()
     require(len(ids) <= 1)
     if not ids:
         return None
@@ -192,7 +193,9 @@ def main():
         else:
             expected = sys.stdin.read(66).strip()
             archive(receipt, expected)
-            print('PASS: exact interrupted synthetic evidence archived and empty mountpoint retired', flush=True)
+            print('PASS: exact interrupted synthetic evidence archived '
+                  'and empty mountpoint retired',
+                  flush=True)
 
 
 if __name__ == '__main__':
