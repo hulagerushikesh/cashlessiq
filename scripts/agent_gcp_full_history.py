@@ -258,15 +258,27 @@ def disarm_sql():
     return f"BEGIN;\n{roles}\nCOMMIT;\nSELECT {DISARMED};\n"
 
 
-def deny_consent_sql(pin):
+def deny_consent_sql(pin, *, previous=None):
     raw = literal(pin.canonical())
+    operation = str(pin.operation_id)
+    if previous is None:
+        maximum, proof = 1, "true"
+    else:
+        prior, proof = retired_guard(previous, previous["installation"]["store_id"])
+        require(prior != operation)
+        maximum = 2
     return f"""BEGIN;
 UPDATE {SCHEMA}.consent SET enabled=false WHERE operation_id=(
  SELECT operation_id FROM {SCHEMA}.attempt WHERE pin={raw});
 UPDATE {SCHEMA}.attempt SET fenced=true WHERE pin={raw} AND NOT fenced;
 COMMIT;
-SELECT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attempt)
- AND (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent);
+SELECT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attempt
+     WHERE operation_id='{operation}')
+ AND (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent
+     WHERE operation_id='{operation}')
+ AND (SELECT count(*)={maximum} FROM {SCHEMA}.attempt)
+ AND (SELECT count(*)={maximum} FROM {SCHEMA}.consent)
+ AND ({proof});
 """
 
 

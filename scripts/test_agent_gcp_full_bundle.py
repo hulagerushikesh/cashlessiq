@@ -142,6 +142,7 @@ def followup_eligibility(history, old_pin, evidence):
                                recovery=False, previous=evidence)
     pair.sql(history, query.replace("<> '10.42.0.3'", "<> '127.0.0.1'"))
     assert pair.sql(history, statements.disarm_sql()) == "t"
+    assert pair.sql(history, statements.deny_consent_sql(new_pin, previous=evidence)) == "t"
     assert pair.sql(history, statements.retire_sql(previous=evidence)) == "t"
     assert pair.sql(history, "SELECT " + proof) == "t"
     shutil.rmtree(journal.directory)
