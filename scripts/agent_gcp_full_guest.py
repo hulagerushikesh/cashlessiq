@@ -521,6 +521,7 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
     alias = BASE / "opt" if ci_fixture() else None
     diagnostic = ci_fixture() and os.environ.get("CIQ_AGENT_PAIR_DIAGNOSTIC") == "1"
     trace = BASE / (coordinator + ".trace") if diagnostic else None
+    original_coordinator = None
     try:
         paths.append(
             unit(
@@ -591,6 +592,9 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
                     and re.fullmatch(r"[0-9]{1,4}", status)):
                 print(f"FAIL: fixture {label} state {active} result {outcome} status {status}",
                       flush=True)
+            if label == "coordinator":
+                invocation_id = original_coordinator or result.get("InvocationID", "")
+                report_coordinator_refusal(invocation_id)
             if ci_fixture():
                 print(
                     "Fixture unit result:", name,
@@ -618,6 +622,24 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
         fifo.unlink(missing_ok=True)
         require(not errors)
         marker.unlink()
+
+
+def report_coordinator_refusal(invocation_id):
+    if not re.fullmatch(r"[a-f0-9]{32}", invocation_id) or invocation_id == "0" * 32:
+        return
+    try:
+        run("journalctl", "--sync", timeout=5)
+        raw = run("journalctl", "--no-pager", "-o", "cat", "-n", "20",
+                  "_SYSTEMD_INVOCATION_ID=" + invocation_id, "_UID=0", timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return
+    for line in raw.splitlines():
+        matched = re.fullmatch(
+            rb"ciq_agent_coordinator_refusal (agent_[a-z_]+:[0-9]{1,5}|unconfirmed)", line
+        )
+        if matched:
+            print("FAIL: coordinator refusal " + matched.group(1).decode("ascii"), flush=True)
+            return
 
 
 def inside(identifier, namespace):

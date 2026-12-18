@@ -9,6 +9,7 @@ the independent store or a snapshot containing this live process's memory.
 import os
 from threading import Lock
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_single_call_authority import ClaimedSingleCallAuthority
 from ciq_api.agent_single_call_session import OwnedSingleCallSession
 from ciq_api.agent_single_call_supervisor import SupervisionResult
@@ -74,6 +75,7 @@ class IndependentSingleCallSession:
         try:
             result = self._session.run()  # Always closes its original ownership chain.
         except BaseException as error:
+            remember_refusal(error)
             if not isinstance(error, Exception):
                 interrupted = error
         finally:

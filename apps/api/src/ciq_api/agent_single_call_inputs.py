@@ -17,6 +17,7 @@ from typing import Literal, Protocol
 from pydantic import SecretStr
 
 from ciq_api.agent_contracts import canonical_json
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_https_transport import PinnedSinglePostHTTPS
 from ciq_api.agent_single_call_journal import ReviewedCallPin
 from ciq_api.agent_single_call_runner import SingleCallPlan
@@ -228,6 +229,7 @@ class DeliveredSingleCallInputs:
             self._admitted()
             return "fresh"
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise

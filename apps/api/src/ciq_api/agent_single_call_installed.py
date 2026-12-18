@@ -5,6 +5,7 @@ import sys
 
 from pydantic import SecretStr
 
+from ciq_api.agent_coordinator_diagnostic import capture_refusal, remember_refusal
 from ciq_api.agent_history_live_backend import DelegatedHistoryCredentialBackend
 from ciq_api.agent_installed_enrollment import InstalledEnrollment, require
 from ciq_api.agent_installed_handoff import InstalledHandoff
@@ -94,11 +95,26 @@ def main():
     # No command, config pathname, module selector or credentials from argv/env.
     if len(sys.argv) != 1 or not sys.flags.isolated or not sys.flags.dont_write_bytecode:
         return 125
+    with capture_refusal() as refusal:
+        result = 125
+        try:
+            result = run_installed()
+            return result
+        except BaseException as error:
+            remember_refusal(error)
+            raise
+        finally:
+            if result != 0:
+                refusal.report()
+
+
+def run_installed():
     launcher = InstalledLauncher()
     try:
         result = SingleCallCoordinator(launcher.select, selection_owner=launcher).run()
         return 0 if result.outcome == "published" and result.cleanup_confirmed else 125
-    except Exception:
+    except Exception as error:
+        remember_refusal(error)
         return 125
     finally:
         interrupted = sys.exception()

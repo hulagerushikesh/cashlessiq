@@ -8,6 +8,7 @@ allocator. Neither this adapter nor a retained recovery assessment grants consen
 
 from typing import Literal, Protocol
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_single_call_journal import ReviewedCallPin
 from ciq_api.agent_single_call_role import NativeInvocation, OwnedSingleCallRole
 from ciq_api.agent_single_call_supervisor import ROLES, Observation, Role
@@ -91,6 +92,7 @@ class PreparedSingleCallHost:
             require(type(admitted) is str and admitted == "fresh")
             return True
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise
@@ -127,6 +129,7 @@ class PreparedSingleCallHost:
             require(self.check())
             return owner.incarnation
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise
@@ -159,6 +162,7 @@ class PreparedSingleCallHost:
                                                 value.output.stdout, value.output.stderr))
             return tuple(observations)
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise

@@ -13,6 +13,7 @@ import subprocess
 import sys
 from contextlib import suppress
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_single_call_cgroup import DIRECTORY, READ, kernel_file, open_parent
 
 ERROR = "single_call_boundary_unavailable"
@@ -202,6 +203,7 @@ class OwnedSingleCallBoundary:
             self._manager()  # Fresh effective manager policy and original InvocationID.
             return True
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise

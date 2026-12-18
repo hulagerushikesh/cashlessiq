@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from threading import Lock
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_history_connection import HistoryConnectionProfile
 from ciq_api.agent_history_gcs_witness import GCSWitnessProfile
 from ciq_api.agent_history_issuer import HistoryCredentialGrant, HistoryCredentialRequest
@@ -85,6 +86,7 @@ class SingleCallCoordinator:
             owner = ProtectedSingleCallSession.prepare_selected(selected, **owners)
             result = owner.run()
         except BaseException as error:
+            remember_refusal(error)
             if not isinstance(error, Exception):
                 interrupted = error
         finally:

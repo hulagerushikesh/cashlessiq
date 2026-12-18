@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 from ciq_api.agent_contracts import canonical_json
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
 from ciq_api.agent_single_call_journal import ReviewedCallPin
 
 ERROR = "single_call_lease_unavailable"
@@ -180,6 +181,7 @@ class OwnedSingleCallHostLease:
             self._admitted()
             return "fresh"
         except BaseException as error:
+            remember_refusal(error)
             self._fenced = True
             if not isinstance(error, Exception):
                 raise

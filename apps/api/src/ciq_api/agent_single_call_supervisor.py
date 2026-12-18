@@ -13,6 +13,8 @@ from threading import Lock
 from time import monotonic, sleep, time
 from typing import Literal, Protocol
 
+from ciq_api.agent_coordinator_diagnostic import remember_refusal
+
 Role = Literal["receipt", "provider", "custody"]
 ROLES: tuple[Role, ...] = ("receipt", "provider", "custody")
 READY = {
@@ -235,6 +237,7 @@ class SingleCallSupervisor:
                     break
                 sleep(0.02)
         except BaseException as error:
+            remember_refusal(error)
             self._remember_failure(error)
             if not isinstance(error, Exception):
                 interrupted = error
