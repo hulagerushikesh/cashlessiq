@@ -588,6 +588,48 @@ reduce redundant authenticated transport setup and duplicate host checks, and
 measure the full installed journey with deliberately introduced remote latency
 before any new paid test. No recovered READY image can grant fresh authority.
 
+### Offline latency and follow-up enrollment, 18 December 2026
+
+The first optimization retained acknowledged HTTPS connections, kept fresh
+OAuth per request and original conditional writes, and batched peer snapshots
+inside the original host's fresh admission brackets. The
+[20 ms delayed installed rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50199358665)
+passed publication, denied recovery and retirement with 133 committed cursor
+advances and two Google witness TLS connections. The
+[50 ms rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50199363403)
+ended in original coordinator exit 125. Both tests used the same process and
+authority deadlines; simulated response delay is not measured live latency.
+
+The [follow-up enrollment rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50269778048)
+also passed. A changed retired checkpoint was refused; a distinct synthetic
+operation was seeded, its own record/claim counts were selected, and retirement
+preserved the exact prior fenced attempt and all prior records. The actual
+captured READY evidence also passes the local renderer's strict prior guard.
+The outside old object must remain denied while exclusive administration
+selects a new independently enrolled pin. This is preparation for a separate
+future runtime session, requiring an independently verified host audit and
+fresh spend approval.
+
+The second optimization shares the last fully acknowledged outside version
+across serialized original writer/recovery/host channels. Its next exact
+generation and metageneration CAS must succeed in the live outside store
+before SQL begins. Concurrent denial, a changed metadata generation, SQL
+rollback and lost completion ACK were all refused in the targeted tests.
+
+The [shared-cursor 50 ms rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50270630042)
+passed the pinned original installed publication, logical recovery denial,
+retirement and follow-up SQL enrollment with cursor 129 and two Google
+witness TLS connections. The original clock, source, coordinator and IAM
+deadlines stayed in force. The earlier GET-only outside-loss fault fixtures
+were updated to model outside service unavailability on both reads and
+conditional writes. The private follow-up archives have been hash-verified and
+their controller tested with captured prior evidence and mocked cloud I/O.
+The next live window will check the exact retired catalog/history and denied
+outside head, archive the matching captured READY journal, and only then select
+a distinct synthetic pin. Cost estimate remains US$0.03 for one start per
+existing VM, with the 30-minute STOP backstop and early shutdown. Actual live
+latency and publication remain acceptance gates; no new paid start is authorized.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
