@@ -519,6 +519,8 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
     }
     template = REVIEWED / "deploy/agent-controller/systemd/ciq-single-attempt.service.example"
     alias = BASE / "opt" if ci_fixture() else None
+    diagnostic = ci_fixture() and os.environ.get("CIQ_AGENT_PAIR_DIAGNOSTIC") == "1"
+    trace = BASE / (coordinator + ".trace") if diagnostic else None
     try:
         paths.append(
             unit(
@@ -526,7 +528,8 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
             )
         )
         paths.append(
-            unit(coordinator, namespace, hosts, trust=trust, template=template, opt_alias=alias)
+            unit(coordinator, namespace, hosts, trust=trust, template=template, opt_alias=alias,
+                 diagnostic=trace)
         )
         systemctl("daemon-reload")
         systemctl("start", "--no-block", source)
@@ -567,6 +570,11 @@ def run_pair(namespace, hosts, trust, material, doc, enrollment_sha, credentials
             )
         require(not SOCKET.exists() and not SOCKET.is_symlink())
     except Exception:
+        if trace is not None and trace.is_file():
+            print("Diagnostic-only coordinator exception coordinates:", file=sys.stderr, flush=True)
+            for line in trace.read_text().splitlines()[-40:]:
+                if re.fullmatch(r"agent_[a-z_]+\.py:[0-9]+:[A-Za-z_]+", line):
+                    print(line, file=sys.stderr, flush=True)
         for label, name in zip(("source", "coordinator"), names, strict=True):
             try:
                 result = state(name)

@@ -191,7 +191,7 @@ def outer(history, clinical, namespace):
     mount("--bind", outer_hosts, "/etc/hosts")
     events, expected = [], {}
     delay_ms = int(os.environ.get("CIQ_GCP_LATENCY_MS", "0"))
-    assert delay_ms in (0, 20, 50)
+    assert delay_ms in (0, 20, 50, 100, 200)
     server, thread = pair.fake_services(leaf, key, events, expected,
         keep_alive=True, request_delay=delay_ms / 1000)
     print(f"PASS: synthetic Google HTTPS service delay {delay_ms} ms per request", flush=True)
@@ -364,6 +364,10 @@ def outer(history, clinical, namespace):
                 )
             finally:
                 print("Fixture relay connection counts:", relay.counts, flush=True)
+                if "checkpoint" in expected:
+                    head = json.loads(expected["checkpoint"]["metadata"]["checkpoint"])
+                    print("Final synthetic outside cursor:", head["sequence"], head["status"],
+                          flush=True)
                 if child.poll() is None:
                     child.terminate()
                     child.wait(timeout=45)

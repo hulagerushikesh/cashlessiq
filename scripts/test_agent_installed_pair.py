@@ -388,7 +388,7 @@ def fixture_checkpoint(identifier, pin, witness, public_record="DUMMY-public-rea
 
 
 def fake_services(leaf, key, events, expected, *, keep_alive=False, request_delay=0):
-    assert 0 <= request_delay <= 0.1
+    assert 0 <= request_delay <= 0.2
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1" if keep_alive else "HTTP/1.0"
 

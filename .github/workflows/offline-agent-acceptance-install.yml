@@ -23,7 +23,7 @@ on:
         description: Synthetic Google HTTPS service delay per request
         type: choice
         default: '0'
-        options: ['0', '20', '50']
+        options: ['0', '20', '50', '100', '200']
 permissions:
   actions: read
   contents: read
@@ -166,7 +166,7 @@ jobs:
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_GCP_BUNDLE_TEST=1 \
-              CIQ_GCP_LATENCY_MS="$CIQ_GCP_LATENCY_MS" \
+              CIQ_GCP_LATENCY_MS="$CIQ_GCP_LATENCY_MS" CIQ_AGENT_PAIR_DIAGNOSTIC="$CIQ_AGENT_PAIR_DIAGNOSTIC" \
               /usr/bin/python3 -B -m scripts.test_agent_gcp_full_bundle "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
