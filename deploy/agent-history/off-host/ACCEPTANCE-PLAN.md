@@ -630,6 +630,33 @@ a distinct synthetic pin. Cost estimate remains US$0.03 for one start per
 existing VM, with the 30-minute STOP backstop and early shutdown. Actual live
 latency and publication remain acceptance gates; no new paid start is authorized.
 
+### Live shared-cursor follow-up, 18 December 2026
+
+The approved detached controller passed the host readiness checks, exact retired
+SQL audit, prior evidence archival, pinned inactive installation, distinct
+synthetic enrollment, exact-object IAM propagation and initial SQL arming. The
+previous retired history and outside denial were preserved. The original source
+unit exited successfully, but the coordinator again exited 125 before the
+expected publication receipt. The new outside cursor advanced from zero to nine
+and was permanently denied with readback. Publication, provider dispatch and
+logical recovery were not verified in this window. The retained journal requires
+review; execution guest cleanup was consequently reported incomplete, although
+the installed runtime and test staging were retired. The independent SQL service
+stopped, ingress was closed, and the original bucket, witness and project IAM
+were restored; the temporary delegator was disabled and stripped. Both VMs were
+verified TERMINATED. Execution ran 295.607 seconds and history 410.864 seconds,
+including their respective shutdown times. Modeled VM/IP usage was approximately
+US$0.00274 before storage, operations, transfer, logs and tax.
+
+The live result does not establish that remote latency caused the refusal. Before
+another publication attempt, preserve the new denied cursor and retained guest
+evidence, obtain the exact failed phase through bounded non-secret diagnostics,
+and reproduce that failure offline with the original runtime deadlines. A new
+live evidence session requires separate owner approval. The earlier broad
+[product CI](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50270328951)
+and [delayed installed rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50270630042)
+both completed successfully; live acceptance remains open.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
