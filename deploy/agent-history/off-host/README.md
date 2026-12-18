@@ -40,6 +40,12 @@ advanced outside head was permanently denied. Both VMs are stopped. The next
 prepared step is read-only capture of the retained SQL history and execution
 journal to locate the failure before further installed-runtime attempts.
 
+That live capture passed. Both the local and independent records remained READY,
+with one host claim and matching denied cursor 11; the original coordinator
+exited before issue. Both hosts are stopped. The evidence directs engineering
+toward the original bounded host's remote-check latency. A later live attempt
+needs fresh independently enrolled authority and another explicit spend approval.
+
 The owner selected a small dedicated GCP history host on 16 December 2026.
 The [concrete setup and cost proposal](GCP-SETUP.md) selects a 1 GiB `e2-micro`,
 10 GiB standard disk, private-only package delivery and a first one-hour setup

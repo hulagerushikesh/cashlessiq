@@ -567,6 +567,27 @@ backstop and separate approval. The next installed invocation requires review
 of this evidence and a fresh independent enrollment design that preserves the
 retired attempt.
 
+### Read-only live diagnostic, 17 December 2026
+
+The separately approved detached evidence session completed with exit status 0.
+Actual execution-disk and independent SQL evidence agreed: one committed host
+claim, a single READY record, local journal still READY, no issue/observation
+record, terminal fencing and consent disabled. The outside denied cursor and
+SQL cursor both equal 11 with the same epoch and no open transaction. The
+prior systemd journal recorded original coordinator exit status 125. This
+locates the failed attempt before issue/dispatch; it does not establish the
+specific internal refusal. The original journal and independent history were
+captured without modification. Both VMs stopped (86.531 and 200.934 seconds,
+approximately US$0.00099 in VM/IP usage before additional charges). The SQL
+listener remained closed and the exact outside denial was unchanged.
+
+The next engineering milestone addresses the gap between the 11 witnessed
+commands in the failed live attempt and the 213-command complete offline
+journey. Preserve the original bounded authority and durable cursor protocol,
+reduce redundant authenticated transport setup and duplicate host checks, and
+measure the full installed journey with deliberately introduced remote latency
+before any new paid test. No recovered READY image can grant fresh authority.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
