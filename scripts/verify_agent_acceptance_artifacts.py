@@ -68,8 +68,16 @@ LATENCY_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "0dcc355733315dfd83fbe0ea277a4b3fb2f5d3b2a82459eff20c2344180cc7f8",
 )
+CURSOR_FIX = ReleasePins(
+    "2ca26d6b8d6a86ad140108669adc1215fbd259e4",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/50269777692",
+    "c74182e9f8595836e329d17ac0218ff6b32acf3a2cbb891ff3fc858fdeca0082",
+    "79649de06af852d41b284bf34889e3a0901e4590f8effb09b972630d5e293849",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "f9b9ad1ae66cc160bd6e215f74ea95b31cf99fb37b6e7981c89181f5e134a5fb",
+)
 RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
-            "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX}
+            "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX}
 
 
 def fixture_release():
