@@ -24,9 +24,10 @@ from scripts.agent_test_pair_units import INSTALL, RUNTIME_PYTHON, run, write
 from scripts.agent_test_tcp_relay import IsolatedRelay
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
-from scripts.verify_agent_acceptance_artifacts import COMPOSED_FIX
+from scripts.verify_agent_acceptance_artifacts import fixture_release
 
 BASE = guest.BASE
+PINS = fixture_release()
 
 
 def sha(raw):
@@ -36,7 +37,7 @@ def sha(raw):
 def stage(record):
     from scripts.package_agent_review import committed_files
 
-    for name, raw in committed_files(COMPOSED_FIX.revision).items():
+    for name, raw in committed_files(PINS.revision).items():
         if name.startswith("apps/api/migrations/") or name in {
             "deploy/agent-controller/scope-capture.sql",
             "deploy/agent-controller/single-call.sql",
@@ -84,7 +85,7 @@ def interrupted_fixture_rehearsal(pin, ready):
     ):
         image = base64.b64decode(receipt["journal_image"], validate=True)
         assert retain_single_call_history(image, pin) == ready["record"].encode()
-        assert receipt["runtime_sha256"] == COMPOSED_FIX.runtime
+        assert receipt["runtime_sha256"] == PINS.runtime
         try:
             interrupted.archive(receipt, "0" * 64)
         except RuntimeError:
@@ -141,7 +142,11 @@ def outer(history, clinical, namespace):
     )
     mount("--bind", outer_hosts, "/etc/hosts")
     events, expected = [], {}
-    server, thread = pair.fake_services(leaf, key, events, expected)
+    delay_ms = int(os.environ.get("CIQ_GCP_LATENCY_MS", "0"))
+    assert delay_ms in (0, 20, 50)
+    server, thread = pair.fake_services(leaf, key, events, expected,
+        keep_alive=True, request_delay=delay_ms / 1000)
+    print(f"PASS: synthetic Google HTTPS service delay {delay_ms} ms per request", flush=True)
     try:
         targets = {
             b"h": ("127.0.0.1", pair.HISTORY_PORT),
@@ -328,7 +333,7 @@ def main():
     staging, record = map(Path, sys.argv[1:])
     assert (
         staging.parent.parent == Path("/var/lib/docker/volumes")
-        and sha(record.read_bytes()) == COMPOSED_FIX.runtime
+        and sha(record.read_bytes()) == PINS.runtime
     )
     assert not BASE.exists() and not INSTALL.exists()
     BASE.mkdir(mode=0o700)

@@ -76,7 +76,13 @@ class SingleCallSupervisor:
     """
 
     def __init__(self, host: PreparedHost):
+        from ciq_api.agent_single_call_host import PreparedSingleCallHost
+
         self._host = host
+        # Only the fixed original implementation establishes fresh admission
+        # inside start/observe_roles. Generic adapters retain the supervisor's
+        # before/after authority checks and original method contract.
+        self._original_host = type(host) is PreparedSingleCallHost
         self._lock, self._used = Lock(), False
         self._owned: list[Role] = []
         self._incarnations: dict[Role, str] = {}
@@ -122,19 +128,38 @@ class SingleCallSupervisor:
         return self._sample()
 
     def _start(self, role):
-        self._check()
+        self._sample() if self._original_host else self._check()
         # Register the role BEFORE start: a lost start ACK can hide a live cgroup.
         self._owned.append(role)
         incarnation = self._host.start(role)
         require(type(incarnation) is str and re.fullmatch(r"[a-f0-9]{32}", incarnation)
                 and incarnation not in self._incarnations.values())
         self._incarnations[role] = incarnation
-        self._check()
+        self._sample() if self._original_host else self._check()
 
     def _observe(self, role, *, before_custody=False):
         self._check()
         observation = self._host.observe(role)
         self._check()
+        return self._validate_observation(role, observation, before_custody=before_custody)
+
+    def _observations(self, roles, *, before_custody=False):
+        if not self._original_host:
+            for role in roles:
+                yield self._observe(role, before_custody=before_custody)
+            return
+        # One fresh host admission brackets the serialized group of original
+        # observations (and its receipt-history poll). Clock/identity checks
+        # and the independent issue/observe commits remain mandatory.
+        selected = tuple(roles)
+        self._sample()
+        observations = self._host.observe_roles(selected)
+        self._sample()
+        require(type(observations) is tuple and len(observations) == len(selected))
+        for role, observation in zip(selected, observations, strict=True):
+            yield self._validate_observation(role, observation, before_custody=before_custody)
+
+    def _validate_observation(self, role, observation, *, before_custody):
         require(type(observation) is Observation
                 and observation.incarnation == self._incarnations[role]
                 and type(observation.running) is bool
@@ -154,9 +179,10 @@ class SingleCallSupervisor:
         deadline = self._sample() + STARTUP_SECONDS
         while True:
             # Earlier peers must remain ready and alive while the next starts.
+            observations = self._observations(self._owned, before_custody=True)
             for previous in self._owned[:-1]:
-                require(self._observe(previous, before_custody=True).stdout == READY[previous])
-            observation = self._observe(role, before_custody=True)
+                require(next(observations).stdout == READY[previous])
+            observation = next(observations)
             require(self._sample() < deadline)
             if observation.stdout == READY[role]:
                 return
@@ -189,11 +215,12 @@ class SingleCallSupervisor:
             for role in ("receipt", "provider"):
                 self._start(role)
                 self._ready(role)
-            for role in ("receipt", "provider"):
-                require(self._observe(role, before_custody=True).stdout == READY[role])
+            peers = ("receipt", "provider")
+            for role, observation in zip(peers, self._observations(peers, before_custody=True), strict=True):
+                require(observation.stdout == READY[role])
             self._start("custody")
             while True:
-                states = [self._observe(role) for role in ROLES]
+                states = list(self._observations(ROLES))
                 if all(not state.running for state in states):
                     self._check()
                     published = True

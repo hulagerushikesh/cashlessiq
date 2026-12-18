@@ -11,6 +11,7 @@ import json
 import os
 import re
 import ssl
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from urllib.parse import quote, urlencode
 from uuid import UUID
@@ -67,15 +68,35 @@ class GCSHistoryWitness:
         context.load_verify_locations(cadata=ca_pem.decode("ascii"))
         self._profile, self._context, self._token = profile, context, access_token
         self._pid, self._fenced = os.getpid(), False
+        self._connection = None
+
+    def _disconnect(self):
+        connection, self._connection = self._connection, None
+        if connection is not None:
+            connection.close()
+
+    def _fence(self):
+        self._fenced = True
+        # A fork must not operate on an inherited original transport.
+        if os.getpid() == self._pid:
+            with suppress(Exception):
+                self._disconnect()
 
     def _request(self, method, path, body=None, content_type=None):
-        connection = None
         try:
             require(os.getpid() == self._pid and not self._fenced)
             token = self._token()
             require(type(token) is str and 16 <= len(token) <= 8192
                     and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token))
-            connection = http.client.HTTPSConnection(HOST, timeout=2, context=self._context)
+            # Reuse only a transport whose previous response was completely
+            # consumed. Every request still gets a fresh OAuth check and makes
+            # a real current-object read or conditional write. A failed or
+            # silently disconnected connection is terminal; no retry/replay.
+            if self._connection is None:
+                self._connection = http.client.HTTPSConnection(HOST, timeout=2, context=self._context)
+            else:
+                require(self._connection.sock is not None)
+            connection = self._connection
             headers = {"Authorization": "Bearer " + token, "Cache-Control": "no-store",
                        "Accept": "application/json", "Accept-Encoding": "identity"}
             if content_type is not None:
@@ -86,7 +107,7 @@ class GCSHistoryWitness:
                     and response.getheader("Content-Type", "").split(";")[0] == "application/json"
                     and response.getheader("Content-Encoding", "identity") == "identity")
             raw = response.read(MAX_REPLY+1)
-            require(len(raw) <= MAX_REPLY)
+            require(len(raw) <= MAX_REPLY and response.isclosed())
             # Reject duplicate JSON keys as well as alternate/extra metadata.
             def pairs(items):
                 answer = {}
@@ -94,15 +115,19 @@ class GCSHistoryWitness:
                     require(key not in answer)
                     answer[key] = value
                 return answer
-            return json.loads(raw, object_pairs_hook=pairs)
+            answer = json.loads(raw, object_pairs_hook=pairs)
+            if response.will_close:
+                # A server-requested close after a complete acknowledged reply
+                # permits a new transport for a subsequent distinct command.
+                self._disconnect()
+            else:
+                require(connection.sock is not None)
+            return answer
         except BaseException as error:
-            self._fenced = True
+            self._fence()
             if not isinstance(error, Exception):
                 raise
             raise ValueError(ERROR) from None
-        finally:
-            if connection is not None:
-                connection.close()  # External manager bounds this call too.
 
     def _answer(self, answer):
         p = self._profile
@@ -132,7 +157,7 @@ class GCSHistoryWitness:
                 {"fields": FIELDS})
             return self._answer(self._request("GET", path))
         except BaseException as error:
-            self._fenced = True
+            self._fence()
             if not isinstance(error, Exception):
                 raise
             raise ValueError(ERROR) from None
@@ -170,7 +195,7 @@ class GCSHistoryWitness:
             require(result.generation != original.generation and result.head == head)
             return result
         except BaseException as error:
-            self._fenced = True
+            self._fence()
             if not isinstance(error, Exception):
                 raise
             raise ValueError(ERROR) from None
@@ -178,5 +203,8 @@ class GCSHistoryWitness:
     def close(self):
         require(os.getpid() == self._pid)
         self._fenced = True
-        self._token = self._context = None
+        try:
+            self._disconnect()  # External manager bounds this call too.
+        finally:
+            self._token = self._context = None
         return False

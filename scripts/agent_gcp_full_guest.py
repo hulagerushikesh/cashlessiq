@@ -51,7 +51,7 @@ from scripts.agent_test_tcp_relay import (
     isolated,
     live_targets,
 )
-from scripts.verify_agent_acceptance_artifacts import COMPOSED_FIX
+from scripts.verify_agent_acceptance_artifacts import COMPOSED_FIX, fixture_release
 
 BASE = Path("/run/ciq-full-live")
 SOURCE = BASE / "source"
@@ -465,7 +465,8 @@ def enrollment(pin, profile, ready_record):
         profile["bucket"], store, digest(pin.canonical().encode()), digest(roots)
     )
     record = RECORD.read_bytes()
-    require(digest(record) == COMPOSED_FIX.runtime)
+    pins = fixture_release() if fixture else COMPOSED_FIX
+    require(digest(record) == pins.runtime)
     runtime = json.loads(record)
     doc = {
         "schema": "ciq-installed-enrollment-v1",
@@ -483,7 +484,7 @@ def enrollment(pin, profile, ready_record):
                 k: runtime[k]
                 for k in ("revision", "wheel_manifest_sha256", "native_manifest_sha256")
             },
-            "record_sha256": COMPOSED_FIX.runtime,
+            "record_sha256": pins.runtime,
         },
         "ready_sha256": digest(ready_record),
     }

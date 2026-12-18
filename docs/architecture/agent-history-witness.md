@@ -80,7 +80,15 @@ Replies are bounded and exact; absent objects and HTTP 412/429/5xx fail closed.
 Provider generations must differ after replacement; they are not monotonic
 counters. The protocol's own sequence/epoch tracks SQL progress instead.
 Each HTTP socket has a 2 s timeout; total callback/DNS/kernel latency still needs
-the accepted outside whole-attempt manager. No real Google API acceptance has run.
+the accepted outside whole-attempt manager. A completely consumed successful
+HTTP reply may leave its original verified TLS connection available for the next
+distinct request. Each request still obtains the current token and reads the
+current object or makes an exact conditional replacement. A server-requested
+close after a complete reply permits a new connection for a subsequent command.
+An incomplete, unexpectedly disconnected or failed transport fences its owner
+with no replay. No object head or authority answer is cached. The bounded live
+diagnostic confirmed the retired SQL and outside cursor agreed after failure
+before issue. Live publication acceptance remains pending.
 
 Cloud Storage documents [strongly consistent current reads](https://docs.cloud.google.com/storage/docs/consistency)
 and [generation-match preconditions](https://docs.cloud.google.com/storage/docs/request-preconditions).

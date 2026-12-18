@@ -20,7 +20,7 @@ from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
-from time import time
+from time import sleep, time
 from urllib.parse import quote, urlencode
 from uuid import uuid4
 
@@ -387,12 +387,22 @@ def fixture_checkpoint(identifier, pin, witness, public_record="DUMMY-public-rea
     }
 
 
-def fake_services(leaf, key, events, expected):
+def fake_services(leaf, key, events, expected, *, keep_alive=False, request_delay=0):
+    assert 0 <= request_delay <= 0.1
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1" if keep_alive else "HTTP/1.0"
+
+        def setup(self):
+            super().setup()
+            if keep_alive:
+                self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
         def log_message(self, *args):
             pass
 
         def do_POST(self):
+            if request_delay:
+                sleep(request_delay)
             length = int(self.headers.get("Content-Length", "0"))
             if self.headers.get("Host") == GCS_HOST:
                 self.update_witness(length)
@@ -489,6 +499,8 @@ def fake_services(leaf, key, events, expected):
             self.reply(200, saved)
 
         def do_GET(self):
+            if request_delay:
+                sleep(request_delay)
             if (
                 self.headers.get("Host") == GCS_HOST
                 and self.path == expected["object"]

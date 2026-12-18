@@ -39,7 +39,8 @@ def setup(monkeypatch):
     witness = m.GCSHistoryWitness(profile, ca_pem=ca, access_token=token)
     head = WitnessHead(profile.store_id, profile.pin_sha256, 0, "c"*64, "d"*64)
     s = SimpleNamespace(witness=witness, profile=profile, ca=ca, token=token, head=head,
-                        status=200, raw=None, content_type="application/json", encoding="identity")
+                        status=200, raw=None, content_type="application/json", encoding="identity",
+                        will_close=True, complete=True)
     def metadata(head, generation=1):
         return {"bucket": profile.bucket, "name": profile.key, "generation": str(generation),
                 "metageneration": "1",
@@ -51,7 +52,8 @@ def setup(monkeypatch):
         raw = s.raw if s.raw is not None else json.dumps(s.answer).encode()
         return raw[:limit]
     def response():
-        return SimpleNamespace(status=s.status, read=read, getheader=lambda key, default=None:
+        return SimpleNamespace(status=s.status, read=read, will_close=s.will_close,
+            isclosed=lambda: s.complete, getheader=lambda key, default=None:
             {"Content-Type": s.content_type, "Content-Encoding": s.encoding}.get(key, default))
     connection = Mock(getresponse=response)
     s.connection = connection
@@ -93,6 +95,53 @@ def test_conditional_multipart_post_exact_metadata_and_generation(setup):
     assert kwargs["headers"]["Content-Type"].startswith("multipart/related; boundary=ciq-witness-")
     assert b'"cacheControl":"no-store"' in kwargs["body"]
     assert len(kwargs["body"]) < 4096
+
+
+def test_completed_keepalive_reuses_only_transport_with_fresh_token_and_cas(setup):
+    s = setup
+    s.will_close = False
+    original = s.witness.read()
+    pending = replace(s.head, status="pending", reservation="e"*64)
+    s.token.return_value = "second-fresh-token-1234"
+    s.answer = s.metadata(pending, 2)
+    assert s.witness.replace(original, pending) == VersionedWitnessHead(2, pending)
+    assert s.factory.call_count == 1 and s.token.call_count == 2
+    assert s.connection.request.call_args.kwargs["headers"]["Authorization"] == "Bearer second-fresh-token-1234"
+    assert parse_qs(urlsplit(s.connection.request.call_args.args[1]).query)["ifGenerationMatch"] == ["1"]
+    s.connection.close.assert_not_called()
+    assert s.witness.close() is False
+    s.connection.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("fault", ["lost-ack", "incomplete", "disconnected"])
+def test_reused_connection_failure_fences_without_reconnect_or_replay(setup, fault):
+    s = setup
+    s.will_close = False
+    original = s.witness.read()
+    pending = replace(s.head, status="pending", reservation="e"*64)
+    s.answer = s.metadata(pending, 2)
+    if fault == "lost-ack":
+        s.connection.getresponse = Mock(side_effect=OSError("PRIVATE lost response"))
+    elif fault == "incomplete":
+        s.complete = False
+    else:
+        s.connection.sock = None
+    with pytest.raises(ValueError, match=m.ERROR):
+        s.witness.replace(original, pending)
+    with pytest.raises(ValueError, match=m.ERROR):
+        s.witness.read()
+    assert s.factory.call_count == 1
+    assert s.connection.request.call_count == (1 if fault == "disconnected" else 2)
+    s.connection.close.assert_called_once_with()
+
+
+def test_acknowledged_server_close_permits_new_transport_for_distinct_request(setup):
+    s = setup
+    upstream = s.witness.read()
+    pending = replace(s.head, status="pending", reservation="e"*64)
+    s.answer = s.metadata(pending, 2)
+    assert s.witness.replace(upstream, pending).generation == 2
+    assert s.factory.call_count == 2 and s.connection.close.call_count == 2
 
 
 @pytest.mark.parametrize("status", [301, 302, 401, 403, 404, 408, 412, 429, 500, 503])

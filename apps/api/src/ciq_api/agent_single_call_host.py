@@ -133,20 +133,29 @@ class PreparedSingleCallHost:
             raise ValueError(ERROR) from None
 
     def observe(self, role: Role):
+        return self.observe_roles((role,))[0]
+
+    def observe_roles(self, roles: tuple[Role, ...]):
+        """Read original peer state in one freshly admitted, serialized sample."""
         try:
-            require(type(role) is str and role in self._owners and self.check())
+            require(type(roles) is tuple and 0 < len(roles) <= len(ROLES)
+                    and all(type(role) is str and role in self._owners for role in roles)
+                    and len(set(roles)) == len(roles) and self.check())
             if self._receipt_history is not None:
                 # Serialized with every host/authority call. Receipt blocks on
                 # this independent COMMIT before allowing custody/provider I/O.
                 self._receipt_history.poll(self._owners.get("receipt"))
-            value = self._owners[role].observe()
+            values = tuple(self._owners[role].observe() for role in roles)
             require(self.check())
             # A zero-exit waiter remains pending until both EOFs and original
             # group emptiness. A nonzero exit is never disguised as pending.
-            running = value.waiter.running or (value.waiter.exit_code == 0 and not value.completed)
-            return Observation(value.incarnation, running,
-                               None if running else value.waiter.exit_code,
-                               value.output.stdout, value.output.stderr)
+            observations = []
+            for value in values:
+                running = value.waiter.running or (value.waiter.exit_code == 0 and not value.completed)
+                observations.append(Observation(value.incarnation, running,
+                                                None if running else value.waiter.exit_code,
+                                                value.output.stdout, value.output.stderr))
+            return tuple(observations)
         except BaseException as error:
             self._fenced = True
             if not isinstance(error, Exception):

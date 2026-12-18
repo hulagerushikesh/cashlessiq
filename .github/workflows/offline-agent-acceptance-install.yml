@@ -19,6 +19,11 @@ on:
         description: Rehearse the staged live guest and its isolated relay protocol
         type: boolean
         default: false
+      gcp_latency_ms:
+        description: Synthetic Google HTTPS service delay per request
+        type: choice
+        default: '0'
+        options: ['0', '20', '50']
 permissions:
   actions: read
   contents: read
@@ -31,6 +36,7 @@ jobs:
       CIQ_AGENT_PAIR_DIAGNOSTIC: ${{ inputs.diagnostic && '1' || '0' }}
       CIQ_AGENT_STAGED_CLINICAL: ${{ inputs.staged_clinical && '1' || '0' }}
       CIQ_GCP_BUNDLE_TEST: ${{ inputs.gcp_bundle && '1' || '0' }}
+      CIQ_GCP_LATENCY_MS: ${{ inputs.gcp_latency_ms }}
       PACKAGE_RUN: ${{ inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
       PACKAGE_REVISION: ${{ inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
@@ -158,8 +164,9 @@ jobs:
           if test "$CIQ_GCP_BUNDLE_TEST" = 1; then
             test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-              RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE=composed-fix \
+              RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_GCP_BUNDLE_TEST=1 \
+              CIQ_GCP_LATENCY_MS="$CIQ_GCP_LATENCY_MS" \
               /usr/bin/python3 -B -m scripts.test_agent_gcp_full_bundle "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi

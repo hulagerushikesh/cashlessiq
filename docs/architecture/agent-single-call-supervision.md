@@ -19,6 +19,17 @@ override that decision. Recovery discovered after allocating a waiter is checked
 before its original START gate. Detection cannot retract a previously admitted
 provider call; original cleanup and fully held accounting remain necessary.
 
+For the fixed original host implementation, a role start already performs its
+own fresh authority checks, including immediately before and after START. The
+supervisor samples its clocks around that call without issuing duplicate
+remote checks. Each observation group takes a fresh admission, polls the
+independent receipt-history bridge, reads its original role snapshots and
+checks authority again before returning any observation. This replaces repeated
+external samples around individual read-only snapshots of the same peers. The
+generic prepared-host interface retains its original checks. Individual member
+identity, output, readiness, clocks, process bounds and cleanup are still checked;
+the independent issue/observe transaction envelopes remain unchanged.
+
 Only the creator process may use this session. It retains each successfully
 transferred owner before acquiring the next. Failure/cancellation attempts every
 transferred cleanup in reverse: host roles, private input handles, original

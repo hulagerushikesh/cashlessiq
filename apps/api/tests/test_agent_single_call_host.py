@@ -92,12 +92,37 @@ def test_shared_host_completes_supervisor_then_permanently_refuses_new_coordinat
     assert [event[1] for event in s.events if event[0] == "authorize"] == list(ROLES)
     assert [event[1] for event in s.events if event[0] == "stop"] == list(reversed(ROLES))
     assert s.allocator.allocate.call_count == 3
+    # Deterministically ready peers require one admitted observation per group,
+    # and the original start method already brackets its allocation and gate.
+    assert s.authority.admit.call_count == 28
     for call in s.authority.admit.call_args_list:
         assert call.args == (s.pin,)
     assert SingleCallSupervisor(s.host).run() == SupervisionResult("unavailable", True)
     assert s.allocator.allocate.call_count == 3
     assert s.host.close() and all(owner.closed for owner in s.owners.values())
     assert not s.host.close() and not s.host.check()
+
+
+def test_original_peer_group_has_fresh_brackets_and_terminal_revocation(setup):
+    s = setup
+    s.host.start("receipt")
+    s.host.start("provider")
+    s.authority.admit.reset_mock()
+    values = s.host.observe_roles(("receipt", "provider"))
+    assert tuple(value.stdout for value in values) == (READY["receipt"], READY["provider"])
+    assert s.authority.admit.call_count == 2
+
+    original = s.owners["receipt"].observe
+    def revoke_during_observation():
+        value = original()
+        s.authority.admit.return_value = "denied"
+        return value
+    s.owners["receipt"].observe = revoke_during_observation
+    with pytest.raises(ValueError, match=m.ERROR):
+        s.host.observe_roles(("receipt", "provider"))
+    s.authority.admit.return_value = "fresh"
+    assert not s.host.check()
+    assert s.host.close()
 
 
 @pytest.mark.parametrize("mode", ["recovery", "denied", True, 1, None, "fresh "])
