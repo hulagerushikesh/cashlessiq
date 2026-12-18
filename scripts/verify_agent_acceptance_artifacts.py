@@ -76,8 +76,17 @@ CURSOR_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "f9b9ad1ae66cc160bd6e215f74ea95b31cf99fb37b6e7981c89181f5e134a5fb",
 )
+BRACKET_FIX = ReleasePins(
+    "9925fd12b6e3b757e3c60036c1862d21e993b542",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/50291093866",
+    "502e68946692a4313f2aa1ac9dce6ed26dd25b26beba79861c96781571c3c736",
+    "f4f7b2fc0a787e7c372640da241aa705d4c156544dc4f19e0c0979143a7c8a87",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "51e9ed3aee66120c1a3392bf7f5dc85c40f66f657b2eff3a25c3fa0338118078",
+)
 RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
-            "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX}
+            "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX,
+            "bracket-fix": BRACKET_FIX}
 
 
 def fixture_release():

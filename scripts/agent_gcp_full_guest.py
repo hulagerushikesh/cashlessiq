@@ -471,7 +471,7 @@ def enrollment(pin, profile, ready_record):
         pins = fixture_release()
     elif (BASE / "runtime-release").is_file():
         release = (BASE / "runtime-release").read_text().strip()
-        require(release in {"composed-fix", "latency-fix", "cursor-fix"})
+        require(release in {"composed-fix", "latency-fix", "cursor-fix", "bracket-fix"})
         pins = RELEASES[release]
     else:
         pins = COMPOSED_FIX
