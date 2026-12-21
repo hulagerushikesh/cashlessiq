@@ -657,6 +657,33 @@ live evidence session requires separate owner approval. The earlier broad
 and [delayed installed rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50270630042)
 both completed successfully; live acceptance remains open.
 
+### Offline coordinator diagnosis and next evidence window, 18 December 2026
+
+The installed coordinator at 200 ms of synthetic outside request delay refused
+at the original supervisor's maximum sample gap during peer observation in the
+[diagnostic rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50291527419).
+The original live exit 125 remains unclassified because that run did not retain
+the first refusal site. A bounded diagnostic now emits only the original source
+coordinate from the coordinator journal after cleanup. The authority path now
+holds one witnessed SQL consent bracket over each local proof and samples at
+existing original admission and bridge checkpoints. Its SQL lock behavior and
+failure paths passed targeted tests, and the
+[product CI](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50292131321)
+passed. The original fixed deadlines were preserved.
+
+The [100 ms installed rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50292572236)
+passed publication, denied recovery, SQL retirement and a distinct follow-up
+enrollment; its final outside cursor was 65 denied. The
+[200 ms installed rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50292573530)
+finished the coordinator, but the source exited 125 near the fixed 38-second
+journey bound, leaving cursor 63 ready. Thus these fixtures establish a working
+100 ms case and a separate 200 ms source timing limit; neither measures the
+actual live network delay. The next paid step is a prepared read-only capture of
+the latest retained SQL, systemd and denied outside evidence. It requires fresh
+owner approval for its estimated US$0.01 window and stops both existing VMs as
+soon as capture finishes, with a 30-minute maximum per VM. Do not retry a live
+publication until that evidence identifies the original refusal phase.
+
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
 native journey's source/worker substitutions cannot establish that acceptance.
