@@ -66,9 +66,11 @@ def test_actual_installed_selector_reads_private_material_after_commit_then_clos
     assert s.coordinator.run() == SupervisionResult("published", True)
     assert s.events[:3] == ["boundary", "enrollment", "connect-operator"]
     assert s.events.index("sql-commit-host") < s.events.index("private-material")
+    assert s.events.index("private-material") < s.events.index("close-handoff")
+    assert s.events.index("close-handoff") < s.events.index("local-prepare")
     assert s.local_prepare.call_args.kwargs["custody"] is s.custody
     assert s.local_prepare.call_args.kwargs["record"] == s.enrollment.record
-    assert s.events[-4:] == ["close-backend", "close-handoff", "close-enrollment", "close-boundary"]
+    assert s.events[-3:] == ["close-backend", "close-enrollment", "close-boundary"]
     assert s.launcher.close() is False
     assert (
         s.enrollment.close.call_count

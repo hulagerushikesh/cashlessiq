@@ -50,6 +50,10 @@ class InstalledLauncher:
 
             custody = SingleCallPlan.model_validate_json(json.dumps(raw["custody"]))
             require(custody.pin == enrollment.pin)
+            # The source waits for EOF after the final validated handoff. Close
+            # before the slower publication path, within its original unit bound.
+            handoff.close()
+            self._owners.remove(handoff)
             return {
                 "custody": custody,
                 "token": SecretStr(raw["provider_token"]),
