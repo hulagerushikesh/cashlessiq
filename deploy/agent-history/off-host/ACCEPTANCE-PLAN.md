@@ -678,11 +678,21 @@ enrollment; its final outside cursor was 65 denied. The
 finished the coordinator, but the source exited 125 near the fixed 38-second
 journey bound, leaving cursor 63 ready. Thus these fixtures establish a working
 100 ms case and a separate 200 ms source timing limit; neither measures the
-actual live network delay. The next paid step is a prepared read-only capture of
-the latest retained SQL, systemd and denied outside evidence. It requires fresh
-owner approval for its estimated US$0.01 window and stops both existing VMs as
-soon as capture finishes, with a 30-minute maximum per VM. Do not retry a live
-publication until that evidence identifies the original refusal phase.
+actual live network delay. A read-only capture of retained SQL, systemd and
+denied outside evidence was prepared before another publication attempt.
+
+The owner approved that read-only capture on 22 December 2026. It completed
+without a publication attempt. The retained SQL chain contains only `ready`;
+the host claim is present, consent is off, the local journal is `ready` and
+quarantined, and the SQL and outside denied cursors agree at sequence 9. The
+previous systemd lifecycle shows the source exited successfully and the
+coordinator exited 125, but the bounded journal categories contain no original
+refusal coordinate. This narrows the failure to coordinator work before issuance;
+it does not establish its exact cause. The execution VM ran 95.499 seconds and
+the history VM 213.283 seconds. Both were verified TERMINATED with ingress
+disabled and the outside denial unchanged. The next work is an offline pinned
+successor journey that captures the first refusal site and stays within the
+original source and coordinator deadlines. Another paid test needs new approval.
 
 Before a later paid runtime session, finish and pass a disposable fixture that
 uses the **four pinned successor artifacts and two fixed entries**. The old
