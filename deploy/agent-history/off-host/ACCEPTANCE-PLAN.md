@@ -816,3 +816,24 @@ outside denial, current daily ledger, unique expiring IAM delegator, and an
 offline controller rehearsal. Then request a fresh owner-approved cost/window
 for the first on-host installed journey. No paid start is authorized by this
 readiness result.
+
+The offline successor-state sealer now verifies the exact pinned release and
+the previous private bundle, then reconciles the latest captured SQL attempt,
+one retained READY record, execution journal, denied outside head and stopped
+session receipt. It emits an ignored, private input set plus a digest manifest:
+
+```sh
+python3 -m scripts.prepare_agent_successor_state \
+  --artifacts /tmp/ciq-pin-9c624f4 \
+  --previous output/agent-auth-live/20261218-followup-preparation \
+  --evidence output/agent-auth-live/20261218-followup-evidence \
+  --output output/agent-auth-live/20261222-successor-state
+```
+
+This sealed state records SQL and outside sequence 9, with the previous
+attempt fenced, consent disabled and its local READY journal quarantined.
+The previous live coordinator exit 125 remains unexplained. The sealed state
+is an input to a new controller, not a runnable paid-test bundle or proof of
+installed acceptance. The controller still needs current receipt reconciliation,
+fresh scoped IAM, exact release installation, detached STOP supervision and
+an offline rehearsal before spend approval is sought.
