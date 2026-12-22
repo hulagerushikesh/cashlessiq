@@ -837,9 +837,9 @@ python3 -m scripts.prepare_agent_successor_bundle \
   --artifacts /tmp/ciq-pin-9c624f4 \
   --previous output/agent-auth-live/20261218-followup-preparation \
   --sealed output/agent-auth-live/20261222-successor-state \
-  --output output/agent-auth-live/20261222-successor-preparation
+  --output output/agent-auth-live/20261222-successor-preparation-v2
 python3 -m scripts.check_agent_successor_bundle \
-  --bundle output/agent-auth-live/20261222-successor-preparation
+  --bundle output/agent-auth-live/20261222-successor-preparation-v2
 ```
 
 The stage verifies the prior and sealed receipts, pins the runtime to
@@ -851,3 +851,9 @@ or unexpected retained outside heads. It sends no cloud requests. The previous
 live coordinator exit 125 remains unexplained. Fresh scoped IAM, exact release
 installation, detached STOP supervision and the full native journey still need
 on-host acceptance; no paid start or live acceptance is claimed here.
+
+The first successor bundle was superseded before use: its staged history SQL
+was generated through the prior controller's older operator helper. The offline
+checker now recomputes the expected retired SQL and checks the exact guest
+transfer archives. The corrected `-v2` bundle passes; only that bundle should
+be used for the next approved test.
