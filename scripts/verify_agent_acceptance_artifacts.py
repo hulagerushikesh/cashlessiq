@@ -92,9 +92,18 @@ CHECKPOINT_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "de8f8be390e3a25461e6aff56cacd5e75f40ae7c31075735784f29a7d7a18192",
 )
+SOURCE_CLOSE_FIX = ReleasePins(
+    "9c624f486c7cdf2cb379676e7df8740c9b8411ad",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/50878125026",
+    "f3e5ad20d33a124599106c28cbb9ecf391dbf0a82f672849bd4dcb2db46fa028",
+    "e6d9a597a54d28ce041346ca06735be063ad226ca5590ae2806e017b622ead8f",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "06bc1cbd81b6921ad7d1132b15a14cb61fe1d918105be9b6e163e629489e5396",
+)
 RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
             "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX,
-            "bracket-fix": BRACKET_FIX, "checkpoint-fix": CHECKPOINT_FIX}
+            "bracket-fix": BRACKET_FIX, "checkpoint-fix": CHECKPOINT_FIX,
+            "source-close-fix": SOURCE_CLOSE_FIX}
 
 
 def fixture_release():

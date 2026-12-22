@@ -30,7 +30,7 @@ install)
     release=composed-fix
     if test -f "$base/runtime-release"; then
         read -r release < "$base/runtime-release"
-        [[ "$release" == composed-fix || "$release" == latency-fix || "$release" == cursor-fix || "$release" == bracket-fix || "$release" == checkpoint-fix ]]
+        [[ "$release" == composed-fix || "$release" == latency-fix || "$release" == cursor-fix || "$release" == bracket-fix || "$release" == checkpoint-fix || "$release" == source-close-fix ]]
     fi
     phase=runtime-absence
     trap 'echo "FAIL: execution install phase $phase"' ERR
