@@ -706,6 +706,14 @@ at sequence 63 denied. This resolves the reproduced source timeout without
 changing the source's 30-second read or either original 38-second unit bound.
 It does not retrospectively identify the earlier live coordinator exit 125 or
 establish actual GCP latency or physical restore acceptance.
+The same pinned release then passed the
+[installed fault suite](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50980295430):
+missing witness, wrong expiry, wrong invocation and rejected material; normal
+publication; issue-ACK and observe-ACK loss; independent final receipt readback;
+and denied new entries after outside denial and synthetic product-DB restore.
+Each scenario retired both original units and the handoff socket. These are
+disposable offline results. The package artifacts have one-day CI retention;
+verify and republish the same pinned revision before a later host installation.
 
 The disposable fixture above used the **four pinned successor artifacts and two
 fixed entries**. A later paid runtime session must independently verify these
