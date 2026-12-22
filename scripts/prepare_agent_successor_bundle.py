@@ -135,9 +135,9 @@ def prepare(artifacts, previous, sealed, output):
     stage_run = subprocess.run([os.sys.executable, "-B", str(output / "stage.py")],
                                capture_output=True, text=True, timeout=180,
                                env={**os.environ, "PYTHONPATH": os.pathsep.join((
-                                   str(previous / "operator-source"),
                                    str(Path(__file__).resolve().parents[1]),
-                                   str(Path(__file__).resolve().parents[1] / "apps/api/src")))})
+                                   str(Path(__file__).resolve().parents[1] / "apps/api/src"),
+                                   str(previous / "operator-source")))})
     require(stage_run.returncode == 0,
             "private successor staging failed: " + stage_run.stderr[-1200:])
     staged = json.loads((output / "bundle-receipt.json").read_text())

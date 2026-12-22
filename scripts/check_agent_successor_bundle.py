@@ -4,8 +4,10 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import tarfile
 from pathlib import Path
 
+from scripts import prepare_agent_history_alignment as alignment
 from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX
 
 
@@ -23,6 +25,26 @@ def check(bundle: Path) -> None:
     assert spec is not None and spec.loader is not None
     controller = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(controller)
+
+    # Check the bytes that will actually be transferred to the guests, not
+    # just the outer tarball hashes recorded by the staging script.
+    with tarfile.open(bundle / "execution.tgz", "r:gz") as archive:
+        assert archive.extractfile("runtime-release").read() == b"source-close-fix\n"
+        assert archive.extractfile("app.sh") is not None
+    with tarfile.open(bundle / "history.tgz", "r:gz") as archive:
+        actual_sql = archive.extractfile("retired-evidence.sql").read()
+        assert archive.extractfile("history.sh") is not None
+    prior = json.loads((bundle / "interrupted-input.json").read_text())
+    pin = controller.history_sql.selection(prior["ready"], prior["approval_sha256"])
+    identity = json.loads((controller.FIRST / "host-acceptance-private.json").read_text())
+    origin = alignment.receipt(identity)
+    expected_sql = controller.history_sql.retired_evidence_sql(
+        pin,
+        controller.PROFILE["identity"]["installation"]["store_id"],
+        int(origin["installation"]["database_oid"]),
+        origin["database_system_identifier"],
+    ).encode()
+    assert actual_sql == expected_sql
 
     def no_cloud(*args, **kwargs):
         raise AssertionError("unexpected cloud command")
@@ -75,7 +97,15 @@ def check(bundle: Path) -> None:
         assert str(error) == "retired outside head changed"
     else:
         raise AssertionError("changed retained witness was accepted")
-    print("PASS: bundle hashes, approval gate, daily ledger, and denied-head inventory")
+    items[2] = retained
+    items[1] = {**older, "generation": "999999999"}
+    try:
+        controller.empty_or_denied("offline")
+    except RuntimeError as error:
+        assert str(error) == "older retired outside head changed"
+    else:
+        raise AssertionError("changed older witness was accepted")
+    print("PASS: transfer bytes, approval gate, daily ledger, and denied-head inventory")
 
 
 def main() -> None:
