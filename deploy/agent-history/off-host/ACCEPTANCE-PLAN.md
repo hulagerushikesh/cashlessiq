@@ -694,10 +694,22 @@ disabled and the outside denial unchanged. The next work is an offline pinned
 successor journey that captures the first refusal site and stays within the
 original source and coordinator deadlines. Another paid test needs new approval.
 
-Before a later paid runtime session, finish and pass a disposable fixture that
-uses the **four pinned successor artifacts and two fixed entries**. The old
-native journey's source/worker substitutions cannot establish that acceptance.
-Required fixture preparation is explicit:
+The subsequent disposable 200 ms diagnostic identified a separate source-side
+timeout: the source waited for EOF on the handoff socket until its 30-second
+read timed out, while the coordinator continued the longer publication path.
+The installed coordinator now closes the original handoff immediately after
+validating the final private material. The independently pinned `source-close-fix`
+package passed the [200 ms staged two-entry journey](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50979609492):
+publication, outside denial, synthetic product-DB restore, denied recovery,
+SQL retirement and a distinct follow-up enrollment. The outside cursor ended
+at sequence 63 denied. This resolves the reproduced source timeout without
+changing the source's 30-second read or either original 38-second unit bound.
+It does not retrospectively identify the earlier live coordinator exit 125 or
+establish actual GCP latency or physical restore acceptance.
+
+The disposable fixture above used the **four pinned successor artifacts and two
+fixed entries**. A later paid runtime session must independently verify these
+requirements on the target hosts:
 
 - A fresh synthetic clinical database/capability schema on the execution host,
   outside the existing app database; reviewed fictional request/capture and all

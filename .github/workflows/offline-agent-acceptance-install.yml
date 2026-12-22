@@ -140,7 +140,7 @@ jobs:
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
-          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = journal-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix; }; then
+          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = journal-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = source-close-fix; }; then
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
               CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
@@ -150,7 +150,7 @@ jobs:
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
-          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix && test "$CIQ_AGENT_PAIR_DIAGNOSTIC" = 0; then
+          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = source-close-fix; } && test "$CIQ_AGENT_PAIR_DIAGNOSTIC" = 0; then
             for fault in issue-ack observe-ack; do
               sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
                 RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" \
