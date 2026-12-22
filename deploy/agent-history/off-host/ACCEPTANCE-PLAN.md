@@ -791,3 +791,28 @@ Sources: [VM rates](https://cloud.google.com/products/compute/pricing/general-pu
 [IPv4/network](https://cloud.google.com/vpc/network-pricing),
 [persistent disks](https://cloud.google.com/compute/disks-image-pricing),
 [GCS storage/operations](https://cloud.google.com/storage/pricing).
+
+## 22 December 2026 successor host readiness
+
+The saved `source-close-fix` artifact set independently verifies against its
+revision and manifest pins. The read-only `scripts.check_agent_gcp_window` gate
+also confirms the existing `e2-small` and `e2-micro` instances are TERMINATED,
+their 30-minute automatic STOP backstops and identities are unchanged, the
+history SQL firewall is disabled, and the last GCE start/stop timestamps match
+the follow-up evidence session receipt. This check does not start a VM or
+authorize a paid run. Re-run it immediately before any future approval:
+
+```sh
+python3 -m scripts.check_agent_gcp_window \
+  --artifacts /tmp/ciq-pin-9c624f4 \
+  --last-session output/agent-auth-live/20261218-followup-evidence/session-result.json
+```
+
+The old private operator bundle cannot be reused as a successor test controller:
+it embeds the earlier `cursor-fix` release, the prior session ledger, and the
+retired evidence state before the 18 December capture. Prepare a fresh sealed
+bundle with the verified `source-close-fix` artifacts, current retired SQL and
+outside denial, current daily ledger, unique expiring IAM delegator, and an
+offline controller rehearsal. Then request a fresh owner-approved cost/window
+for the first on-host installed journey. No paid start is authorized by this
+readiness result.
