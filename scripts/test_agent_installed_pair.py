@@ -47,7 +47,7 @@ from scripts.agent_test_pair_units import (
 from scripts.test_agent_receipt_peer import docker, interrupted
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
-from scripts.verify_agent_acceptance_artifacts import fixture_release
+from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX, fixture_release
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = ("writer", "recovery", "host")
@@ -904,7 +904,12 @@ def scenario(
             "missing-witness": ["iam", "witness-missing"],
             "material-refused": [
                 "iam",
-                *(["witness-read", "witness-pending", "witness-ready"] * 2),
+                *(
+                    ["witness-read", "witness-pending", "witness-ready",
+                     "witness-pending", "witness-ready"]
+                    if PINS == SOURCE_CLOSE_FIX else
+                    ["witness-read", "witness-pending", "witness-ready"] * 2
+                ),
             ],
         }.get(mode, [])
         actual_events = events[offset:]
@@ -913,9 +918,15 @@ def scenario(
             assert actual_events.count("provider-post") == actual_events.count("provider-tls") == 1
             assert not any(event.startswith("unexpected") for event in actual_events)
             history_events = [event for event in actual_events[1:] if event.startswith("witness-")]
-            assert history_events == ["witness-read", "witness-pending", "witness-ready"] * (
-                len(history_events) // 3
-            )
+            if PINS == SOURCE_CLOSE_FIX:
+                assert history_events[0] == "witness-read"
+                assert history_events[1:] == ["witness-pending", "witness-ready"] * (
+                    (len(history_events) - 1) // 2
+                )
+            else:
+                assert history_events == ["witness-read", "witness-pending", "witness-ready"] * (
+                    len(history_events) // 3
+                )
         elif mode == "recovery":
             assert actual_events == ["iam", "witness-read"]
         elif mode in {"issue-ack", "observe-ack"}:
