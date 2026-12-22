@@ -810,12 +810,10 @@ python3 -m scripts.check_agent_gcp_window \
 
 The old private operator bundle cannot be reused as a successor test controller:
 it embeds the earlier `cursor-fix` release, the prior session ledger, and the
-retired evidence state before the 18 December capture. Prepare a fresh sealed
-bundle with the verified `source-close-fix` artifacts, current retired SQL and
-outside denial, current daily ledger, unique expiring IAM delegator, and an
-offline controller rehearsal. Then request a fresh owner-approved cost/window
-for the first on-host installed journey. No paid start is authorized by this
-readiness result.
+retired evidence state before the 18 December capture. The successor bundle now
+uses the verified `source-close-fix` artifacts, current retired SQL and outside
+denial, current daily ledger, and a unique expiring IAM delegator. A fresh
+owner-approved cost/window is required for the first on-host installed journey.
 
 The offline successor-state sealer now verifies the exact pinned release and
 the previous private bundle, then reconciles the latest captured SQL attempt,
@@ -832,8 +830,24 @@ python3 -m scripts.prepare_agent_successor_state \
 
 This sealed state records SQL and outside sequence 9, with the previous
 attempt fenced, consent disabled and its local READY journal quarantined.
-The previous live coordinator exit 125 remains unexplained. The sealed state
-is an input to a new controller, not a runnable paid-test bundle or proof of
-installed acceptance. The controller still needs current receipt reconciliation,
-fresh scoped IAM, exact release installation, detached STOP supervision and
-an offline rehearsal before spend approval is sought.
+The private successor controller can be staged and rehearsed offline:
+
+```sh
+python3 -m scripts.prepare_agent_successor_bundle \
+  --artifacts /tmp/ciq-pin-9c624f4 \
+  --previous output/agent-auth-live/20261218-followup-preparation \
+  --sealed output/agent-auth-live/20261222-successor-state \
+  --output output/agent-auth-live/20261222-successor-preparation
+python3 -m scripts.check_agent_successor_bundle \
+  --bundle output/agent-auth-live/20261222-successor-preparation
+```
+
+The stage verifies the prior and sealed receipts, pins the runtime to
+`source-close-fix`, regenerates retired SQL from the latest captured READY
+record, and leaves no approval or start intent. The offline check verifies
+bundle hashes, rejects a start without today's explicit approval, reconciles
+the two stopped VM timestamps against the session ledger, and refuses changed
+or unexpected retained outside heads. It sends no cloud requests. The previous
+live coordinator exit 125 remains unexplained. Fresh scoped IAM, exact release
+installation, detached STOP supervision and the full native journey still need
+on-host acceptance; no paid start or live acceptance is claimed here.
