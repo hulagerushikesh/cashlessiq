@@ -101,6 +101,12 @@ window; the quick-tunnel steps below remain the original first-run procedure.
    secrets. The runtime check resolves all four Compose files and refuses a
    tag, a wrong project, an exposed backend port or a non-loopback gateway.
    `up` uses `--no-build` and pulls the exact accepted API/web digests.
+   On a later start of the same VM with the same accepted digests already cached,
+   `python3 -m scripts.gcp_preview_runtime up --cached-images` checks both exact
+   digest references locally before using Compose `--pull never`. It fails
+   before starting containers if either is missing. This avoids depending on
+   an expired registry login for an unchanged build; new digests still require
+   an approved build and a working registry pull.
 5. Confirm that `curl -s -o /dev/null -w '%{http_code}'
    http://127.0.0.1:3080/login` returns `401` on the VM. Download a pinned
    Linux amd64 `cloudflared` from its [official release](https://github.com/cloudflare/cloudflared/releases/tag/2026.10.5),

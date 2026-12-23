@@ -101,6 +101,22 @@ def compose_environment(values: dict[str, str]) -> dict[str, str]:
     return env
 
 
+def require_cached_images(values: dict[str, str], environment: dict[str, str]) -> None:
+    """Fail before starting Compose if either approved digest is absent locally."""
+    for key in IMAGE_KEYS:
+        image = values[key]
+        result = subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode or not re.fullmatch(r"sha256:[0-9a-f]{64}", result.stdout.strip()):
+            raise ValueError(f"Approved image digest is not cached locally: {key}")
+
+
 def check() -> dict[str, str]:
     values = validate()
     env = compose_environment(values)
@@ -165,7 +181,12 @@ def main() -> None:
     parser.add_argument("--api-image")
     parser.add_argument("--web-image")
     parser.add_argument("--replace", action="store_true")
+    parser.add_argument(
+        "--cached-images", action="store_true", help="For up: use pinned local images"
+    )
     args = parser.parse_args()
+    if args.cached_images and args.action != "up":
+        parser.error("--cached-images applies only to up")
     if args.action == "set-images":
         if not args.api_image or not args.web_image:
             parser.error("set-images requires --api-image and --web-image")
@@ -175,7 +196,16 @@ def main() -> None:
     else:
         if args.action == "up":
             environment = check()
-            operation = ("up", "--no-build", "--pull", "always", "--detach", "--wait")
+            if args.cached_images:
+                require_cached_images(validate(), environment)
+            operation = (
+                "up",
+                "--no-build",
+                "--pull",
+                "never" if args.cached_images else "always",
+                "--detach",
+                "--wait",
+            )
         elif args.action == "restart-web":
             environment = check()
             operation = (
