@@ -1,9 +1,12 @@
-"""Disposable public CI only: real PG17 alignment and rollback/refusal checks."""
+"""Disposable public CI only: real PG17 alignment, rollback and retained-attempt checks."""
 
 import json
 import os
 import subprocess
 import sys
+import tempfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -13,6 +16,42 @@ from scripts import prepare_agent_history_alignment as alignment
 def run(*args, check=True, input=None):
     return subprocess.run(args, input=input, text=True, capture_output=True,
                           check=check, timeout=45)
+
+
+def retained_attempt_rounds(sql, audit, store):
+    """Retire three synthetic attempts in turn, each on top of all earlier ones."""
+    from ciq_api.agent_single_call_journal import ReviewedCallPin
+
+    from scripts import agent_gcp_full_history as statements
+    from scripts import agent_retained_attempt_rounds as rounds
+
+    def accepted(previous):
+        query = audit
+        if previous is not None:
+            query = statements.retired_audit_sql(audit, previous, store)
+        return not sql(query, check=False).returncode
+
+    database = rounds.Database(lambda query: sql(query).stdout.strip(), accepted, store,
+                               "ciq_history", "")
+    now = datetime.now(UTC)
+    pin = ReviewedCallPin(
+        grant_id=uuid4(), database_id=uuid4(), epoch_id=uuid4(), operation_id=uuid4(),
+        submission_id=uuid4(), approval_sha256="a" * 64, binding_sha256="b" * 64,
+        request_sha256="c" * 64, config_sha256="d" * 64, source_sha256="e" * 64,
+        provider_identity_sha256="f" * 64, hostname="reviewed-account.snowflakecomputing.com",
+        starts_at=now, ends_at=now + timedelta(hours=1), reserved_units=20,
+        provider_seconds=8, max_tokens=256,
+    )
+    retained = []
+    with tempfile.TemporaryDirectory() as directory:
+        for claimed in (True, True, False):
+            retained.append(rounds.enroll_after(
+                database, rounds.fresh_pin(pin), retained,
+                Path(directory) / f"journal-{len(retained)}", claimed=claimed))
+            print(f"PASS: attempt {len(retained)} enrolled, admitted and retired on top of "
+                  f"{len(retained) - 1} retained; every wrong account refused")
+    assert accepted(retained) and not accepted(retained[1:]) and not accepted(None)
+    print("PASS: catalog audit accepts exactly the three retained attempts")
 
 
 def main():
@@ -59,7 +98,7 @@ def main():
             sleep(0.2)
 
         def sql(raw, *, database="ciq_history", check=True):
-            result = run("docker", "exec", "-i", identifier, "psql", "-X", "-A", "-t",
+            result = run("docker", "exec", "-i", identifier, "psql", "-X", "-q", "-A", "-t",
                          "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database,
                          input=raw, check=False)
             if check and result.returncode:
@@ -200,6 +239,8 @@ END; $probe$;""")
               " wrong-state and extra function grant refused")
         print("PASS: alignment preserves original OIDs/ACLs/disabled state; "
               "all 13 bodies use fixed namespace; disabled connector denies; repeat refuses")
+        retained_attempt_rounds(sql, audit_aligned,
+                                enrollment["installation"]["installation"]["store_id"])
         print("SCOPE: public disconnected PG17 fixture only; "
               "GCP unchanged; live acceptance pending")
     finally:
