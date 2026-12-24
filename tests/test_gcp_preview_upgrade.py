@@ -53,6 +53,8 @@ class FakeStack:
         event = self.name(args)
         self.events.append(event)
         if event == self.fail:
+            if event == "start":
+                self.running |= {"api", "web"}  # Compose can fail after starting some services.
             raise subprocess.CalledProcessError(1, ["docker", "secret-argument"])
         if event == "ps":
             return "\n".join(self.running).encode()

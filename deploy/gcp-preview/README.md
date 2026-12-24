@@ -24,6 +24,11 @@ records the configured `cashlessiq-test.hulage.in` route and inactive named
 tunnel. Use its manual-start/token-file steps for the next separately approved
 window; the quick-tunnel steps below remain the original first-run procedure.
 
+**Changing to a newer release is a separate procedure.** A newer image migrates
+the kept database as soon as it starts, and the old image cannot use the result.
+Follow the [preview upgrade plan](../../docs/product/preview-upgrade-plan.md),
+which backs up first and can return both. The steps below are for a new VM only.
+
 ## Prepare offline before approval
 
 1. Accept a single committed Git revision with the full product and private
@@ -33,7 +38,7 @@ window; the quick-tunnel steps below remain the original first-run procedure.
    change to any packaged file. The ignored archive in `output/gcp-preview/`
    contains only the four Compose files, gateway configuration, plan and the
    runtime helpers. It contains no application source, owner video or
-   credential. Verify it with
+   credential. It includes the upgrade and rollback helper. Verify it with
    `python3 -m scripts.package_gcp_preview verify PATH_TO_ARCHIVE`.
    Exercise the VM acceptance checker with fictional data:
 
@@ -56,7 +61,8 @@ window; the quick-tunnel steps below remain the original first-run procedure.
    accounts: a builder with repository write and log write access, and a VM
    identity with repository read access. Do not grant project-wide Editor.
 2. Submit `cloudbuild.yml` from the accepted revision using the builder
-   identity. Record the registry SHA-256 digest for each pushed image. A mutable
+   identity and an archive from `scripts.package_gcp_build_source`; the exact
+   command is in the [upgrade plan](../../docs/product/preview-upgrade-plan.md#step-1--one-build-needs-approval). Record the registry SHA-256 digest for each pushed image. A mutable
    tag is not accepted by the runtime helper. Do not build on the VM.
    Complete and accept the build before starting the VM. Keep it off during
    coding, build failures and time away from testing; reuse accepted digests
@@ -105,8 +111,9 @@ window; the quick-tunnel steps below remain the original first-run procedure.
    `python3 -m scripts.gcp_preview_runtime up --cached-images` checks both exact
    digest references locally before using Compose `--pull never`. It fails
    before starting containers if either is missing. This avoids depending on
-   an expired registry login for an unchanged build; new digests still require
-   an approved build and a working registry pull.
+   an expired registry login for an unchanged build. New digests need an approved
+   build, then `scripts.gcp_preview_upgrade fetch` and `upgrade`, never `set-images`
+   and `up` by hand.
 5. Confirm that `curl -s -o /dev/null -w '%{http_code}'
    http://127.0.0.1:3080/login` returns `401` on the VM. Download a pinned
    Linux amd64 `cloudflared` from its [official release](https://github.com/cloudflare/cloudflared/releases/tag/2026.10.5),

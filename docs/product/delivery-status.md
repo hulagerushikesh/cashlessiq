@@ -1,11 +1,26 @@
 # Product delivery — owner dashboard
 
-Updated 29 November 2026. This page summarizes the current product plan; the
+Updated 24 December 2026. This page summarizes the current product plan; the
 [progress index](progress.md) and phase checklists retain detailed evidence.
 Hackathon submission is finished and is not counted as product delivery.
 
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [29 November engineering overview](engineering-overview-2026-11-29.md).
+
+### Safe preview upgrade and rollback — 24 December
+
+The private preview still runs release `7940886`. Moving it to current source
+changes its database in a way the old release cannot read, so the earlier idea of
+switching images back was not a rollback. A guarded upgrade now proves a backup
+restores before migrating, checks that existing records are unchanged and can
+return both the database and the old release. A full
+[rehearsal on a disposable GitHub runner](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51538550565)
+upgraded a populated database, passed all 18 browser checks and rolled back with
+the earlier completed workflow intact.
+
+The [upgrade plan](preview-upgrade-plan.md) gives the exact build, VM window,
+costs and stop rules. Neither paid step is approved, and the live VM upgrade is
+untested. The agent remains inactive.
 
 ### Journal writer and capture exclusion — 29 November
 

@@ -1,5 +1,18 @@
 # Product deployment: concrete remaining work
 
+## Next deployment step — 24 December 2026
+
+The deployed preview can move to current source only through the
+[preview upgrade plan](preview-upgrade-plan.md): one approved build, then one
+approved VM window with a proven backup before migration and a real rollback.
+Restoring only the old images does not work, because they refuse the newer
+database schema. No build or window is approved yet.
+
+The usage ledger also records an 11 minute 46 second session on 22 December,
+closed with the VM stopped. A second stopped VM, `ciq-history-test` (e2-micro,
+10 GB disk, last used 21 December for off-host history work), accrues its own
+disk storage until the owner decides whether to keep it.
+
 ## Current position — 29 November 2026
 
 The private synthetic workflow MVP has already been deployed and tested on GCP.

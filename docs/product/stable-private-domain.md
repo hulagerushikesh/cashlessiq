@@ -87,13 +87,15 @@ The browser harness change runs on the operator machine.
 
    ```sh
    python3 -m scripts.owner_preview set-origin --origin https://cashlessiq-test.hulage.in
-   python3 -m scripts.gcp_preview_runtime up
+   python3 -m scripts.gcp_preview_runtime up --cached-images
    python3 -m scripts.gcp_preview_runtime restart-web
    python3 -m scripts.gcp_preview_runtime check
    ```
 
-   `up` uses the accepted digests with no build. Check local anonymous `/login`
-   rejection (401) at the loopback gateway before starting the connector. The
+   `up --cached-images` uses the accepted digests with no build or registry login.
+   For a newer release use the [upgrade plan](preview-upgrade-plan.md) instead.
+   Check local anonymous `/login` rejection (401) at the loopback gateway before
+   starting the connector. The
    current owner password remains required on every route. The application
    continues to use synthetic role selection behind this owner gate.
 6. Manually start `ciq-preview-tunnel.service`. The service reads its token via
