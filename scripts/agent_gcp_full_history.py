@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from ciq_api.agent_single_call_journal import ReviewedCallPin
@@ -99,6 +100,54 @@ def retired_guard(evidence, store):
      FROM {SCHEMA}.checkpoint WHERE operation_id='{operation}'))"""
 
 
+class Retained(NamedTuple):
+    attempts: int
+    records: int
+    claims: int
+    proof: str
+
+
+def retained_attempts(previous, store=None, operation=None):
+    """Prove every retired attempt still in the database, and count them exactly.
+
+    `previous` is None, one captured history, or a list of them. Nothing deletes a
+    retired attempt, so a list that leaves one out must be refused by the counts:
+    on 24 December 2026 a live audit stopped because only the newest was passed.
+    """
+    if previous is None:
+        return Retained(0, 0, 0, "true")
+    histories = [previous] if type(previous) is dict else previous
+    require(type(histories) is list and histories)
+    store = store or histories[0]["installation"]["store_id"]
+    guards = [retired_guard(item, store) for item in histories]
+    operations = {prior for prior, _ in guards}
+    require(len(operations) == len(guards) and operation not in operations)
+    return Retained(
+        len(histories),
+        sum(len(item["records"]) for item in histories),
+        sum(item["claims"] for item in histories),
+        "\n AND ".join(proof for _, proof in guards),
+    )
+
+
+EMPTY_HISTORY = f"""OR EXISTS(SELECT 1 FROM {SCHEMA}.attempt) \
+OR EXISTS(SELECT 1 FROM {SCHEMA}.record)
+    OR EXISTS(SELECT 1 FROM {SCHEMA}.consent) OR EXISTS(SELECT 1 FROM {SCHEMA}.host_claim)
+    OR EXISTS(SELECT 1 FROM {SCHEMA}.checkpoint)"""
+
+
+def retired_audit_sql(audit, previous, store):
+    """Turn the empty-history catalog audit into one for the retained attempts."""
+    prior = retained_attempts(previous, store)
+    require(prior.attempts and audit.count(EMPTY_HISTORY) == 1)
+    return audit.replace(EMPTY_HISTORY, f"""OR NOT ({prior.proof})
+    OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{prior.attempts}
+    OR (SELECT count(*) FROM {SCHEMA}.record)<>{prior.records}
+    OR (SELECT count(*) FROM {SCHEMA}.consent)<>{prior.attempts}
+    OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>{prior.claims}
+    OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>{prior.attempts}""")
+
+
 def seed_sql(pin, record, store, epoch, *, previous=None):
     store = str(UUID(str(store)))
     require(pin.database_id != UUID(store) and re.fullmatch(r"[a-f0-9]{64}", epoch))
@@ -112,14 +161,13 @@ def seed_sql(pin, record, store, epoch, *, previous=None):
  AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.host_claim)
  AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.checkpoint)"""
     else:
-        prior, proof = retired_guard(previous, store)
-        require(prior != operation)
-        initial = f"""{proof}
- AND (SELECT count(*)=1 FROM {SCHEMA}.attempt)
- AND (SELECT count(*)={len(previous['records'])} FROM {SCHEMA}.record)
- AND (SELECT count(*)=1 FROM {SCHEMA}.consent)
- AND (SELECT count(*)={previous['claims']} FROM {SCHEMA}.host_claim)
- AND (SELECT count(*)=1 FROM {SCHEMA}.checkpoint)"""
+        prior = retained_attempts(previous, store, operation)
+        initial = f"""{prior.proof}
+ AND (SELECT count(*)={prior.attempts} FROM {SCHEMA}.attempt)
+ AND (SELECT count(*)={prior.records} FROM {SCHEMA}.record)
+ AND (SELECT count(*)={prior.attempts} FROM {SCHEMA}.consent)
+ AND (SELECT count(*)={prior.claims} FROM {SCHEMA}.host_claim)
+ AND (SELECT count(*)={prior.attempts} FROM {SCHEMA}.checkpoint)"""
     return f"""BEGIN;
 DO $guard$
 BEGIN
@@ -157,13 +205,8 @@ def arm_sql(pin, passwords, expiry, *, recovery, previous=None):
     consent = "false" if recovery else "true"
     records = 3 if recovery else 1
     operation = str(pin.operation_id)
-    if previous is None:
-        total_attempts, prior_records, prior_claims, proof = 1, 0, 0, "true"
-    else:
-        prior, proof = retired_guard(previous, previous["installation"]["store_id"])
-        require(prior != operation)
-        total_attempts = 2
-        prior_records, prior_claims = len(previous["records"]), previous["claims"]
+    prior = retained_attempts(previous, operation=operation)
+    total_attempts = prior.attempts + 1
     roles = "\n".join(
         f"ALTER ROLE ciq_history_{role} LOGIN PASSWORD '{passwords[role]}' VALID UNTIL '{until}';"
         for role in ROLES
@@ -176,7 +219,7 @@ BEGIN
  OR NOT {DISARMED}
  OR NOT (SELECT count(*)=1 AND bool_and(enabled) FROM {SCHEMA}.installation)
  OR NOT (SELECT count(*)=3 AND bool_and(enabled) FROM {SCHEMA}.principal)
- OR NOT ({proof})
+ OR NOT ({prior.proof})
  OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{total_attempts}
  OR NOT (SELECT count(*)=1 AND bool_and(enabled AND fenced={fenced} AND pin={raw})
          FROM {SCHEMA}.attempt WHERE operation_id='{operation}')
@@ -184,9 +227,9 @@ BEGIN
          WHERE operation_id='{operation}')
  OR (SELECT count(*) FROM {SCHEMA}.consent)<>{total_attempts}
  OR (SELECT count(*) FROM {SCHEMA}.record WHERE operation_id='{operation}')<>{records}
- OR (SELECT count(*) FROM {SCHEMA}.record)<>{records + prior_records}
+ OR (SELECT count(*) FROM {SCHEMA}.record)<>{records + prior.records}
  OR (SELECT count(*) FROM {SCHEMA}.host_claim WHERE operation_id='{operation}')<>{int(recovery)}
- OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>{int(recovery) + prior_claims}
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>{int(recovery) + prior.claims}
  OR NOT (to_timestamp({expiry})-clock_timestamp()
          BETWEEN interval '45 seconds' AND interval '120 seconds')
  THEN RAISE EXCEPTION 'synthetic admission refused'; END IF;
@@ -218,12 +261,8 @@ def retired_evidence_sql(pin, store, database_oid, system_identifier, *, previou
     require(type(database_oid) is int and 0 < database_oid < 2**32
             and re.fullmatch(r"[0-9]{1,20}", system_identifier))
     operation = str(pin.operation_id)
-    if previous is None:
-        maximum, old_records, old_claims, proof = 1, 0, 0, "true"
-    else:
-        prior, proof = retired_guard(previous, store)
-        require(prior != operation)
-        maximum, old_records, old_claims = 2, len(previous["records"]), previous["claims"]
+    prior = retained_attempts(previous, store, operation)
+    total = prior.attempts + 1
     scoped = f"WHERE operation_id='{operation}'"
     return f"""BEGIN READ ONLY;
 SET LOCAL statement_timeout='10s';
@@ -238,19 +277,19 @@ BEGIN
  OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled AND store_id='{store}'::uuid
      AND database_oid={database_oid} AND database_name='ciq_history') FROM {SCHEMA}.installation)
  OR NOT (SELECT count(*)=3 AND bool_and(NOT enabled) FROM {SCHEMA}.principal)
- OR NOT ({proof})
- OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{maximum}
- OR (SELECT count(*) FROM {SCHEMA}.consent)<>{maximum}
- OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>{maximum}
+ OR NOT ({prior.proof})
+ OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{total}
+ OR (SELECT count(*) FROM {SCHEMA}.consent)<>{total}
+ OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>{total}
  OR NOT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attempt {scoped})
  OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent {scoped})
  OR (SELECT count(*) FROM {SCHEMA}.checkpoint {scoped})<>1
  OR (SELECT count(*) FROM {SCHEMA}.record {scoped}) NOT BETWEEN 1 AND 3
  OR (SELECT count(*) FROM {SCHEMA}.host_claim {scoped})>1
  OR (SELECT count(*) FROM {SCHEMA}.record)<>
-     (SELECT count(*)+{old_records} FROM {SCHEMA}.record {scoped})
+     (SELECT count(*)+{prior.records} FROM {SCHEMA}.record {scoped})
  OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>
-     (SELECT count(*)+{old_claims} FROM {SCHEMA}.host_claim {scoped})
+     (SELECT count(*)+{prior.claims} FROM {SCHEMA}.host_claim {scoped})
  THEN RAISE EXCEPTION 'retired synthetic evidence refused'; END IF;
 END $guard$;
 SELECT jsonb_build_object(
@@ -277,12 +316,8 @@ def disarm_sql():
 def deny_consent_sql(pin, *, previous=None):
     raw = literal(pin.canonical())
     operation = str(pin.operation_id)
-    if previous is None:
-        maximum, proof = 1, "true"
-    else:
-        prior, proof = retired_guard(previous, previous["installation"]["store_id"])
-        require(prior != operation)
-        maximum = 2
+    prior = retained_attempts(previous, operation=operation)
+    total = prior.attempts + 1
     return f"""BEGIN;
 UPDATE {SCHEMA}.consent SET enabled=false WHERE operation_id=(
  SELECT operation_id FROM {SCHEMA}.attempt WHERE pin={raw});
@@ -292,18 +327,15 @@ SELECT (SELECT count(*)=1 AND bool_and(fenced AND pin={raw}) FROM {SCHEMA}.attem
      WHERE operation_id='{operation}')
  AND (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.consent
      WHERE operation_id='{operation}')
- AND (SELECT count(*)={maximum} FROM {SCHEMA}.attempt)
- AND (SELECT count(*)={maximum} FROM {SCHEMA}.consent)
- AND ({proof});
+ AND (SELECT count(*)={total} FROM {SCHEMA}.attempt)
+ AND (SELECT count(*)={total} FROM {SCHEMA}.consent)
+ AND ({prior.proof});
 """
 
 
 def retire_sql(previous=None):
-    if previous is None:
-        maximum, proof = 1, "true"
-    else:
-        _, proof = retired_guard(previous, previous["installation"]["store_id"])
-        maximum = 2
+    # Cleanup also runs when no new attempt was enrolled, hence the upper bound.
+    prior = retained_attempts(previous)
     roles = "\n".join(
         f"ALTER ROLE ciq_history_{role} NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';"
         for role in ROLES
@@ -320,6 +352,6 @@ SELECT {DISARMED}
  AND (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.installation)
  AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.attempt WHERE NOT fenced)
  AND NOT EXISTS(SELECT 1 FROM {SCHEMA}.consent WHERE enabled)
- AND (SELECT count(*)<={maximum} FROM {SCHEMA}.attempt)
- AND ({proof});
+ AND (SELECT count(*)<={prior.attempts + 1} FROM {SCHEMA}.attempt)
+ AND ({prior.proof});
 """

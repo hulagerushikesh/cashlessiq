@@ -102,8 +102,28 @@ def interrupted_fixture_rehearsal(pin, ready):
     print("PASS: exact interrupted READY journal archived; mismatched digest refused", flush=True)
 
 
+def refused(action, label):
+    try:
+        action()
+    except RuntimeError:
+        return
+    raise AssertionError(label)
+
+
 def followup_eligibility(history, old_pin, evidence):
-    """Enroll a distinct synthetic pin without modifying the retired attempt."""
+    """Enroll two more synthetic pins without modifying any retired attempt.
+
+    The second round starts with two retained attempts. That is what the live
+    history database holds, and what no earlier rehearsal had covered.
+    """
+    retained = [evidence]
+    for name in ("followup-journal", "second-followup-journal"):
+        retained.append(enroll_after(history, old_pin, retained, BASE / name))
+    print("PASS: two fresh synthetic enrollments preserved all prior retired SQL evidence; "
+          "a history that left one out was refused", flush=True)
+
+
+def enroll_after(history, old_pin, retained, directory):
     import shutil
     from copy import deepcopy
 
@@ -112,45 +132,47 @@ def followup_eligibility(history, old_pin, evidence):
 
     from scripts import agent_gcp_full_history as statements
 
-    store = evidence["installation"]["store_id"]
+    store = retained[0]["installation"]["store_id"]
     new_pin = old_pin.model_copy(update={name: uuid4() for name in (
         "grant_id", "database_id", "epoch_id", "operation_id", "submission_id"
     )})
-    journal = SingleCallJournal.provision(BASE / "followup-journal", new_pin)
+    journal = SingleCallJournal.provision(directory, new_pin)
     record = retain_single_call_history(journal.path.read_bytes(), new_pin).decode()
     epoch = secrets.token_hex(32)
-    changed = deepcopy(evidence)
-    changed["checkpoint"]["epoch"] = secrets.token_hex(32)
-    try:
-        pair.sql(history, statements.seed_sql(new_pin, record, store, epoch, previous=changed))
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("Changed retired cursor accepted for enrollment")
-    initial = json.loads(pair.sql(
-        history, statements.seed_sql(new_pin, record, store, epoch, previous=evidence)
-    ))
-    assert initial["sequence"] == 0 and initial["epoch"] == epoch
-    current = json.loads(pair.sql(history, statements.readback_sql(new_pin, store)))
-    assert current["records"] == 1 and current["claims"] == 0 and current["consent"] is True
-    assert current["record"] == record
-    _, proof = statements.retired_guard(evidence, store)
-    assert pair.sql(history, "SELECT " + proof) == "t"
-    # Exercise the scoped SQL admission guard in the offline loopback fixture.
-    passwords = {role: secrets.token_hex(32) for role in statements.ROLES}
-    query = statements.arm_sql(new_pin, passwords, int(time()) + 112,
-                               recovery=False, previous=evidence)
-    pair.sql(history, query.replace("<> '10.42.0.3'", "<> '127.0.0.1'"))
-    assert pair.sql(history, statements.disarm_sql()) == "t"
-    assert pair.sql(history, statements.deny_consent_sql(new_pin, previous=evidence)) == "t"
-    assert pair.sql(history, statements.retire_sql(previous=evidence)) == "t"
-    assert pair.sql(history, "SELECT " + proof) == "t"
+    changed = deepcopy(retained)
+    changed[0]["checkpoint"]["epoch"] = secrets.token_hex(32)
+    # Every wrong account of what the database still holds must be refused.
+    wrong = {"changed retired cursor": changed}
+    if len(retained) > 1:
+        wrong |= {"only the newest": retained[-1:], "only the oldest": retained[:1]}
+
+    def audit(previous):
+        return pair.sql(history, statements.retired_audit_sql(
+            f"SELECT NOT (false {statements.EMPTY_HISTORY})", previous, store))
+
+    def seed(previous):
+        return json.loads(pair.sql(history, statements.seed_sql(
+            new_pin, record, store, epoch, previous=previous)))
+
+    def arm(previous):
+        # Exercise the scoped SQL admission guard in the offline loopback fixture.
+        passwords = {role: secrets.token_hex(32) for role in statements.ROLES}
+        query = statements.arm_sql(new_pin, passwords, int(time()) + 112,
+                                   recovery=False, previous=previous)
+        pair.sql(history, query.replace("<> '10.42.0.3'", "<> '127.0.0.1'"))
+
+    def deny(previous):
+        return pair.sql(history, statements.deny_consent_sql(new_pin, previous=previous))
+
+    def retire(previous):
+        return pair.sql(history, statements.retire_sql(previous=previous))
+
     system_identifier = pair.sql(history,
                                  "SELECT system_identifier::text FROM pg_control_system();")
 
     def capture(previous):
         query = statements.retired_evidence_sql(
-            new_pin, store, int(evidence["installation"]["database_oid"]),
+            new_pin, store, int(retained[0]["installation"]["database_oid"]),
             system_identifier, previous=previous,
         )
         return json.loads(pair.sql(history, query.replace(
@@ -158,20 +180,35 @@ def followup_eligibility(history, old_pin, evidence):
             "current_setting('listen_addresses')<>'127.0.0.1'",
         ).replace("'ciq_history'", f"'{pair.DATABASE}'")))
 
-    try:
-        capture(changed)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("Changed retired history accepted by read-only evidence guard")
-    captured = capture(evidence)
+    proof = "SELECT " + statements.retained_attempts(retained, store).proof
+    assert audit(retained) == "t"
+    for label, account in wrong.items():
+        assert audit(account) == "f", label
+        refused(lambda value=account: seed(value), label + " accepted for enrollment")
+    initial = seed(retained)
+    assert initial["sequence"] == 0 and initial["epoch"] == epoch
+    current = json.loads(pair.sql(history, statements.readback_sql(new_pin, store)))
+    assert current["records"] == 1 and current["claims"] == 0 and current["consent"] is True
+    assert current["record"] == record
+    assert pair.sql(history, proof) == "t"
+    for label, account in wrong.items():
+        refused(lambda value=account: arm(value), label + " accepted for admission")
+    arm(retained)
+    assert pair.sql(history, statements.disarm_sql()) == "t"
+    assert deny(retained) == "t"
+    assert retire(retained) == "t"
+    # Both statements only repeat their own idempotent stop before they answer.
+    for label, account in wrong.items():
+        assert deny(account) == "f" and retire(account) == "f", label
+        refused(lambda value=account: capture(value), label + " accepted as evidence")
+    captured = capture(retained)
     assert captured["attempt"]["pin"] == new_pin.canonical()
     assert captured["attempt"]["fenced"] and not captured["consent"]
     assert [item["raw"] for item in captured["records"]] == [record]
     assert captured["checkpoint"]["sequence"] == 0 and captured["claims"] == 0
-    assert pair.sql(history, "SELECT " + proof) == "t"
+    assert pair.sql(history, proof) == "t"
     shutil.rmtree(journal.directory)
-    print("PASS: fresh synthetic enrollment preserved all prior retired SQL evidence", flush=True)
+    return captured
 
 
 def outer(history, clinical, namespace):
