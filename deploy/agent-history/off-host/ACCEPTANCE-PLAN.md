@@ -930,3 +930,64 @@ Limits that remain:
   an agent test, use the controller's count, not that report.
 - The next run still needs fresh owner approval of its cost and window. The agent
   stays inactive.
+
+## 24 December 2026 live result: stopped by our own preparation
+
+> The `20261224-successor-preparation` bundle described above is spent. Never reuse
+> it. Its approval covered one run, and that run has happened.
+
+The owner approved one run on the two existing VMs, including its temporary service
+account, database port and narrowed storage permission. It ran once and stopped at
+the first history check: "retired catalog and history audit refused".
+
+**Cause.** The history database keeps two retired attempts, from 17 and 18 December.
+The bundle's SQL described only the newer one and required a total of one, so the
+audit correctly refused. This was a mistake in how the bundle was prepared, not a
+fault in the database or the agent. The bundle named both attempts in its outside
+records, so an offline comparison would have caught it. The seed, credential, denial
+and cleanup SQL in the same bundle had the same fault.
+
+| Observed on the real VMs | Result |
+| --- | --- |
+| Start checks, timers, disk and firewall | Passed |
+| Temporary account, both starts, SSH, private transfer | Passed |
+| Exact inactive history host checks | Passed |
+| Audit of retained attempts | Refused; the audit only reads |
+| STOP, address release and access cleanup | Passed; confirmed again by direct reads |
+
+`ciq-private-test` ran for 99 seconds and `ciq-history-test` for 220 seconds. Actual
+billing was not read. Nothing was installed on the application VM. The database port,
+credentials, publication, recovery and the earlier unexplained coordinator exit 125
+were **not** reached, so this run says nothing about them.
+
+### What changed offline
+
+- The SQL generators accept every retained attempt, count them exactly and refuse an
+  account that leaves one out.
+- An [offline CI run](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51592075362)
+  enrolled, admitted and retired three attempts in turn on a disposable PostgreSQL 17
+  with the real aligned schema. Every wrong account was refused, including the live
+  mistake of naming only the newest. This used synthetic data, not the live database.
+- The bundle builder passes both attempts to the audit, evidence and cleanup SQL and to
+  the three live steps. It refuses to stage when the SQL attempts and the denied
+  outside records differ, and it refuses temporary access names that a session used.
+- The bundle checker compares all three transferred SQL files and the live steps with
+  the full list of retained attempts.
+
+### Not ready for another paid run
+
+The builder now refuses the current helper commit on purpose, because that commit
+predates the corrected SQL. A trial build with a newer commit passed the checker
+offline and was deleted. Before proposing another run:
+
+1. Restore the full disposable rehearsal. It
+   [could not start](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51591449128)
+   because the pinned runtime packages had one-day CI retention and have expired. A
+   private copy remains on the owner's Mac. Identical bytes from a rebuild are not
+   guaranteed, so a rebuild may need new reviewed pins.
+2. Pass that rehearsal on a commit with the corrected SQL, then pin `HELPER_REVISION`
+   and `HELPER_RUN` to it.
+3. Stage a new bundle under a new name, then run the bundle checker and the read-only
+   gate. The gate's last session is now
+   `20261224-successor-preparation/session-result.json`.
+4. Ask the owner for fresh approval of the cost, window, stop plan and temporary access.

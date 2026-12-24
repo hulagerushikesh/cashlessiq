@@ -15,7 +15,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from scripts import prepare_agent_history_alignment as alignment
-from scripts.prepare_agent_successor_bundle import HELPER_REVISION, HELPER_RUN
+from scripts.prepare_agent_successor_bundle import (
+    HELPER_REVISION,
+    HELPER_RUN,
+    OLDER_HISTORIES,
+    SESSION_RECEIPTS,
+    match_heads,
+)
 from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX
 
 RELEASE = "source-close-fix"
@@ -91,7 +97,7 @@ def daily_ledger(controller, bundle: Path) -> None:
                 "controller loaded code from outside its bundle")
     now = datetime.now(UTC)
     receipts = [json.loads(path.read_text())["sessions"] for path in (
-        bundle.parent / "20261218-followup-evidence" / "session-result.json",)]
+        bundle.parent / SESSION_RECEIPTS[-1] / "session-result.json",)]
     preview = json.loads((bundle.parents[1] / "gcp-preview/usage.json").read_text())
     rows = {}
     for vm in (controller.APP, controller.HISTORY):
@@ -112,6 +118,45 @@ def daily_ledger(controller, bundle: Path) -> None:
                     "unrecorded start refused for another reason")
         else:
             raise RuntimeError("unrecorded VM start was accepted")
+
+
+def retained_sql(controller, bundle: Path, origin: dict) -> None:
+    """The transferred SQL must describe every attempt the history database still holds.
+
+    The outside records list the attempts independently of the SQL. On 24 December
+    2026 a bundle named two of them outside and only one in its SQL, and the paid
+    audit refused it.
+    """
+    statements, profile = controller.history_sql, controller.PROFILE
+    prior = json.loads((bundle / "interrupted-input.json").read_text())
+    older = json.loads((bundle / OLDER_HISTORIES).read_text())
+    retained = [*older, prior["history"]]
+    match_heads(retained, [profile["older_retired_witness"], profile["retired_witness"]])
+    require(controller.retained_histories() == retained,
+            "live steps do not describe every retained attempt")
+    source = (bundle / "cloud.py").read_text()
+    require(source.count("previous=retained_histories()") == 3
+            and "previous=retired_history()" not in source,
+            "a live step describes only the newest retained attempt")
+
+    # Check the bytes that will actually be transferred to the history host, not
+    # just the outer tarball hashes recorded by the staging script.
+    with tarfile.open(bundle / "history.tgz", "r:gz") as archive:
+        actual = {name: archive.extractfile(name).read().decode() for name in (
+            "history.sh", "audit-aligned.sql", "audit-retired.sql", "retired-evidence.sql",
+            "retire.sql")}
+    store = profile["identity"]["installation"]["store_id"]
+    pin = statements.selection(prior["ready"], prior["approval_sha256"])
+    expected = {
+        "audit-retired.sql": statements.retired_audit_sql(
+            actual["audit-aligned.sql"], retained, store),
+        "retired-evidence.sql": statements.retired_evidence_sql(
+            pin, store, int(origin["installation"]["database_oid"]),
+            origin["database_system_identifier"], previous=older),
+        "retire.sql": statements.retire_sql(previous=retained),
+    }
+    for name, text in expected.items():
+        require(actual[name] == text, "transferred history SQL differs: " + name)
 
 
 def check(bundle: Path) -> None:
@@ -139,22 +184,8 @@ def check(bundle: Path) -> None:
     controller = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(controller)
 
-    # Check the bytes that will actually be transferred to the history host, not
-    # just the outer tarball hashes recorded by the staging script.
-    with tarfile.open(bundle / "history.tgz", "r:gz") as archive:
-        actual_sql = archive.extractfile("retired-evidence.sql").read()
-        assert archive.extractfile("history.sh") is not None
-    prior = json.loads((bundle / "interrupted-input.json").read_text())
-    pin = controller.history_sql.selection(prior["ready"], prior["approval_sha256"])
     identity = json.loads((controller.FIRST / "host-acceptance-private.json").read_text())
-    origin = alignment.receipt(identity)
-    expected_sql = controller.history_sql.retired_evidence_sql(
-        pin,
-        controller.PROFILE["identity"]["installation"]["store_id"],
-        int(origin["installation"]["database_oid"]),
-        origin["database_system_identifier"],
-    ).encode()
-    assert actual_sql == expected_sql
+    retained_sql(controller, bundle, alignment.receipt(identity))
 
     def no_cloud(*args, **kwargs):
         raise AssertionError("unexpected cloud command")

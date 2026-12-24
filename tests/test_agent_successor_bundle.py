@@ -4,9 +4,10 @@ import copy
 import json
 import shutil
 import sys
+import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -279,3 +280,172 @@ def test_helper_commit_is_separate_from_the_runtime_commit():
     assert successor.SOURCE_CLOSE_FIX.revision != successor.HELPER_REVISION
     assert len(successor.HELPER_REVISION) == 40
     assert successor.SOURCE_CLOSE_FIX.run != successor.HELPER_RUN
+
+
+STAGE = '''from scripts.agent_gcp_full_history import retire_sql, retired_guard
+prior=json.loads((BASE/'interrupted-input.json').read_text())['history']
+_,proof=retired_guard(prior,profile['identity']['installation']['store_id'])
+empty="nothing retained"
+audit=(BASE/'audit-aligned.sql').read_text()
+replacement=f"NOT ({proof}) OR (SELECT count(*) FROM ciq_agent_history.attempt)<>1"
+write(BASE/'audit-retired.sql',audit.replace(empty,replacement).encode())
+write(BASE/'retired-evidence.sql',(BASE.parent/'20261217-evidence-preparation/history-evidence.sql').read_bytes())
+write(BASE/'retire.sql',retire_sql(previous=prior).encode())
+files=[BASE/name for name in ('interrupted-input.json','agent_test_interrupted_fixture.py')]
+'''
+LIVE_STEPS = '''def steps():
+    return [arm(previous=retired_history()),seed(previous=retired_history()),
+            deny(previous=retired_history())]
+
+
+def retired_history():
+    return json.loads((BASE/'interrupted-input.json').read_text())['history']
+
+
+def archive_interrupted_execution():
+    return retired_history()
+'''
+
+
+def history(name, sequence):
+    return {"attempt": {"pin": f'{{"operation_id":"{name}"}}'},
+            "checkpoint": {"sequence": sequence, "epoch": name[0] * 64}}
+
+
+OLDER, NEWEST = history("older", 11), history("newest", 9)
+
+
+def head(item, **changed):
+    return {"metadata": {"checkpoint": json.dumps({
+        "pin_sha256": successor.digest(item["attempt"]["pin"].encode()),
+        **item["checkpoint"], "status": "denied", **changed})}}
+
+
+def statements():
+    """Stands in for the SQL generators, which need the API package."""
+    def text(name):
+        return lambda *args, **options: json.dumps([name, args, options], sort_keys=True)
+    module = ModuleType("scripts.agent_gcp_full_history")
+    for name in ("retire_sql", "retired_audit_sql", "retired_evidence_sql"):
+        setattr(module, name, text(name))
+    module.selection = lambda ready, approval: [ready, approval]
+    return module
+
+
+@pytest.fixture
+def staged(tmp_path, monkeypatch):
+    """Stage and pack two retained attempts exactly as the generated scripts do."""
+    module = statements()
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    origin = {"installation": {"database_oid": "7"}, "database_system_identifier": "42"}
+    profile = {"identity": {"installation": {"store_id": "store"}},
+               "older_retired_witness": head(OLDER), "retired_witness": head(NEWEST)}
+    (tmp_path / "interrupted-input.json").write_text(json.dumps(
+        {"history": NEWEST, "ready": "ready", "approval_sha256": "approval"}))
+    (tmp_path / successor.OLDER_HISTORIES).write_text(json.dumps([OLDER]))
+    (tmp_path / "audit-aligned.sql").write_text("aligned")
+    (tmp_path / "history.sh").write_text("history")
+    scope = {"BASE": tmp_path, "json": json, "profile": profile, "identity": "identity",
+             "write": lambda path, raw: path.write_bytes(raw),
+             "alignment": SimpleNamespace(receipt=lambda identity: origin)}
+    exec(compile(successor.with_retained_audit(STAGE), "stage.py", "exec"), scope)
+    (tmp_path / "cloud.py").write_text(successor.with_retained_histories(LIVE_STEPS))
+    steps = {"BASE": tmp_path, "json": json}
+    exec(compile((tmp_path / "cloud.py").read_text(), "cloud.py", "exec"), steps)
+    controller = SimpleNamespace(history_sql=module, PROFILE=profile,
+                                 retained_histories=steps["retained_histories"])
+
+    def check():
+        with tarfile.open(tmp_path / "history.tgz", "w:gz") as archive:
+            for name in ("history.sh", "audit-aligned.sql", "audit-retired.sql",
+                         "retired-evidence.sql", "retire.sql"):
+                archive.add(tmp_path / name, arcname=name)
+        bundle.retained_sql(controller, tmp_path, origin)
+
+    return SimpleNamespace(path=tmp_path, files=scope["files"], steps=steps,
+                           controller=controller, check=check)
+
+
+def test_staged_sql_and_live_steps_cover_every_retained_attempt(staged):
+    def written(name):
+        return json.loads((staged.path / name).read_text())
+    assert written("audit-retired.sql") == [
+        "retired_audit_sql", ["aligned", [OLDER, NEWEST], "store"], {}]
+    assert written("retired-evidence.sql") == [
+        "retired_evidence_sql", [["ready", "approval"], "store", 7, "42"], {"previous": [OLDER]}]
+    assert written("retire.sql") == ["retire_sql", [], {"previous": [OLDER, NEWEST]}]
+    assert staged.path / successor.OLDER_HISTORIES in staged.files
+    staged.steps.update({name: lambda previous: previous for name in ("arm", "seed", "deny")})
+    assert staged.steps["steps"]() == [[OLDER, NEWEST]] * 3
+    # Archiving the interrupted run still concerns the newest attempt alone.
+    assert staged.steps["archive_interrupted_execution"]() == NEWEST
+    staged.check()
+
+
+@pytest.mark.parametrize(("name", "text"), [
+    # The mistake of 24 December 2026: each script knew only the newest attempt.
+    ("audit-retired.sql", ["retired_audit_sql", ["aligned", [NEWEST], "store"], {}]),
+    ("retired-evidence.sql", ["retired_evidence_sql", [["ready", "approval"], "store", 7, "42"],
+                              {}]),
+    ("retire.sql", ["retire_sql", [], {"previous": [NEWEST]}]),
+])
+def test_transferred_sql_that_names_only_the_newest_attempt_is_refused(staged, name, text):
+    (staged.path / name).write_text(json.dumps(text, sort_keys=True))
+    with pytest.raises(RuntimeError, match="transferred history SQL differs: " + name):
+        staged.check()
+
+
+def test_live_steps_that_know_only_the_newest_attempt_are_refused(staged):
+    cloud = staged.path / "cloud.py"
+    text = cloud.read_text()
+    cloud.write_text(text.replace("retained_histories())", "retired_history())", 1))
+    with pytest.raises(RuntimeError, match="live step describes only the newest"):
+        staged.check()
+    cloud.write_text(text + "arm(previous=retired_history())\n")
+    with pytest.raises(RuntimeError, match="live step describes only the newest"):
+        staged.check()
+    cloud.write_text(text)
+    staged.controller.retained_histories = lambda: [NEWEST]
+    with pytest.raises(RuntimeError, match="live steps do not describe every"):
+        staged.check()
+
+
+def test_changed_controller_or_staging_template_is_refused():
+    for text in (LIVE_STEPS + "arm(previous=retired_history())\n",
+                 LIVE_STEPS.replace("deny(previous=retired_history())", "deny()")):
+        with pytest.raises(RuntimeError, match="history steps changed"):
+            successor.with_retained_histories(text)
+    for old, new in (("replacement).encode", "other).encode"), ("(previous=prior)", "()"),
+                     ("retired_guard\n", "guard\n"), ("'interrupted-input.json','agent", "'agent")):
+        with pytest.raises(RuntimeError, match="changed"):
+            successor.with_retained_audit(STAGE.replace(old, new))
+
+
+@pytest.mark.parametrize(("histories", "heads"), [
+    ([NEWEST], [head(OLDER), head(NEWEST)]),
+    ([OLDER, NEWEST], [head(NEWEST)]),
+    ([NEWEST, OLDER], [head(OLDER), head(NEWEST)]),
+    ([NEWEST, NEWEST], [head(NEWEST), head(NEWEST)]),
+    ([OLDER, NEWEST], [head(OLDER), head(NEWEST, status="active")]),
+    ([OLDER, NEWEST], [head(OLDER, status="active"), head(NEWEST, status="active")]),
+    ([OLDER, NEWEST], [head(OLDER, sequence=10), head(NEWEST)]),
+    ([OLDER, NEWEST], [head(OLDER, epoch="f" * 64), head(NEWEST)]),
+    ([OLDER, NEWEST], [head(OLDER, pin_sha256="f" * 64), head(NEWEST)]),
+])
+def test_every_sql_attempt_needs_its_own_denied_outside_record(histories, heads):
+    successor.match_heads([OLDER, NEWEST], [head(OLDER), head(NEWEST)])
+    with pytest.raises(RuntimeError, match="differ from the denied outside records"):
+        successor.match_heads(histories, heads)
+
+
+def test_temporary_access_names_are_never_reused(tmp_path):
+    successor.unused_names(tmp_path)
+    controller = tmp_path / successor.SESSION_RECEIPTS[-1] / "cloud.py"
+    controller.parent.mkdir()
+    controller.write_text("DELEGATOR='ciq-another-session-delegator'")
+    successor.unused_names(tmp_path)
+    controller.write_text(f"DELEGATOR='{successor.TAG}delegator'")
+    with pytest.raises(RuntimeError, match="already used by " + successor.SESSION_RECEIPTS[-1]):
+        successor.unused_names(tmp_path)
+    # Google refuses service account names longer than 30 characters.
+    assert len(successor.TAG + "delegator") <= 30

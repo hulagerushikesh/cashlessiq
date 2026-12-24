@@ -94,16 +94,17 @@ reliable launch date.
 
 Updated 24 December 2026.
 
-1. Run the prepared agent test on the two existing VMs with fictional data, once
-   the owner approves its cost and window. The
-   [corrected bundle](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#24-december-2026-corrected-successor-bundle)
-   passes its offline checks. The complete journey has passed only on disposable
-   CI machines; the last live attempt stopped before publication for a reason not
-   yet established.
-2. If that run fails, classify the first refusal it reports before another paid
-   attempt. If it passes, complete the remaining live scenarios in the acceptance
-   plan: refused handoffs, lost acknowledgements, restore with entry closed, and
-   abrupt process or host loss.
+1. Restore the free, disposable rehearsal of the complete agent journey, then pin the
+   corrected helpers to it. The approved agent test ran once on 24 December and
+   [stopped at its first history check](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#24-december-2026-live-result-stopped-by-our-own-preparation):
+   the prepared bundle described one of the two retired attempts in the history
+   database. That is corrected and proven on a disposable database. The full
+   rehearsal cannot run until its expired runtime packages are available again.
+2. Ask the owner to approve one further agent test on the two existing VMs. Nothing was
+   installed in the last run, so the earlier live stop before publication is still
+   unexplained. If the test passes, complete the remaining live scenarios in the
+   acceptance plan: refused handoffs, lost acknowledgements, restore with entry
+   closed, and abrupt process or host loss.
 3. Run governed source/provider acceptance once its exact inputs, identities,
    model, test allowance and owner approval are available.
 4. Prepare the agent-enabled release and its migration/restore handoff; request a
