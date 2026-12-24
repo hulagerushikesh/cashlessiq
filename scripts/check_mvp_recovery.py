@@ -125,6 +125,8 @@ def backup(ids, directory):
         snapshot = frame["snapshot"]
         if not re.fullmatch(r"[A-F0-9]+-[A-F0-9]+-[0-9]+", snapshot):
             raise ValueError("Invalid exported snapshot identifier")
+        if frame["schema"] != "0005_agent_admission":
+            raise ValueError("Expected current MVP schema")
         path = directory / "current.dump"
         with path.open("xb") as output:
             path.chmod(0o600)

@@ -24,6 +24,9 @@ FILES = (
     "scripts/check_gcp_preview_instance.py",
     "scripts/gcp_preview_usage.py",
     "scripts/gcp_preview_runtime.py",
+    "scripts/gcp_preview_upgrade.py",
+    "scripts/mvp_recovery_probe.py",
+    "scripts/verify_mvp_backup.py",
     "scripts/measure_preview_resources.py",
 )
 MANIFEST = "manifest.json"

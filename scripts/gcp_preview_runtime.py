@@ -67,7 +67,8 @@ def set_images(api_image: str, web_image: str, *, replace: bool = False) -> None
     for key, image in zip(IMAGE_KEYS, (api_image, web_image), strict=True):
         if values.get(key) and values[key] != image and not replace:
             raise ValueError(
-                "Existing image digest differs; pass --replace after reviewing revision"
+                "Existing image digest differs; a newer image migrates the retained database "
+                "on start. Use scripts.gcp_preview_upgrade, which takes a verified backup first"
             )
     content = ENV_FILE.read_text()
     content = "\n".join(
@@ -180,7 +181,6 @@ def main() -> None:
     )
     parser.add_argument("--api-image")
     parser.add_argument("--web-image")
-    parser.add_argument("--replace", action="store_true")
     parser.add_argument(
         "--cached-images", action="store_true", help="For up: use pinned local images"
     )
@@ -190,7 +190,7 @@ def main() -> None:
     if args.action == "set-images":
         if not args.api_image or not args.web_image:
             parser.error("set-images requires --api-image and --web-image")
-        set_images(args.api_image, args.web_image, replace=args.replace)
+        set_images(args.api_image, args.web_image)
     elif args.action == "check":
         check()
     else:

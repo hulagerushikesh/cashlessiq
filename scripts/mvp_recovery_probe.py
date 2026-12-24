@@ -95,8 +95,10 @@ def main():
         conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         snapshot = conn.execute("SELECT pg_export_snapshot()").fetchone()[0]
         revision = conn.execute("SELECT version_num FROM alembic_version").fetchall()
-        if revision != [("0005_agent_admission",)]:
-            raise ValueError("Expected current MVP schema")
+        # The deployed preview is still on the first schema. Callers that accept
+        # only the current one check the reported value themselves.
+        if revision not in ([("0003_mvp",)], [("0005_agent_admission",)]):
+            raise ValueError("Expected a supported MVP schema")
         manifest = table_manifest(conn)
         sample = conn.execute(
             "SELECT s.request_id, s.policy_id::text, d.id::text FROM submitted_case s "
@@ -108,7 +110,7 @@ def main():
             "'Fictional policy wording for synthetic testing.' "
             "ORDER BY s.created_at DESC LIMIT 1"
         ).fetchone()
-        result = {"manifest": manifest, "snapshot": snapshot}
+        result = {"manifest": manifest, "snapshot": snapshot, "schema": revision[0][0]}
         if sample:
             result["sample"] = dict(
                 zip(("requestId", "policyId", "documentId"), sample, strict=True)
