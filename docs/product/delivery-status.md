@@ -7,9 +7,19 @@ Hackathon submission is finished and is not counted as product delivery.
 For a short view of completed capabilities, remaining engineering and the next
 deployment milestone, read the [29 November engineering overview](engineering-overview-2026-11-29.md).
 
+### Private preview upgraded on the real VM — 24 December
+
+The owner approved one build and one 60-minute window. The preview now holds
+release `dc58704` on schema `0005_agent_admission`, with its earlier records
+unchanged. All 42 HTTPS and 18 browser checks passed through the private address,
+and a workflow saved before the upgrade reopened afterwards and after a restart.
+The VM ran for about 12 minutes and is stopped again; the site is offline between
+approved windows. The [live upgrade record](gcp-upgrade-2026-12-24.md) lists what
+was and was not tested. Rollback on this VM was not needed and remains untested.
+
 ### Safe preview upgrade and rollback — 24 December
 
-The private preview still runs release `7940886`. Moving it to current source
+The private preview then ran release `7940886`. Moving it to current source
 changes its database in a way the old release cannot read, so the earlier idea of
 switching images back was not a rollback. A guarded upgrade now proves a backup
 restores before migrating, checks that existing records are unchanged and can
@@ -19,8 +29,7 @@ upgraded a populated database, passed all 18 browser checks and rolled back with
 the earlier completed workflow intact.
 
 The [upgrade plan](preview-upgrade-plan.md) gives the exact build, VM window,
-costs and stop rules. Neither paid step is approved, and the live VM upgrade is
-untested. The agent remains inactive.
+costs and stop rules. The agent remains inactive.
 
 ### Journal writer and capture exclusion — 29 November
 
@@ -1870,11 +1879,11 @@ stays off. `cashlessiq-test.hulage.in` is expected to be offline between approve
 windows. The public `cashlessiq.hulage.in` fixed-example demo remains independent.
 The old temporary tunnel address is retired.
 
-The deployed app still uses revision `79408862a15454565f09744edd90c25b3d4df1d4`
-and schema `0003_mvp`. Subsequent agent engineering exists in source/disposable
-CI and is inactive. A new image build, migration rehearsal and VM test need a
-concrete approval of charges/window before deployment; previous paid windows are
-closed. No larger VM is assumed necessary.
+Since 24 December the deployed app uses revision `dc58704bbaa4` and schema
+`0005_agent_admission` ([record](gcp-upgrade-2026-12-24.md)). Agent engineering in
+that release and in disposable CI is inactive. Another image build or VM test needs
+a concrete approval of charges/window; all previous paid windows are closed. No
+larger VM is assumed necessary.
 
 Continue offline/disposable engineering on controller commands/accounting,
 independent source capture, provider transport and live custody. Then present the

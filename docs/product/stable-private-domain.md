@@ -12,6 +12,10 @@ the connector/app were stopped and the usage session closed. Its current
 automatic STOP duration is 30 minutes. A later window must review that bound
 and cumulative usage rather than assume another four-hour entitlement.
 
+On 24 December the same address served the [upgraded release](gcp-upgrade-2026-12-24.md)
+in a separately approved window, and is offline again. Run the restart steps below
+from `/opt/cashlessiq-preview/releases/dc58704bbaa4`, not the older directory.
+
 ## Address and observed Cloudflare state
 
 | Purpose | Address / configuration |

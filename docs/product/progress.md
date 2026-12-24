@@ -1,11 +1,12 @@
 # CashlessIQ product delivery checklist
 
-Last updated: 26 November 2026
+Last updated: 24 December 2026
 Current engineering scope: **synthetic MVP workflows (M3–M5), private testing**.
 Governed live-source P2 and production gates remain separate.
 
-Current operation: the first private GCP test and a separately approved named-host
-test completed on 2 November.
+Current operation: the private preview was [upgraded on 24 December](gcp-upgrade-2026-12-24.md)
+in one approved window and is stopped again. The first private GCP test and a
+separately approved named-host test completed on 2 November.
 At the close of that test, the VM was verified stopped, its ephemeral IP
 released and the daily usage session closed. Retained storage remains; Docker Desktop stays off on the operator Mac. The
 [1 November handoff](gcp-first-run-2026-11-01.md) retains quota/billing history;

@@ -2,8 +2,8 @@
 
 The private workflow MVP is built and has previously been deployed and tested on
 GCP. The live agent-enabled MVP is still in development. Recent engineering has
-mostly strengthened the agent's execution and recovery foundation; it has not
-updated the deployed app or added new customer-facing screens.
+mostly strengthened the agent's execution and recovery foundation. That code
+reached the private preview in the 24 December upgrade, where it stays inactive.
 
 ## Completed capabilities
 
@@ -13,7 +13,7 @@ updated the deployed app or added new customer-facing screens.
 | Requests and human review | Intake, queues/search, priority/SLA, assignment, queries/corrections, referral, final decisions and reopening. |
 | Policy workflow | Synthetic PDF intake/quarantine, extraction revisions, rules/clauses, regression checks, second-person approval, activation and rollback. |
 | Operations | Background jobs, audit/outbox, encrypted 22-table backup/restore, restart and browser reopening of saved workflows. |
-| Private hosting | The small GCP preview and stable test hostname have been tested. The last recorded deployed revision is `7940886` / schema `0003_mvp`; newer source remains undeployed. |
+| Private hosting | The small GCP preview and stable test hostname have been tested. The deployed revision is `dc58704` / schema `0005_agent_admission` since the [24 December upgrade](gcp-upgrade-2026-12-24.md). |
 | Agent components | Restricted SQL commands and a separate advisory reader; distinct process identities; one-attempt receipts; bounded provider transport; Linux containment; offline release/runtime verification; retained-history comparison and cooperating journal locks. These remain inactive. |
 
 The accepted assembled-session baseline is source `c66f92d`. Its
@@ -85,8 +85,8 @@ example is not a protected installed launcher or manager/host-loss backstop.
 | 4. Prepare for customers | Production identity, real-data handling/storage, malware scanning, monitoring/support and agreed operational policies pass acceptance. | Later milestone; outside the current synthetic private-testing release. Marketing/SEO and commercial rollout follow a separate product plan. |
 
 There is no weighted backlog supporting an honest overall percentage. The useful
-status is: **workflow MVP complete; live agent integration unfinished; latest
-integrated deployment pending; customer launch later**. Finishing many component
+status is: **workflow MVP complete and deployed privately; live agent integration
+unfinished; agent-enabled deployment pending; customer launch later**. Finishing many component
 checks does not make the remaining integration a small percentage or establish a
 reliable launch date.
 

@@ -1,8 +1,13 @@
 # Upgrading the private preview safely
 
-Prepared 24 December 2026. **Nothing here is approved.** The one build and the
-one VM window below each need the owner's clear yes to the stated cost first.
+Prepared 24 December 2026 and carried out the same day after the owner approved
+one build and one 60-minute window. Both are used: see the
+[live upgrade record](gcp-upgrade-2026-12-24.md). **Nothing here is approved for
+another run.** A later upgrade needs the owner's clear yes to its own stated cost.
 Fictional data only; a successful run is not readiness for real patient claims.
+
+The sections below describe the position before that upgrade. Reuse the steps for
+the next release with its own revision, digests, schema and cost.
 
 ## Why this is not just "deploy the new images"
 
@@ -121,8 +126,11 @@ Do not extend the limit, resize the VM or build again inside the window.
 After acceptance, keep the old images, the backup and the old release directory
 until the owner agrees to remove them.
 
-## Still unproven until a live window
+## Settled by the live window, and still open
 
-- The VM's identity token actually pulling from the registry.
-- Time, memory and disk use of the upgrade on a 2 GiB shared-core VM.
-- The named tunnel and external browser checks against the new release.
+The [live upgrade record](gcp-upgrade-2026-12-24.md) settles the registry pull with
+the VM's own identity, the time, memory and disk use on the small VM, and the
+named tunnel and outside browser checks against the new release.
+
+Rollback on the real VM remains unproven. It was not needed, and has passed only
+in the disposable rehearsal.

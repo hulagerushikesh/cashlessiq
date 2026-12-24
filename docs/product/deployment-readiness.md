@@ -2,11 +2,12 @@
 
 ## Next deployment step — 24 December 2026
 
-The deployed preview can move to current source only through the
-[preview upgrade plan](preview-upgrade-plan.md): one approved build, then one
-approved VM window with a proven backup before migration and a real rollback.
-Restoring only the old images does not work, because they refuse the newer
-database schema. No build or window is approved yet.
+The preview was upgraded today to `dc58704` / `0005_agent_admission` in one
+approved build and one approved window; both are closed. The
+[live upgrade record](gcp-upgrade-2026-12-24.md) has the results and limits. A
+newer release goes through the same [upgrade plan](preview-upgrade-plan.md) with
+its own approval. Restoring only the old images does not work, because they refuse
+the newer database schema.
 
 The usage ledger also records an 11 minute 46 second session on 22 December,
 closed with the VM stopped. A second stopped VM, `ciq-history-test` (e2-micro,
@@ -16,9 +17,9 @@ disk storage until the owner decides whether to keep it.
 ## Current position — 29 November 2026
 
 The private synthetic workflow MVP has already been deployed and tested on GCP.
-Billing linkage and the first deployment are completed historical steps. The last
-recorded deployed build is `7940886` / `0003_mvp`; newer source and inactive agent
-work have not been deployed. The [current engineering overview](engineering-overview-2026-11-29.md)
+Billing linkage and the first deployment are completed historical steps. At this
+date the deployed build was `7940886` / `0003_mvp`; the 24 December entry above
+supersedes that. The agent remains inactive in the deployed release. The [current engineering overview](engineering-overview-2026-11-29.md)
 records completed capabilities and the remaining integration/release goals.
 
 A fresh workflow-only private test can precede live agent completion. An

@@ -29,6 +29,10 @@ the kept database as soon as it starts, and the old image cannot use the result.
 Follow the [preview upgrade plan](../../docs/product/preview-upgrade-plan.md),
 which backs up first and can return both. The steps below are for a new VM only.
 
+The existing VM was [upgraded on 24 December](../../docs/product/gcp-upgrade-2026-12-24.md).
+Its next start must use `/opt/cashlessiq-preview/releases/dc58704bbaa4`; the older
+directory still selects images that refuse the upgraded database.
+
 ## Prepare offline before approval
 
 1. Accept a single committed Git revision with the full product and private

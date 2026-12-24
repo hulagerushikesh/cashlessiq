@@ -7,8 +7,9 @@ prototype is retained; connecting it to new product requests is the next
 intelligence milestone. It never asks an LLM to calculate money.
 
 On 2 November, the first private GCP test passed all 18 deployed browser checks
-and a separate manual correction/review journey. The VM is stopped between
-approved testing windows. See the [current delivery status](docs/product/delivery-status.md),
+and a separate manual correction/review journey. On 24 December the kept preview
+was [upgraded to current source](docs/product/gcp-upgrade-2026-12-24.md) with its
+earlier records intact. The VM is stopped between approved testing windows. See the [current delivery status](docs/product/delivery-status.md),
 [short engineering overview](docs/product/engineering-overview-2026-11-03.md),
 [stable private address](docs/product/stable-private-domain.md) and
 [agent integration sequence](docs/architecture/product-agent-integration.md).
@@ -19,7 +20,7 @@ also saves medical-officer requests in a held queue, with duplicate and stale
 version checks. A [restricted one-shot bridge](docs/architecture/agent-request-execution.md)
 now connects saved intent to the separate synthetic executor and app result in
 disposable acceptance. Deployed activation and live-provider integration remain
-separate work; these changes have not been deployed to GCP.
+separate work; the code is in the deployed release but remains inactive there.
 The [one-shot clinical runner](docs/architecture/agent-claim-runner.md) prepares
 private credential delivery and bounded process startup for one saved intent.
 The [one-shot custody runner](docs/architecture/agent-custody-runner.md) prepares
