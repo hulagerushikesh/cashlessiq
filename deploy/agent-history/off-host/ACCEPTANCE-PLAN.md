@@ -864,6 +864,10 @@ sufficient; see the next section.
 
 ## 24 December 2026 corrected successor bundle
 
+> **Superseded later on 24 December 2026.** This bundle was used once and stopped at
+> its first history check. Do not reuse it. See the
+> [live result](#24-december-2026-live-result-stopped-by-our-own-preparation).
+
 Reviewing the `-v2` bundle before asking for another paid test found two faults
 that its offline checks had missed. Both would have stopped the test; neither
 could have started an unsafe one.
