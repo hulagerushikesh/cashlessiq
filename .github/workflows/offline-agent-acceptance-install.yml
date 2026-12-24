@@ -24,11 +24,71 @@ on:
         type: choice
         default: '0'
         options: ['0', '20', '50', '100', '200']
+      rebuild_packages:
+        description: Rebuild the packages from their pinned commit instead of downloading an older run's copy
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
 jobs:
+  # Never a new release: the next job accepts only bytes matching the existing pins.
+  rebuild-packages:
+    if: inputs.rebuild_packages && inputs.release == 'source-close-fix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container:
+      image: python:3.11-slim-bookworm
+      options: --memory=768m --memory-swap=768m --cpus=1 --pids-limit=128
+    env:
+      PACKAGE_REVISION: 9c624f486c7cdf2cb379676e7df8740c9b8411ad
+    steps:
+      - name: Disposable target OS build prerequisites
+        timeout-minutes: 2
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates passwd systemd gcc-12 libc6-dev
+          rm -rf /var/lib/apt/lists/*
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.PACKAGE_REVISION }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.25'
+          enable-cache: false
+      - name: Build the pinned commit's packages without activation
+        timeout-minutes: 4
+        env:
+          CIQ_AGENT_DEBIAN_PACKAGE_TEST: '1'
+        run: python -m scripts.test_agent_debian_package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-runtime-${{ env.PACKAGE_REVISION }}
+          path: output/agent-runtime/agent-runtime.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-wheel-release-${{ env.PACKAGE_REVISION }}
+          path: output/agent-release/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-python-${{ env.PACKAGE_REVISION }}
+          path: output/agent-python/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-native-${{ env.PACKAGE_REVISION }}
+          path: output/agent-native/
+          if-no-files-found: error
+          retention-days: 90
   original-install:
+    needs: rebuild-packages
+    if: ${{ !cancelled() && needs.rebuild-packages.result == (inputs.rebuild_packages && 'success' || 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -37,7 +97,7 @@ jobs:
       CIQ_AGENT_STAGED_CLINICAL: ${{ inputs.staged_clinical && '1' || '0' }}
       CIQ_GCP_BUNDLE_TEST: ${{ inputs.gcp_bundle && '1' || '0' }}
       CIQ_GCP_LATENCY_MS: ${{ inputs.gcp_latency_ms }}
-      PACKAGE_RUN: ${{ inputs.release == 'source-close-fix' && '50878125026' || inputs.release == 'checkpoint-fix' && '50292131321' || inputs.release == 'bracket-fix' && '50291093866' || inputs.release == 'cursor-fix' && '50269777692' || inputs.release == 'latency-fix' && '50198973650' || inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
+      PACKAGE_RUN: ${{ inputs.rebuild_packages && github.run_id || inputs.release == 'source-close-fix' && '50878125026' || inputs.release == 'checkpoint-fix' && '50292131321' || inputs.release == 'bracket-fix' && '50291093866' || inputs.release == 'cursor-fix' && '50269777692' || inputs.release == 'latency-fix' && '50198973650' || inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
       PACKAGE_REVISION: ${{ inputs.release == 'source-close-fix' && '9c624f486c7cdf2cb379676e7df8740c9b8411ad' || inputs.release == 'checkpoint-fix' && 'eafb8aec96cba70ca78776b9f4d49aa3f147a6e0' || inputs.release == 'bracket-fix' && '9925fd12b6e3b757e3c60036c1862d21e993b542' || inputs.release == 'cursor-fix' && '2ca26d6b8d6a86ad140108669adc1215fbd259e4' || inputs.release == 'latency-fix' && 'c597ef13d49565d918f29b5cffcfdbb06dc799a5' || inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
       - uses: actions/checkout@v4
