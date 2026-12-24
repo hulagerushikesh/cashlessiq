@@ -978,20 +978,37 @@ were **not** reached, so this run says nothing about them.
 - The bundle checker compares all three transferred SQL files and the live steps with
   the full list of retained attempts.
 
-### Not ready for another paid run
+### Full rehearsal restored on 24 December 2026
 
-The builder now refuses the current helper commit on purpose, because that commit
-predates the corrected SQL. A trial build with a newer commit passed the checker
-offline and was deleted. Before proposing another run:
+The full disposable rehearsal
+[could not start](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51591449128)
+that day because the pinned runtime packages had one-day CI retention and had expired.
 
-1. Restore the full disposable rehearsal. It
-   [could not start](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51591449128)
-   because the pinned runtime packages had one-day CI retention and have expired. A
-   private copy remains on the owner's Mac. Identical bytes from a rebuild are not
-   guaranteed, so a rebuild may need new reviewed pins.
-2. Pass that rehearsal on a commit with the corrected SQL, then pin `HELPER_REVISION`
-   and `HELPER_RUN` to it.
-3. Stage a new bundle under a new name, then run the bundle checker and the read-only
-   gate. The gate's last session is now
-   `20261224-successor-preparation/session-result.json`.
-4. Ask the owner for fresh approval of the cost, window, stop plan and temporary access.
+- The rehearsal workflow can now rebuild those packages from their pinned commit
+  (`rebuild_packages`). The rebuilt files were byte-identical to the private copy kept
+  since 21 December, so no pin changed. This was observed for this commit; it is not a
+  general claim of reproducible builds, and the pins still decide what is accepted.
+- The rebuilt packages are kept until 24 March 2027. After that, rebuild them again.
+- The [full rehearsal passed](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51599281645)
+  on a commit with the corrected SQL, with a 200 ms delay on each synthetic Google
+  request. `HELPER_REVISION` and `HELPER_RUN` now name that commit and run.
+- That run still had a gap: the installed guest published into an empty history, and
+  retained attempts were only added afterwards. The rehearsal now retires two claimed
+  synthetic attempts first, so the installed publication, denied recovery and retirement
+  all run on top of them, as they would live. One more enrollment then keeps all three,
+  and leaving one out is refused.
+- The [strengthened rehearsal passed](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51600215263)
+  with the same delay, using the kept packages without a rebuild. Only the rehearsal
+  itself changed between the two runs, not a file that goes to a VM, so the helper pin
+  stays where it is.
+- A new private bundle, `20261224-successor-preparation-r2`, was staged with those
+  helpers. The bundle checker and the read-only cloud gate passed. Both VMs were
+  stopped, and the gate recorded no approval.
+
+The rehearsal uses synthetic data, a synthetic Google service and one disposable
+runner. It does not reproduce the two real VMs, their private network or the live
+database, and it does not explain the earlier live coordinator exit 125.
+
+**Before another paid run:** ask the owner for fresh approval of the cost, window, stop
+plan and temporary access, then repeat the bundle checker and the read-only gate. The
+gate's last session is `20261224-successor-preparation/session-result.json`.
