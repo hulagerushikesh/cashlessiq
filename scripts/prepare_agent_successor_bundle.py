@@ -18,8 +18,8 @@ from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX, pinned_s
 # on the guests must come from a later commit: the runtime's own commit predates
 # its release name, so its installer, launcher and guest all refuse that name.
 # This commit's CI run rehearsed the staged guest bundle with this exact release.
-HELPER_REVISION = "875ab75d700d22ce380a6b1043f82abe9a487c3e"
-HELPER_RUN = "https://github.com/hulagerushikesh/cashlessiq/actions/runs/50979609492"
+HELPER_REVISION = "23b061a388d82e8a1db8aca97cfc7d05330a04f1"
+HELPER_RUN = "https://github.com/hulagerushikesh/cashlessiq/actions/runs/51599281645"
 
 # Every private agent session that has already used either VM, oldest first.
 SESSION_RECEIPTS = (

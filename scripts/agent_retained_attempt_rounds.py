@@ -11,11 +11,12 @@ import secrets
 import shutil
 from collections.abc import Callable
 from copy import deepcopy
+from datetime import UTC, datetime, timedelta
 from time import time
 from typing import NamedTuple
 from uuid import uuid4
 
-from ciq_api.agent_single_call_journal import SingleCallJournal
+from ciq_api.agent_single_call_journal import ReviewedCallPin, SingleCallJournal
 from ciq_api.agent_single_call_recovery import retain_single_call_history
 
 from scripts import agent_gcp_full_history as statements
@@ -39,10 +40,16 @@ def refused(action, label):
     raise AssertionError(label)
 
 
-def fresh_pin(pin):
-    return pin.model_copy(update={name: uuid4() for name in (
-        "grant_id", "database_id", "epoch_id", "operation_id", "submission_id"
-    )})
+def synthetic_pin():
+    now = datetime.now(UTC)
+    return ReviewedCallPin(
+        grant_id=uuid4(), database_id=uuid4(), epoch_id=uuid4(), operation_id=uuid4(),
+        submission_id=uuid4(), approval_sha256="a" * 64, binding_sha256="b" * 64,
+        request_sha256="c" * 64, config_sha256="d" * 64, source_sha256="e" * 64,
+        provider_identity_sha256="f" * 64, hostname="reviewed-account.snowflakecomputing.com",
+        starts_at=now, ends_at=now + timedelta(hours=1), reserved_units=20,
+        provider_seconds=8, max_tokens=256,
+    )
 
 
 def wrong_accounts(retained):

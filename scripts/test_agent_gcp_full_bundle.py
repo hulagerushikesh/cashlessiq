@@ -102,16 +102,9 @@ def interrupted_fixture_rehearsal(pin, ready):
     print("PASS: exact interrupted READY journal archived; mismatched digest refused", flush=True)
 
 
-def followup_eligibility(history, old_pin, evidence):
-    """Enroll two more synthetic pins without modifying any retired attempt.
-
-    The second round starts with two retained attempts. That is what the live
-    history database holds, and what no earlier rehearsal had covered.
-    """
+def fixture_history(history, store):
     from scripts import agent_gcp_full_history as statements
     from scripts import agent_retained_attempt_rounds as rounds
-
-    store = evidence["installation"]["store_id"]
 
     def audit(previous):
         query = f"SELECT NOT (false {statements.EMPTY_HISTORY})"
@@ -119,13 +112,32 @@ def followup_eligibility(history, old_pin, evidence):
             query = statements.retired_audit_sql(query, previous, store)
         return pair.sql(history, query) == "t"
 
-    database = rounds.Database(lambda query: pair.sql(history, query), audit, store,
-                               pair.DATABASE, "127.0.0.1")
-    retained = [evidence]
-    for name in ("followup-journal", "second-followup-journal"):
+    return rounds.Database(lambda query: pair.sql(history, query), audit, store,
+                           pair.DATABASE, "127.0.0.1")
+
+
+def retained_before_guest(history, store):
+    """Leave two claimed, retired attempts, as the live history database holds.
+
+    The installed publication must then work on top of them, not on an empty history.
+    """
+    from scripts import agent_retained_attempt_rounds as rounds
+
+    database, retained = fixture_history(history, store), []
+    for name in ("first-retained-journal", "second-retained-journal"):
         retained.append(rounds.enroll_after(
-            database, rounds.fresh_pin(old_pin), retained, BASE / name))
-    print("PASS: two fresh synthetic enrollments preserved all prior retired SQL evidence; "
+            database, rounds.synthetic_pin(), retained, BASE / name, claimed=True))
+    print("PASS: two retired synthetic attempts retained before the staged guest", flush=True)
+    return retained
+
+
+def followup_eligibility(history, store, retained):
+    """Enroll once more without modifying any retired attempt, the guest's included."""
+    from scripts import agent_retained_attempt_rounds as rounds
+
+    rounds.enroll_after(fixture_history(history, store), rounds.synthetic_pin(), retained,
+                        BASE / "followup-journal")
+    print(f"PASS: fresh synthetic enrollment preserved all {len(retained)} retired attempts; "
           "a history that left one out was refused", flush=True)
 
 
@@ -160,6 +172,7 @@ def outer(history, clinical, namespace):
             }
         ).encode(),
     )
+    retained = retained_before_guest(history, store)
     write(BASE / "history-ca.crt", ca.encode())
     write(BASE / "fixture-google-ca.crt", ca.encode())
     outer_hosts = BASE / "outer-hosts"
@@ -210,7 +223,8 @@ def outer(history, clinical, namespace):
                 checkpoint = json.loads(
                     pair.sql(
                         history,
-                        statements.seed_sql(pin, ready["record"], store, secrets.token_hex(32)),
+                        statements.seed_sql(pin, ready["record"], store, secrets.token_hex(32),
+                                            previous=retained),
                     )
                 )
                 witness = GCSWitnessProfile(
@@ -239,7 +253,8 @@ def outer(history, clinical, namespace):
                 def arm(action, recovery):
                     passwords = {role: secrets.token_hex(32) for role in statements.ROLES}
                     expiry = int(time()) + 112
-                    query = statements.arm_sql(pin, passwords, expiry, recovery=recovery)
+                    query = statements.arm_sql(pin, passwords, expiry, recovery=recovery,
+                                               previous=retained)
                     # This isolated PG fixture listens on loopback. Exercise the
                     # original guard's refusal before selecting that one fixture address.
                     refused = subprocess.run(
@@ -297,7 +312,7 @@ def outer(history, clinical, namespace):
                     denied = client.read()
                 finally:
                     client.close()
-                assert pair.sql(history, statements.deny_consent_sql(pin)) == "t"
+                assert pair.sql(history, statements.deny_consent_sql(pin, previous=retained)) == "t"
                 stream.send({"action": "restore"})
                 assert stream.receive("RESTORED", seconds=35)["clinical_phase"] == "staged"
                 arm("run-recovery", True)
@@ -310,12 +325,13 @@ def outer(history, clinical, namespace):
                     json.loads(expected["checkpoint"]["metadata"]["checkpoint"])
                     == denied.head.document()
                 )
-                assert pair.sql(history, statements.retire_sql()) == "t"
+                assert pair.sql(history, statements.retire_sql(retained)) == "t"
                 system_identifier = pair.sql(
                     history, "SELECT system_identifier::text FROM pg_control_system();"
                 )
                 evidence_sql = statements.retired_evidence_sql(
-                    pin, store, int(identity["installation"]["database_oid"]), system_identifier
+                    pin, store, int(identity["installation"]["database_oid"]), system_identifier,
+                    previous=retained,
                 )
                 try:
                     pair.sql(history, evidence_sql)
@@ -336,10 +352,10 @@ def outer(history, clinical, namespace):
                 stream.send({"action": "retire"})
                 assert child.wait(timeout=20) == 0
                 assert relay.counts[b"h"] > 0 and relay.counts[b"i"] == 2 and relay.counts[b"g"] > 0
-                followup_eligibility(history, pin, evidence)
+                followup_eligibility(history, store, [*retained, evidence])
                 print(
                     "PASS: complete staged guest, actual two-entry publication, denied recovery "
-                    "and SQL retirement",
+                    "and SQL retirement on top of two retained attempts",
                     flush=True,
                 )
             finally:
