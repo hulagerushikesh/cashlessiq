@@ -1,14 +1,117 @@
 """Rehearse the private successor controller without cloud access or paid starts."""
 
 import argparse
+import ast
 import hashlib
 import importlib.util
 import json
+import re
+import subprocess
+import sys
 import tarfile
+import tempfile
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from scripts import prepare_agent_history_alignment as alignment
+from scripts.prepare_agent_successor_bundle import HELPER_REVISION, HELPER_RUN
 from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX
+
+RELEASE = "source-close-fix"
+# No program on this path: packaged code is only asked which names it accepts.
+NO_PROGRAMS = {"PATH": "/nonexistent", "LANG": "C.UTF-8"}
+
+
+def require(value: object, label: str) -> None:
+    if not value:
+        raise RuntimeError(label)
+
+
+def guest_accepts(guest: Path) -> None:
+    """Ask the packaged guest files themselves whether they accept the release.
+
+    Matching hashes only prove that the intended files were packaged. An earlier
+    bundle passed every hash check while all three of these would have refused
+    the release on the paid VM.
+    """
+    require((guest / "runtime-release").read_bytes() == RELEASE.encode() + b"\n",
+            "packaged release name differs")
+
+    script = (guest / "app.sh").read_text()
+    start, end = "\ninstall)\n", "\n    phase=runtime-absence\n"
+    require(script.count(start) == 1 and script.count(end) == 1, "packaged launcher changed")
+    # Run only the launcher's own release selection; nothing after it. The guest's
+    # bash stops when a [[ ]] test fails, but macOS bash 3.2 carries on, so make
+    # that stop explicit or a refusal would look like acceptance on a Mac.
+    selection, tests = re.subn(r"(?m)^(\s*\[\[ .* \]\])$", r"\1 || exit 1",
+                               script[script.index(start) + len(start):script.index(end)])
+    require(tests == 1, "packaged launcher changed")
+    chosen = subprocess.run(
+        ["/bin/bash", "-c", 'set -euo pipefail\nbase="$1"\n' + selection
+         + "\nprintf %s \"$release\"\n", "ciq-release-check", str(guest)],
+        env=NO_PROGRAMS, capture_output=True, text=True, timeout=10)
+    require(chosen.returncode == 0 and chosen.stdout == RELEASE,
+            "packaged launcher refuses the release")
+
+    source = guest / "source"
+    pins = subprocess.run(
+        [sys.executable, "-B", "-c",
+         "import json,sys\nfrom dataclasses import asdict\n"
+         "from scripts import verify_agent_acceptance_artifacts as accepted\n"
+         "print(json.dumps(asdict(accepted.RELEASES[sys.argv[1]])))", RELEASE],
+        cwd=source, env=NO_PROGRAMS, capture_output=True, text=True, timeout=30)
+    require(pins.returncode == 0 and json.loads(pins.stdout) == asdict(SOURCE_CLOSE_FIX),
+            "packaged verifier does not know the release")
+    # A missing directory must be the installer's reason to stop, not the name.
+    installer = subprocess.run(
+        [sys.executable, "-B", "-m", "scripts.install_agent_acceptance", "verify",
+         str(guest / "no-artifacts"), "--release", RELEASE],
+        cwd=source, env=NO_PROGRAMS, capture_output=True, text=True, timeout=30)
+    require(installer.returncode == 1 and installer.stderr
+            == "FAIL: pinned inactive runtime installation or inventory refused\n",
+            "packaged installer refuses the release")
+
+    tree = ast.parse((source / "scripts/agent_gcp_full_guest.py").read_text())
+    allowed = [
+        {item.value for item in node.comparators[0].elts if isinstance(item, ast.Constant)}
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name)
+        and node.left.id == "release" and isinstance(node.ops[0], ast.In)
+        and isinstance(node.comparators[0], ast.Set)
+    ]
+    require(len(allowed) == 1 and RELEASE in allowed[0], "packaged guest refuses the release")
+
+
+def daily_ledger(controller, bundle: Path) -> None:
+    """The controller must know preview sessions and still refuse unknown starts."""
+    ledger = controller.session_ledger
+    for module in (ledger, controller.history_sql):
+        require(Path(module.__file__).resolve().is_relative_to(bundle / "operator-source"),
+                "controller loaded code from outside its bundle")
+    now = datetime.now(UTC)
+    receipts = [json.loads(path.read_text())["sessions"] for path in (
+        bundle.parent / "20261218-followup-evidence" / "session-result.json",)]
+    preview = json.loads((bundle.parents[1] / "gcp-preview/usage.json").read_text())
+    rows = {}
+    for vm in (controller.APP, controller.HISTORY):
+        last = ledger.recorded(vm, receipts, preview, now)[-1]
+        rows[vm] = {"lastStartTimestamp": last.start.isoformat(),
+                    "lastStopTimestamp": last.stop.isoformat()}
+    saved = {}
+    controller.save = lambda name, value: saved.update({name: value})
+    controller.reconcile_daily(rows)
+    require(saved["daily-usage-before.json"]["used_seconds"] >= 0, "daily use missing")
+    for vm, row in rows.items():
+        later = {name: (datetime.fromisoformat(value) + timedelta(seconds=1)).isoformat()
+                 for name, value in row.items()}
+        try:
+            controller.reconcile_daily({**rows, vm: later})
+        except RuntimeError as error:
+            require(str(error) == "unexpected VM session; reconcile ledger",
+                    "unrecorded start refused for another reason")
+        else:
+            raise RuntimeError("unrecorded VM start was accepted")
 
 
 def check(bundle: Path) -> None:
@@ -20,17 +123,24 @@ def check(bundle: Path) -> None:
         assert hashlib.sha256((bundle / name).read_bytes()).hexdigest() == expected
     assert not (bundle / "approval.json").exists()
     assert not (bundle / "start-intent").exists()
+    with tempfile.TemporaryDirectory() as name:
+        guest = Path(name)
+        with tarfile.open(bundle / "execution.tgz", "r:gz") as archive:
+            members = [item for item in archive.getmembers()
+                       if item.name in ("app.sh", "runtime-release")
+                       or item.name.startswith("source/")]
+            archive.extractall(guest, members=members, filter="data")
+        guest_accepts(guest)
+    require(receipt["helper_revision"] == HELPER_REVISION
+            and receipt["offline_ci"] == HELPER_RUN, "guest helpers are not the rehearsed ones")
 
     spec = importlib.util.spec_from_file_location("ciq_successor_controller", bundle / "cloud.py")
     assert spec is not None and spec.loader is not None
     controller = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(controller)
 
-    # Check the bytes that will actually be transferred to the guests, not
+    # Check the bytes that will actually be transferred to the history host, not
     # just the outer tarball hashes recorded by the staging script.
-    with tarfile.open(bundle / "execution.tgz", "r:gz") as archive:
-        assert archive.extractfile("runtime-release").read() == b"source-close-fix\n"
-        assert archive.extractfile("app.sh") is not None
     with tarfile.open(bundle / "history.tgz", "r:gz") as archive:
         actual_sql = archive.extractfile("retired-evidence.sql").read()
         assert archive.extractfile("history.sh") is not None
@@ -57,17 +167,7 @@ def check(bundle: Path) -> None:
     else:
         raise AssertionError("missing approval was accepted")
 
-    latest = json.loads(
-        (bundle.parent / "20261218-followup-evidence" / "session-result.json").read_text()
-    )["sessions"]
-    rows = {
-        vm: {"lastStartTimestamp": item["start"], "lastStopTimestamp": item["stop"]}
-        for vm, item in latest.items()
-    }
-    saved = {}
-    controller.save = lambda name, value: saved.update({name: value})
-    controller.reconcile_daily(rows)
-    assert saved["daily-usage-before.json"]["used_seconds"] >= 0
+    daily_ledger(controller, bundle)
 
     profile = controller.PROFILE
     diagnostic = profile["previous_diagnostic"]
@@ -105,7 +205,8 @@ def check(bundle: Path) -> None:
         assert str(error) == "older retired outside head changed"
     else:
         raise AssertionError("changed older witness was accepted")
-    print("PASS: transfer bytes, approval gate, daily ledger, and denied-head inventory")
+    print("PASS: guest accepts the packaged release, transfer bytes, approval gate, "
+          "daily ledger with preview sessions, and denied-head inventory")
 
 
 def main() -> None:

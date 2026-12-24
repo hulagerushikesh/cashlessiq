@@ -1,15 +1,17 @@
 """Read-only gate for the next installed-agent GCP rehearsal.
 
 No instance start, IAM change, storage write, or approval is performed here.
-The latest stopped session receipt must match GCE's last start/stop timestamps.
+GCE's last start and stop must match the newest session recorded by either the
+agent receipt or the owner-preview usage ledger; any other start is refused.
 """
 
 import argparse
 import json
 import subprocess
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.agent_session_ledger import Session, match_last, recorded
 from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX, pinned_source, verify
 
 PROJECT = "cashlessiq-dev-rush"
@@ -25,7 +27,7 @@ def require(ok: bool, label: str) -> None:
         raise RuntimeError(label)
 
 
-def inspect_host(name: str, row: dict, session: dict) -> dict:
+def inspect_host(name: str, row: dict, sessions: list[Session]) -> dict:
     identity, machine, private_ip = HOSTS[name]
     schedule = row["scheduling"]
     nic, = row["networkInterfaces"]
@@ -46,16 +48,13 @@ def inspect_host(name: str, row: dict, session: dict) -> dict:
     if name == "ciq-history-test":
         require(not nic.get("accessConfigs") and not row.get("serviceAccounts"),
                 "history host gained public IP or attached identity")
-    start = datetime.fromisoformat(row["lastStartTimestamp"])
-    stop = datetime.fromisoformat(row["lastStopTimestamp"])
-    previous_start = datetime.fromisoformat(session["start"])
-    previous_stop = datetime.fromisoformat(session["stop"])
-    require(start == previous_start and stop == previous_stop,
-            name + " has an unrecorded later start or stop")
-    require(start < stop and abs((stop - start).total_seconds() - session["seconds"]) < .002,
-            name + " session duration differs")
+    try:
+        start, stop = match_last(row, sessions)
+    except RuntimeError:
+        raise RuntimeError(name + " has an unrecorded later start or stop") from None
     return {"status": "TERMINATED", "machine": machine,
-            "last_session_seconds": session["seconds"], "stop_backstop_seconds": 1800}
+            "last_session_seconds": (stop - start).total_seconds(),
+            "stop_backstop_seconds": 1800}
 
 
 def describe(*parts: str) -> dict:
@@ -67,15 +66,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, required=True)
     parser.add_argument("--last-session", type=Path, required=True)
+    parser.add_argument("--preview-ledger", type=Path, required=True)
     args = parser.parse_args()
     with pinned_source(args.artifacts, SOURCE_CLOSE_FIX):
         verify(args.artifacts, SOURCE_CLOSE_FIX)
     receipt = json.loads(args.last_session.read_text())
     require(set(receipt["sessions"]) == set(HOSTS), "incomplete latest session receipt")
+    preview = json.loads(args.preview_ledger.read_text())
+    now = datetime.now(UTC)
     result = {}
     for name in HOSTS:
         row = describe("compute", "instances", "describe", name, "--zone=" + ZONE)
-        result[name] = inspect_host(name, row, receipt["sessions"][name])
+        result[name] = inspect_host(
+            name, row, recorded(name, [receipt["sessions"]], preview, now))
     firewall = describe("compute", "firewall-rules", "describe",
                         "ciq-history-sql-coordinator")
     require(firewall.get("disabled") is True

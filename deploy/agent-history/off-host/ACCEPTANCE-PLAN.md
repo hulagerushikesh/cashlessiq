@@ -794,6 +794,10 @@ Sources: [VM rates](https://cloud.google.com/products/compute/pricing/general-pu
 
 ## 22 December 2026 successor host readiness
 
+> **Superseded on 24 December 2026.** Do not use the `-v2` bundle described here.
+> It would have been refused at installation on the VM. The commands and bundle
+> to use are in [the next section](#24-december-2026-corrected-successor-bundle).
+
 The saved `source-close-fix` artifact set independently verifies against its
 revision and manifest pins. The read-only `scripts.check_agent_gcp_window` gate
 also confirms the existing `e2-small` and `e2-micro` instances are TERMINATED,
@@ -855,5 +859,74 @@ on-host acceptance; no paid start or live acceptance is claimed here.
 The first successor bundle was superseded before use: its staged history SQL
 was generated through the prior controller's older operator helper. The offline
 checker now recomputes the expected retired SQL and checks the exact guest
-transfer archives. The corrected `-v2` bundle passes; only that bundle should
-be used for the next approved test.
+transfer archives. The `-v2` bundle passed those checks, but they were not
+sufficient; see the next section.
+
+## 24 December 2026 corrected successor bundle
+
+Reviewing the `-v2` bundle before asking for another paid test found two faults
+that its offline checks had missed. Both would have stopped the test; neither
+could have started an unsafe one.
+
+1. **The guest files refused their own release.** `-v2` took its guest scripts
+   from the runtime's commit, `9c624f4`. That commit predates the release name
+   `source-close-fix`, so the packaged launcher, installer and guest enrollment
+   all reject it. The paid VMs would have started and then failed at the install
+   step. The staging script had skipped the one check that would have shown this.
+2. **The session check did not know about the owner preview.** The preview and the
+   agent test share `ciq-private-test`, but keep separate receipts. After the
+   22 and 24 December preview sessions, both the read-only readiness gate and the
+   private controller refused the VM as having an unrecorded start.
+
+The corrected preparation keeps the installed runtime pinned to `9c624f4` and
+takes the guest scripts from `875ab75`. That is the commit whose
+[disposable run](https://github.com/hulagerushikesh/cashlessiq/actions/runs/50979609492)
+rehearsed the complete staged guest with this release. The skipped check runs
+again. `scripts.agent_session_ledger` merges both sets of receipts, refuses any
+last start or stop that neither explains, and counts both machines and both uses
+against the four-hour day, reserving 30 minutes on each VM for the next window.
+
+```sh
+python3 -m scripts.prepare_agent_successor_bundle \
+  --artifacts output/agent-auth-live/pinned-artifacts-9c624f4 \
+  --previous output/agent-auth-live/20261218-followup-preparation \
+  --sealed output/agent-auth-live/20261222-successor-state \
+  --output output/agent-auth-live/20261224-successor-preparation
+python3 -m scripts.check_agent_successor_bundle \
+  --bundle output/agent-auth-live/20261224-successor-preparation
+```
+
+The offline checker now runs the packaged launcher's release selection, verifier
+and installer, and reads the guest's allow-list, instead of comparing file hashes
+alone. The new bundle passes; the same checker refuses `-v2` with "packaged
+launcher refuses the release". Regression tests in
+`tests/test_agent_successor_bundle.py` cover both faults with fictional sessions.
+
+Run the read-only gate again immediately before any approval request. It now also
+needs the preview ledger. A private, ignored copy of the pinned artifacts is used
+because a `/tmp` copy does not survive a restart of the Mac:
+
+```sh
+python3 -m scripts.check_agent_gcp_window \
+  --artifacts output/agent-auth-live/pinned-artifacts-9c624f4 \
+  --last-session output/agent-auth-live/20261218-followup-evidence/session-result.json \
+  --preview-ledger output/gcp-preview/usage.json
+```
+
+It passed on 24 December 2026: both VMs TERMINATED, identities and 30-minute STOP
+backstops unchanged, history SQL ingress disabled, and every last start and stop
+explained by a receipt. No VM was started.
+
+Limits that remain:
+
+- Nothing here ran on the real VMs. The corrected bundle has not been installed,
+  and the earlier live coordinator exit 125 is still unexplained. The packaged
+  guest now prints the coordinator's first refusal site if it happens again.
+- The private controller itself was only loaded and exercised offline. The CI run
+  rehearsed the guest scripts, not this controller driving two cloud machines.
+- GCE reports only the last start and stop. A session that nobody recorded, and
+  that was followed by a recorded one, cannot be detected.
+- The preview's own usage report still counts preview sessions only. On a day with
+  an agent test, use the controller's count, not that report.
+- The next run still needs fresh owner approval of its cost and window. The agent
+  stays inactive.

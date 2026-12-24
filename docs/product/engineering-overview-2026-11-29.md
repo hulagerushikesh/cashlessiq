@@ -92,17 +92,23 @@ reliable launch date.
 
 ## Next engineering sequence
 
-1. Accept the prepared sealed credential/entry composition, including joined
-   TLS/SCRAM, current checkpoints, deferred private access and failure cleanup.
-   Retain passing process/history/restore checks; keep Mac Docker off.
-2. Complete authenticated broker delivery, current platform policy, independent
-   receipt/provider history integration and the protected executable/full journey. Provision independent custody only
-   after exact service/cost approval. Classify restores before ingress and exclude
-   live-memory clone/restore; a prior fresh answer cannot replace current authority.
+Updated 24 December 2026.
+
+1. Run the prepared agent test on the two existing VMs with fictional data, once
+   the owner approves its cost and window. The
+   [corrected bundle](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#24-december-2026-corrected-successor-bundle)
+   passes its offline checks. The complete journey has passed only on disposable
+   CI machines; the last live attempt stopped before publication for a reason not
+   yet established.
+2. If that run fails, classify the first refusal it reports before another paid
+   attempt. If it passes, complete the remaining live scenarios in the acceptance
+   plan: refused handoffs, lost acknowledgements, restore with entry closed, and
+   abrupt process or host loss.
 3. Run governed source/provider acceptance once its exact inputs, identities,
    model, test allowance and owner approval are available.
-4. Prepare the exact release and migration/restore handoff; request a bounded GCP
-   build/testing window and complete joint UI tests, then fix observed issues.
+4. Prepare the agent-enabled release and its migration/restore handoff; request a
+   bounded GCP build/testing window and complete joint UI tests, then fix observed
+   issues. The workflow-only release is already on the private preview.
 
 Use these integration gates to choose work. Freeze already passing primitives
 unless integration reveals a concrete defect or an unmet requirement; do not
