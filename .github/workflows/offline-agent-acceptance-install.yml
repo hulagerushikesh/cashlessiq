@@ -28,7 +28,7 @@ on:
         description: Whole-runner CPU cap while the agent starts and publishes (100 is one CPU)
         type: choice
         default: unlimited
-        options: [unlimited, '150', '100', '75', '50', '35', '25']
+        options: [unlimited, '150', '100', '75', '50', '35', '25', starts-50, starts-35, starts-25, starts-15]
       storage_write_burst:
         description: Same-name storage writes accepted at once before one per second (1 is Google's documented limit)
         type: choice

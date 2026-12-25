@@ -2,7 +2,8 @@
 
 Only the full bundle rehearsal uses this. It caps every process of the runner's
 system slice together, as a small VM does, and never touches a role's own fixed
-limits. Role timings are read from the kernel's accounting, so they also cover
+limits. A "starts-" cap begins when the first role appears, so the slowdown lands
+on the role starts and not on the history broker that runs before them. Role timings are read from the kernel's accounting, so they also cover
 older pinned releases that cannot report their own start time.
 """
 
@@ -15,7 +16,8 @@ from threading import Event, Thread
 from time import monotonic
 
 SLICE = Path("/sys/fs/cgroup/system.slice")
-PERCENT = ("unlimited", "150", "100", "75", "50", "35", "25")
+PERCENT = ("unlimited", "150", "100", "75", "50", "35", "25",
+           "starts-50", "starts-35", "starts-25", "starts-15")
 ROLE = re.compile(r"ciq-single-call-[0-9a-f]{32}-(receipt|provider|custody)")
 
 
@@ -63,25 +65,40 @@ def slow_host(percent):
     # rehearsal's own database and storage, which that guard refuses later on.
     assert os.environ.get("GITHUB_ACTIONS") == "true" and os.geteuid() == 0
     assert os.environ.get("CIQ_GCP_BUNDLE_TEST") == "1" and percent in PERCENT
-    watch, stop = StartWatch(), Event()
+    watch, stop, failures = StartWatch(), Event(), []
+    late, number = percent.startswith("starts-"), percent.removeprefix("starts-")
+    waiting = late
+
+    def cap():
+        quota(number + "%")
+        assert (SLICE / "cpu.max").read_text().split()[0] == str(int(number) * 1000)
 
     def poll():
+        nonlocal waiting
         while not stop.wait(0.05):
             watch.sample()
+            if waiting and watch.roles:
+                waiting = False
+                try:
+                    cap()
+                except Exception as error:
+                    failures.append(type(error).__name__)
 
     thread = Thread(target=poll, daemon=True)
     try:
-        if percent != "unlimited":
-            quota(percent + "%")
-            assert (SLICE / "cpu.max").read_text().split()[0] == str(int(percent) * 1000)
+        if percent != "unlimited" and not late:
+            cap()
         thread.start()
         yield watch
     finally:
         stop.set()
         if thread.ident is not None:
-            thread.join(timeout=5)
+            thread.join(timeout=35)
         if percent != "unlimited":
             quota("")
         print(f"Synthetic whole-host CPU limit: {percent}", flush=True)
         for line in watch.lines():
             print(line, flush=True)
+        if waiting or failures:
+            print("FAIL: the start-only CPU limit was not applied", flush=True)
+            raise RuntimeError("start-only CPU limit")
