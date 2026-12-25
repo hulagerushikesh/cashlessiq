@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 base=/run/ciq-full-live
 runtime=/opt/cashlessiq-agent
+failure=/run/ciq-failure-live
 case "$1" in
 headroom)
     /usr/bin/python3 -B "$base/check_agent_acceptance_host.py" execution
@@ -105,7 +106,29 @@ preflight-fixture|fixture)
     fi
     printf 'PASS: synthetic fixture systemd unit finished\n'
     ;;
+probe-refusals|probe-expiries)
+    test -f "$base/operator-approval.json"
+    test -f "$base/owns-mountpoint"
+    # The probe has its own directory, moved out of the staging once.
+    if ! test -e "$failure"; then
+        cat /usr/share/ca-certificates/mozilla/GTS_Root_R*.crt >"$base/failure/google-ca.crt"
+        test "$(wc -c < "$base/failure/google-ca.crt")" -ge 1024
+        mv -- "$base/failure" "$failure"
+    fi
+    /usr/bin/python3 -B "$failure/invoke.py" "${1#probe-}"
+    ;;
 cleanup)
+    if test -e "$failure"; then
+        if test -f "$failure/unit-name"; then
+            read -r owned < "$failure/unit-name"
+            [[ "$owned" =~ ^ciq-single-attempt-[a-f0-9]{32}\.service$ ]]
+            systemctl stop "$owned" || true
+            test ! -e "/sys/fs/cgroup/system.slice/$owned"
+            systemctl reset-failed "$owned" 2>/dev/null || true
+        fi
+        rm -rf -- "$failure"
+        echo 'PASS: failure probe staging retired'
+    fi
     # Close the owned fixture and independently bounded units before unmounting.
     for unit in ciq-full-fixture.service ciq-full-fixture-preflight.service; do
         if test "$(systemctl show -p LoadState --value "$unit")" != not-found; then

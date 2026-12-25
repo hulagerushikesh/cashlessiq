@@ -19,10 +19,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 from time import sleep, time
+from types import SimpleNamespace
 from urllib.parse import quote, urlencode
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from scripts import agent_gcp_failure_invoke as invoke
+from scripts import agent_gcp_failure_session as failure_session
 from scripts import test_agent_gcp_full_bundle as bundle
 from scripts import test_agent_installed_pair as pair
 from scripts.agent_test_pair_units import INSTALL, RUNTIME_PYTHON, UNIT_TEMPLATE, run, write
@@ -32,6 +34,10 @@ from scripts.test_agent_single_call_runtime import mount, unmount
 BASE = invoke.BASE
 BUCKET = "ciq-offline-pair-witness"
 OTHER_ACCOUNT = "ciq-offline-other@cashlessiq-dev-rush.iam.gserviceaccount.com"
+LIVE = Path("/run/ciq-full-live")
+APP = pair.ROOT / "deploy/agent-history/off-host/full-test-app.sh"
+# Only the fixture network and /opt differ from the live unit; the launcher is unchanged.
+DROP = Path("/run/systemd/system/ciq-single-attempt-.service.d")
 ADDRESS = "listen_addresses') <> '10.42.0.3'"
 
 
@@ -124,6 +130,143 @@ def refused(history, query, label):
     raise AssertionError("arming accepted " + label)
 
 
+class Controller:
+    """Stand in for the private live controller: same calls, one disposable runner."""
+
+    def __init__(self, folder, history, google, identity, retained, statements, local):
+        folder.mkdir()
+        self.APP, self.HISTORY, self.BASE, self.events = "app", "history", folder, []
+        self.PROFILE = {"identity": identity, "retired_witness": google.saved,
+                        "older_retired_witnesses": [{"name": "older"}]}
+        self.ORIG = {"service_account": pair.ACCOUNT}
+        self.history_sql, self.scope = statements, iter([(403, 403), (200, 200), (403, 403)])
+        self.database, self.google, self.retained, self.local = history, google, retained, local
+        self.pair = ()
+        self.save("interrupted-input.json", {"selection": {
+            "key": google.saved["name"], "store": identity["installation"]["store_id"]}})
+
+    def check(self, ok, label):
+        if not ok:
+            raise RuntimeError(label)
+
+    def say(self, line):
+        print("  " + line, flush=True)
+
+    def save(self, name, value):
+        (self.BASE / name).write_text(json.dumps(value))
+
+    def selected(self):
+        return json.loads((self.BASE / "selection.json").read_text())
+
+    def retained_histories(self):
+        return self.retained
+
+    def mint_delegator(self):
+        return pair.DELEGATION
+
+    def head_path(self, key):
+        return key
+
+    def read_head(self, selection):
+        assert selection["key"] == self.google.saved["name"]
+        return self.google.saved, SimpleNamespace(status="denied")
+
+    def stage_scope(self, selection):
+        self.events.append("scope")
+
+    def fire(self, enabled):
+        self.events.append(f"fire-{enabled}")
+
+    def gcp_request(self, host, path, token, body=None):
+        if body is not None:
+            assert token == pair.DELEGATION
+            expiry = datetime.now(UTC) + timedelta(seconds=119)
+            return 200, {"accessToken": pair.WITNESS_TOKEN,
+                         "expireTime": expiry.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        # A scope that is still spreading gives mixed answers first.
+        if path != "older":
+            self.pair = next(self.scope, (200, 403))
+        status = self.pair[path == "older"]
+        return status, self.google.saved if status == 200 else {}
+
+    def history_step(self, label, action, query):
+        self.events.append(label)
+        answer = pair.sql(self.database, self.local(query) if action == "arm" else query)
+        assert action == "arm" or answer == "t"
+
+    def remote(self, vm, label, command, *, data=None, timeout=25, expect=True):
+        self.events.append(label)
+        if label == "open":
+            assert vm == self.HISTORY and command == failure_session.HISTORY_OPEN
+            return 0
+        prefix = f"sudo -n /bin/bash {LIVE}/app.sh "
+        assert vm == self.APP and command.startswith(prefix)
+        result = subprocess.run(["/bin/bash", str(APP), command.removeprefix(prefix)],
+                                input=data, capture_output=True, timeout=timeout, check=False)
+        lines, private = result.stdout.decode().splitlines(), json.loads(data)
+        # The live receipt keeps only matching lines, so every one must match.
+        assert lines and failure_session.markers(result.stdout) == lines, lines
+        assert not any(value.encode() in result.stdout + result.stderr for value in (
+            *private["passwords"].values(), private["token"], pair.WITNESS_TOKEN))
+        for line in lines:
+            self.say(line)
+        if result.returncode and result.stderr:
+            print(result.stderr.decode()[-2000:], flush=True)
+        return result.returncode
+
+
+def live_session(controller, lines):
+    """Run the real live session code through the real guest script and launcher."""
+    LIVE.mkdir(mode=0o700)
+    DROP.mkdir(parents=True)
+    try:
+        write(DROP / "fixture.conf", ("[Service]\n" + "\n".join(lines) + "\n").encode(), 0o644)
+        run("systemctl", "daemon-reload")
+        for name in ("operator-approval.json", "owns-mountpoint"):
+            write(LIVE / name, b"{}")
+        failure_session.journey(controller)
+    finally:
+        shutil.rmtree(DROP)
+        run("systemctl", "daemon-reload")
+        shutil.rmtree(LIVE)
+    assert not (BASE / "unit-name").exists()
+
+
+def guest_script():
+    """The parts of the guest script that the mounted rehearsal cannot reach."""
+    assert not BASE.exists() and not LIVE.exists()
+    LIVE.mkdir(mode=0o700)
+    unit = f"ciq-single-attempt-{uuid4().hex}.service"
+
+    def app(action):
+        return subprocess.run(["/bin/bash", str(APP), action], capture_output=True, text=True,
+                              timeout=60, check=False)
+
+    try:
+        (LIVE / "failure").mkdir()
+        write(LIVE / "failure/invoke.py", b"import sys\nprint('PASS: stub', *sys.argv[1:])\n")
+        assert app("probe-refusals").returncode != 0 and not BASE.exists()
+        for name in ("operator-approval.json", "owns-mountpoint"):
+            write(LIVE / name, b"{}")
+        assert app("probe-refusals").stdout == "PASS: stub refusals\n"
+        assert not (LIVE / "failure").exists()
+        assert b"BEGIN CERTIFICATE" in (BASE / "google-ca.crt").read_bytes()
+        assert app("probe-expiries").stdout == "PASS: stub expiries\n"
+        # A lost connection leaves the unit running; cleanup must find and stop it.
+        run("systemd-run", "--quiet", "--unit=" + unit, "/bin/sleep", "300")
+        write(BASE / "unit-name", unit.encode() + b"\n")
+        (LIVE / "owns-mountpoint").unlink()
+        result = app("cleanup")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not BASE.exists() and not LIVE.exists()
+        assert not (Path("/sys/fs/cgroup/system.slice") / unit).exists()
+    finally:
+        subprocess.run(["systemctl", "stop", unit], capture_output=True, timeout=20, check=False)
+        shutil.rmtree(BASE, ignore_errors=True)
+        shutil.rmtree(LIVE, ignore_errors=True)
+    print("PASS: guest script staged the probe once and cleaned up a lost unit", flush=True)
+
+
 def outer(history, namespace, opt):
     from ciq_api.agent_contracts import canonical_json
     from ciq_api.agent_history_gcs_witness import FIELDS, GCSWitnessProfile
@@ -154,7 +297,8 @@ def outer(history, namespace, opt):
     probe = pair.ROOT / "scripts/agent_gcp_failure_probe.py"
     for name, raw in (("history-ca.crt", ca.encode()), ("google-ca.crt", ca.encode()),
                       ("unit.example", UNIT_TEMPLATE.read_bytes()),
-                      ("probe.py", probe.read_bytes())):
+                      ("probe.py", probe.read_bytes()),
+                      ("invoke.py", Path(invoke.__file__).read_bytes())):
         write(BASE / name, raw)
     hosts = BASE / "hosts"
     write(hosts, b"127.0.0.1 localhost iamcredentials.googleapis.com storage.googleapis.com\n",
@@ -166,10 +310,9 @@ def outer(history, namespace, opt):
         "cacheControl": "no-store", "metadata": {"checkpoint": canonical_json(head.document())},
     }, FIELDS, delay_ms / 1000)
     print(f"PASS: synthetic Google HTTPS service delay {delay_ms} ms per request", flush=True)
-    extra = []
-    for line in (f"NetworkNamespacePath={namespace}", f"BindReadOnlyPaths={hosts}:/etc/hosts",
-                 f"BindReadOnlyPaths={opt}:/opt:rbind"):
-        extra += ["--property", line]
+    lines = (f"NetworkNamespacePath={namespace}", f"BindReadOnlyPaths={hosts}:/etc/hosts",
+             f"BindReadOnlyPaths={opt}:/opt:rbind")
+    extra = [part for line in lines for part in ("--property", line)]
 
     def arm(skewed, previous=retained):
         now, passwords = int(time()), {role: secrets.token_hex(32) for role in statements.ROLES}
@@ -229,6 +372,24 @@ def outer(history, namespace, opt):
             assert code != 0 and output.splitlines()[-1] == stage
             google.weak = None
             print(f"PASS: probe reported a service without its {weak} control", flush=True)
+        google.requests.clear()
+        order = ["scope", "open", "fire-True", "arm-refusals", "probe-refusals",
+                 "retire-refusals", "arm-expiries", "probe-expiries", "retire-expiries"]
+        for weak in (None, "token"):
+            google.weak = weak
+            controller = Controller(BASE / f"controller-{weak}", history, google, identity,
+                                    retained, statements, local)
+            try:
+                live_session(controller, lines)
+            except RuntimeError as error:
+                assert weak and str(error) == "failure probe reported a finding in refusals"
+            else:
+                assert weak is None and google.requests == [
+                    200, 401, 403, 200, 403, 200, 412, 412, 200], google.requests
+            assert controller.events == [*order, "fire-False"], controller.events
+        google.weak = None
+        print("PASS: live session code ran both phases, and reported a finding only when real",
+              flush=True)
         totals = pair.sql(history, "SELECT count(*)||'/'||count(*) FILTER (WHERE fenced)"
                                    " FROM ciq_agent_history.attempt;")
         assert totals == f"{len(retained)}/{len(retained)}"
@@ -275,6 +436,7 @@ def main():
              "scripts.test_agent_gcp_failure_probe", "--outer", history, str(namespace),
              str(opt)),
             cwd=pair.ROOT, check=True, timeout=300)
+    guest_script()
     print("PASS: disposable failure probe rehearsal retired", flush=True)
 
 

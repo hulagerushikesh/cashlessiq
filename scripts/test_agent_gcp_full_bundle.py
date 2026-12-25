@@ -184,6 +184,7 @@ def outer(history, clinical, namespace):
     from ciq_api.agent_history_witness import WitnessHead, deny_history_witness
 
     from scripts import agent_gcp_full_history as statements
+    from scripts.agent_published_state import published_history
     from scripts.agent_retained_state import steps_ahead
 
     tls = BASE / "outer-tls"
@@ -382,6 +383,11 @@ def outer(history, clinical, namespace):
                     "current_setting('listen_addresses')<>''",
                     "current_setting('listen_addresses')<>'127.0.0.1'",
                 ).replace("'ciq_history'", f"'{pair.DATABASE}'")))
+                # A finished session's receipts alone must describe exactly this evidence.
+                receipt = json.loads(pair.sql(history, statements.readback_sql(pin, store)))
+                assert published_history(identity, ready, published, receipt) == evidence
+                print("PASS: finished session rebuilt from its receipts equals PostgreSQL",
+                      flush=True)
                 assert evidence["claims"] == 1 and evidence["consent"] is False
                 assert evidence["attempt"]["fenced"] is True and len(evidence["records"]) == 3
                 assert evidence["records"][-1]["sha256"] == published["sha256"]

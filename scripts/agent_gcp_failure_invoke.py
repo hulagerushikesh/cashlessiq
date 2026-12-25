@@ -26,6 +26,9 @@ def properties(template):
 def launch(phase, extra=(), **streams):
     unit = f"ciq-single-attempt-{uuid4().hex}.service"
     template = (BASE / "unit.example").read_text()
+    # If this process dies, the guest cleanup finds and stops the unit by this name.
+    marker = BASE / "unit-name"
+    marker.write_text(unit + "\n")
     try:
         return subprocess.run(
             ["systemd-run", "--unit=" + unit, "--pipe", "--wait", "--quiet",
@@ -37,6 +40,7 @@ def launch(phase, extra=(), **streams):
                            stderr=subprocess.DEVNULL, timeout=8, check=False)
         if (Path("/sys/fs/cgroup/system.slice") / unit).exists():
             raise SystemExit("FAIL: bounded probe cgroup still present")
+        marker.unlink()
 
 
 if __name__ == "__main__":
