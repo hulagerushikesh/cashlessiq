@@ -1165,8 +1165,8 @@ The free rehearsal passed with 200 ms per Google request, but it ran on a faster
 and does not imitate a slow process start.
 
 The guest cleanup reported the retained journal for review, as it does for any unfinished
-attempt. The attempt's journal and database rows have not been collected. Actual billing
-was not read.
+attempt. The attempt's journal and database rows were collected later the same day; see
+"Before a fourth paid run" below. Actual billing was not read.
 
 ### Slow start reproduced and fixed offline, 25 December 2026
 
@@ -1222,19 +1222,20 @@ cause and that it is fixed. The live bundle tools still name `reservation-fix`; 
    "Slow start reproduced and fixed offline" below.
 2. **Done offline on 25 December 2026.** Release `fast-start-fix` ships compiled code. No
    deadline or limit was raised. The live cause is still not proven.
-3. **Prepared offline on 25 December 2026, not approved and not run.** Collect and seal
-   this attempt in one read-only session, `20261225-successor-evidence-r2`:
-   - It is built and rehearsed by the same two scripts, and keeps the same limits, as the
-     collection earlier that day. It starts each VM once, stops itself after 7 minutes,
-     has a watchdog at 8 minutes and keeps the 30-minute automatic STOP.
-   - It reads the newest attempt only if all three older ones are still exactly there.
-     The database must hold four attempts, no more and no fewer.
-   - The rehearsal passed two collections, both sealed afterwards, and ten refusals. It
-     used fictional guest answers, so it does not show what the real machines hold.
-   - Read-only cloud checks found both VMs stopped at the times this attempt recorded,
-     and the database port rule disabled.
-   - It needs the owner's approval on the day it runs. It may not show how long each role
-     took to start, because the release used did not record that.
+3. **Done on 25 December 2026.** The owner approved one read-only session,
+   `20261225-successor-evidence-r2`. It ran once, collected this attempt and is now spent.
+   - `ciq-private-test` ran for 81 seconds and `ciq-history-test` for 202 seconds. Both are
+     `TERMINATED`, the port rule is disabled and no temporary access was used. Actual
+     billing was not read.
+   - The database holds exactly four attempts and the three older ones are unchanged. The
+     new one is fenced, has one host claim and no recorded consent for a provider call,
+     and left no open transaction.
+   - The local journal stopped at `ready` and is quarantined. The local journal, the
+     database and the denied outside record agree; the last two are both at step 36.
+   - systemd shows the coordinator unit running for 17.1 seconds before exit 125. It does
+     not show the separate roles, so **the slow role and its wait are still unknown**.
+   - The records are sealed in the private folder `20261225-successor-state-r2`, and the
+     session is listed in the bundle builder's `SESSION_RECEIPTS`.
 4. Build a new bundle with new temporary names, then obtain fresh owner approval for the
    exact run, cost and stop plan.
 
