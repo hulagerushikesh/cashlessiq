@@ -1103,6 +1103,20 @@ do not show that the real service will accept the new pattern.
    application VM holds its unfinished journal. Neither has been captured or sealed.
    Capturing them starts both VMs, so it needs its own approval. Its session receipt must
    then be added to the bundle builder, which refuses evidence from an unlisted session.
+
+   The read-only session for this is prepared offline, not run and not approved:
+
+   - `scripts/prepare_agent_evidence_window.py` builds it from the successful 22 December
+     collection and the used 25 December bundle. It requires green CI for its exact commit,
+     seals every input and never writes an approval.
+   - `scripts/check_agent_evidence_window.py` runs the real staged controller against a
+     pretend cloud. It checks collection and sealing with the database level with, and ahead
+     of, the outside record. Six refusals must start no VM. Four later refusals must still
+     stop both VMs.
+   - The session starts each VM once, stops itself after 7 minutes, has a separate watchdog
+     at 8 minutes and keeps the 30-minute automatic STOP. It needs no temporary access.
+   - The rehearsal uses fictional guest answers. Whether the real journal and database match
+     is unknown until the session runs.
 3. Stage a new bundle for `reservation-fix`. The rehearsal with three retained attempts,
    with the limit on, **passed on 25 December 2026**. The bundle builder is pinned to the
    commit that passed it.
