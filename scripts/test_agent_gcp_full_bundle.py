@@ -116,18 +116,54 @@ def fixture_history(history, store):
                            pair.DATABASE, "127.0.0.1")
 
 
+def unfinished_outside_record(store, evidence):
+    """An interrupted attempt leaves its denied outside record behind the database.
+
+    The sealing rule must accept that for evidence PostgreSQL really produced, and
+    refuse the same record once it claims a step the database never reached.
+    """
+    from ciq_api.agent_contracts import canonical_json
+    from ciq_api.agent_history_witness import WitnessHead
+
+    from scripts.agent_retained_state import steps_ahead
+
+    checkpoint = evidence["checkpoint"]
+
+    def outside(sequence, epoch):
+        head = WitnessHead(UUID(store), sha(evidence["attempt"]["pin"].encode()), sequence,
+                           epoch, secrets.token_hex(32), "denied")
+        return {"metadata": {"checkpoint": canonical_json(head.document())}}
+
+    step, other = checkpoint["sequence"], secrets.token_hex(32)
+    assert steps_ahead(evidence, outside(0, other)) == step
+    assert steps_ahead(evidence, outside(step, checkpoint["epoch"])) == 0
+    for label, head in (("rollback", outside(step + 1, other)),
+                        ("changed epoch", outside(step, other))):
+        try:
+            steps_ahead(evidence, head)
+        except RuntimeError:
+            continue
+        raise AssertionError(label + " accepted for the unfinished attempt")
+    print("PASS: unfinished attempt accepted ahead of its denied outside record; "
+          "rollback and changed epoch refused", flush=True)
+
+
 def retained_before_guest(history, store):
-    """Leave two claimed, retired attempts, as the live history database holds.
+    """Leave three claimed, retired attempts, as the live history database holds.
 
     The installed publication must then work on top of them, not on an empty history.
     """
     from scripts import agent_retained_attempt_rounds as rounds
 
     database, retained = fixture_history(history, store), []
-    for name in ("first-retained-journal", "second-retained-journal"):
+    # Each stops at its own step, so a mixed-up account cannot match by accident.
+    for name, step in (("first", 9), ("second", 11), ("third", 7)):
         retained.append(rounds.enroll_after(
-            database, rounds.synthetic_pin(), retained, BASE / name, claimed=True))
-    print("PASS: two retired synthetic attempts retained before the staged guest", flush=True)
+            database, rounds.synthetic_pin(), retained, BASE / f"{name}-retained-journal",
+            claimed=True, stopped_at=step))
+    unfinished_outside_record(store, retained[-1])
+    print(f"PASS: {len(retained)} retired synthetic attempts retained before the staged guest",
+          flush=True)
     return retained
 
 
@@ -147,6 +183,7 @@ def outer(history, clinical, namespace):
     from ciq_api.agent_history_witness import WitnessHead, deny_history_witness
 
     from scripts import agent_gcp_full_history as statements
+    from scripts.agent_retained_state import steps_ahead
 
     tls = BASE / "outer-tls"
     tls.mkdir()
@@ -349,13 +386,14 @@ def outer(history, clinical, namespace):
                 assert evidence["checkpoint"]["sequence"] == final["checkpoint"]["sequence"]
                 print("PASS: retired SQL evidence captured read-only; complete cursor",
                       evidence["checkpoint"]["sequence"], flush=True)
+                assert steps_ahead(evidence, expected["checkpoint"]) == 0
                 stream.send({"action": "retire"})
                 assert child.wait(timeout=20) == 0
                 assert relay.counts[b"h"] > 0 and relay.counts[b"i"] == 2 and relay.counts[b"g"] > 0
                 followup_eligibility(history, store, [*retained, evidence])
                 print(
                     "PASS: complete staged guest, actual two-entry publication, denied recovery "
-                    "and SQL retirement on top of two retained attempts",
+                    f"and SQL retirement on top of {len(retained)} retained attempts",
                     flush=True,
                 )
             finally:

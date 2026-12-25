@@ -3,7 +3,7 @@
 Nothing deletes a retired attempt, so every later session starts with all of them.
 On 24 December 2026 a live audit stopped because the statements described one of the
 two retained attempts. These rounds run every generated statement against a database
-that keeps none, one and then two, and require each wrong account to be refused.
+that keeps up to three earlier attempts, and require each wrong account to be refused.
 """
 
 import json
@@ -63,11 +63,14 @@ def wrong_accounts(retained):
              "changed claim count": claims}
     if len(retained) > 1:
         wrong |= {"only the newest": retained[-1:], "only the oldest": retained[:-1]}
+    if len(retained) > 2:
+        wrong["a middle attempt left out"] = [retained[0], *retained[2:]]
     return wrong
 
 
-def enroll_after(database, pin, retained, directory, *, claimed=False):
+def enroll_after(database, pin, retained, directory, *, claimed=False, stopped_at=9):
     """Run one attempt to its retired end and return its captured evidence."""
+    assert type(stopped_at) is int and stopped_at > 0
     sql, store, previous = database.sql, database.store, list(retained) or None
     wrong = wrong_accounts(retained)
     journal = SingleCallJournal.provision(directory, pin)
@@ -125,7 +128,7 @@ def enroll_after(database, pin, retained, directory, *, claimed=False):
         sql(f"""BEGIN;
 INSERT INTO {statements.SCHEMA}.host_claim(operation_id,capability_sha256)
  VALUES ('{operation}','{secrets.token_hex(32)}');
-UPDATE {statements.SCHEMA}.checkpoint SET sequence=9 WHERE operation_id='{operation}';
+UPDATE {statements.SCHEMA}.checkpoint SET sequence={stopped_at} WHERE operation_id='{operation}';
 COMMIT;""")
     assert deny(previous) == "t"
     assert retire(previous) == "t"
@@ -138,7 +141,7 @@ COMMIT;""")
     assert captured["attempt"]["fenced"] and not captured["consent"]
     assert [item["raw"] for item in captured["records"]] == [record]
     assert captured["claims"] == int(claimed)
-    assert captured["checkpoint"]["sequence"] == (9 if claimed else 0)
+    assert captured["checkpoint"]["sequence"] == (stopped_at if claimed else 0)
     assert sql(proof) == "t"
     shutil.rmtree(journal.directory)
     return captured
