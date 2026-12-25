@@ -1213,8 +1213,8 @@ What changed in `fast-start-fix` (commit `b9c0305`, run 51763819302):
 
 **Not proven.** The live refusal has the same line as the reproduced one, but the live
 role and its timing were never recorded. Only a fourth live run can show that this was the
-cause and that it is fixed. The live bundle tools still name `reservation-fix`; they move to
-`fast-start-fix` when the next bundle is prepared.
+cause and that it is fixed. The live bundle tools moved to `fast-start-fix` later the same
+day; see "Before a fourth paid run" below.
 
 ### Before a fourth paid run
 
@@ -1236,7 +1236,21 @@ cause and that it is fixed. The live bundle tools still name `reservation-fix`; 
      not show the separate roles, so **the slow role and its wait are still unknown**.
    - The records are sealed in the private folder `20261225-successor-state-r2`, and the
      session is listed in the bundle builder's `SESSION_RECEIPTS`.
-4. Build a new bundle with new temporary names, then obtain fresh owner approval for the
-   exact run, cost and stop plan.
+4. **Done offline on 25 December 2026, free.** `20261225-successor-preparation-r2` is
+   staged for `fast-start-fix`, with all four retained attempts and new temporary names,
+   and passes the offline bundle check. It holds no approval and has not been run. The
+   builder is pinned to commit `1a50c4d`, whose rehearsals passed first:
+
+   | Free check with four retained attempts | Result |
+   | --- | --- |
+   | [Full staged rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51776266920), 200 ms per Google request, one storage write per second | Passed: publication, denied recovery and retirement |
+   | [The same](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51776271247), with the runner held to 35% of one CPU from the first role start | Passed |
+   | [History database](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51776275005), five attempts in turn | Passed: every account that leaves out or changes an earlier attempt is refused |
+
+   Each is a single run on synthetic services. Read-only cloud checks matched the bundle:
+   both VMs stopped with the 30-minute automatic STOP, port rule disabled, all four outside
+   records denied, and the new temporary account absent.
+5. Obtain fresh owner approval for the exact run, cost and stop plan. The approval must
+   carry the date of the day it runs.
 
 The agent stays inactive.
