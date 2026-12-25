@@ -23,8 +23,8 @@ PINS, PREVIOUS_PINS = RELEASES[RELEASE], RELEASES[PREVIOUS_RELEASE]
 # on the guests must come from a later commit: the runtime's own commit predates
 # its release name, so its installer, launcher and guest all refuse that name.
 # This commit's CI run rehearsed the staged guest bundle with this exact release.
-HELPER_REVISION = "ee09f3bf59cce8d21be40e4e72b871ef6edc87f3"
-HELPER_RUN = "https://github.com/hulagerushikesh/cashlessiq/actions/runs/51734049384"
+HELPER_REVISION = "1a50c4dc90044951bcaf27d42afb6e5294de1221"
+HELPER_RUN = "https://github.com/hulagerushikesh/cashlessiq/actions/runs/51776266920"
 PREVIOUS_HELPER_REVISION = "ee09f3bf59cce8d21be40e4e72b871ef6edc87f3"
 
 # Every private agent session that has already used either VM, oldest first.
