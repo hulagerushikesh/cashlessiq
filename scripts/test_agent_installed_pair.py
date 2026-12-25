@@ -49,6 +49,7 @@ from scripts.test_agent_receipt_peer import docker, interrupted
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
 from scripts.verify_agent_acceptance_artifacts import (
+    FAST_START_FIX,
     RESERVATION_FIX,
     SOURCE_CLOSE_FIX,
     fixture_release,
@@ -934,7 +935,7 @@ def scenario(
                     # Reserve, claim, confirm; confirm, retire, settle.
                     ["witness-read", "witness-pending", "witness-read",
                      "witness-read", "witness-ready"]
-                    if PINS == RESERVATION_FIX else
+                    if PINS in (RESERVATION_FIX, FAST_START_FIX) else
                     ["witness-read", "witness-pending", "witness-ready",
                      "witness-pending", "witness-ready"]
                     if PINS == SOURCE_CLOSE_FIX else
@@ -948,7 +949,7 @@ def scenario(
             assert actual_events.count("provider-post") == actual_events.count("provider-tls") == 1
             assert not any(event.startswith("unexpected") for event in actual_events)
             history_events = [event for event in actual_events[1:] if event.startswith("witness-")]
-            if PINS == RESERVATION_FIX:
+            if PINS in (RESERVATION_FIX, FAST_START_FIX):
                 # Four writes for a whole attempt, whatever its length: one
                 # reservation, two durable receipts and the final settlement.
                 assert history_events[:2] == ["witness-read", "witness-pending"]

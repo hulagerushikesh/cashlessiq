@@ -6,7 +6,7 @@ on:
         description: Pinned Debian package to rehearse
         type: choice
         default: composed-fix
-        options: [reservation-fix, source-close-fix, checkpoint-fix, bracket-fix, cursor-fix, latency-fix, composed-fix, journal-fix, pair-fix, original]
+        options: [fast-start-fix, reservation-fix, source-close-fix, checkpoint-fix, bracket-fix, cursor-fix, latency-fix, composed-fix, journal-fix, pair-fix, original]
       diagnostic:
         description: Trace a fresh full fixture for public failure coordinates only
         type: boolean
@@ -44,14 +44,14 @@ permissions:
 jobs:
   # Never a new release: the next job accepts only bytes matching the existing pins.
   rebuild-packages:
-    if: inputs.rebuild_packages && (inputs.release == 'reservation-fix' || inputs.release == 'source-close-fix')
+    if: inputs.rebuild_packages && (inputs.release == 'fast-start-fix' || inputs.release == 'reservation-fix' || inputs.release == 'source-close-fix')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     container:
       image: python:3.11-slim-bookworm
       options: --memory=768m --memory-swap=768m --cpus=1 --pids-limit=128
     env:
-      PACKAGE_REVISION: ${{ inputs.release == 'reservation-fix' && 'd99aecc78a3a7955e2b5c7ed8cfda598a0131718' || '9c624f486c7cdf2cb379676e7df8740c9b8411ad' }}
+      PACKAGE_REVISION: ${{ inputs.release == 'fast-start-fix' && 'b9c0305a7c109020ad45c5d8b09576c76e23b1c7' || inputs.release == 'reservation-fix' && 'd99aecc78a3a7955e2b5c7ed8cfda598a0131718' || '9c624f486c7cdf2cb379676e7df8740c9b8411ad' }}
     steps:
       - name: Disposable target OS build prerequisites
         timeout-minutes: 2
@@ -109,8 +109,8 @@ jobs:
       CIQ_GCP_LATENCY_MS: ${{ inputs.gcp_latency_ms }}
       CIQ_HOST_CPU_PERCENT: ${{ inputs.host_cpu_percent }}
       CIQ_GCS_WRITE_BURST: ${{ inputs.storage_write_burst }}
-      PACKAGE_RUN: ${{ inputs.rebuild_packages && github.run_id || inputs.release == 'reservation-fix' && '51727895361' || inputs.release == 'source-close-fix' && '51599281645' || inputs.release == 'checkpoint-fix' && '50292131321' || inputs.release == 'bracket-fix' && '50291093866' || inputs.release == 'cursor-fix' && '50269777692' || inputs.release == 'latency-fix' && '50198973650' || inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
-      PACKAGE_REVISION: ${{ inputs.release == 'reservation-fix' && 'd99aecc78a3a7955e2b5c7ed8cfda598a0131718' || inputs.release == 'source-close-fix' && '9c624f486c7cdf2cb379676e7df8740c9b8411ad' || inputs.release == 'checkpoint-fix' && 'eafb8aec96cba70ca78776b9f4d49aa3f147a6e0' || inputs.release == 'bracket-fix' && '9925fd12b6e3b757e3c60036c1862d21e993b542' || inputs.release == 'cursor-fix' && '2ca26d6b8d6a86ad140108669adc1215fbd259e4' || inputs.release == 'latency-fix' && 'c597ef13d49565d918f29b5cffcfdbb06dc799a5' || inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
+      PACKAGE_RUN: ${{ inputs.rebuild_packages && github.run_id || inputs.release == 'fast-start-fix' && '51763819302' || inputs.release == 'reservation-fix' && '51727895361' || inputs.release == 'source-close-fix' && '51599281645' || inputs.release == 'checkpoint-fix' && '50292131321' || inputs.release == 'bracket-fix' && '50291093866' || inputs.release == 'cursor-fix' && '50269777692' || inputs.release == 'latency-fix' && '50198973650' || inputs.release == 'original' && '49710141718' || inputs.release == 'journal-fix' && '49984012856' || inputs.release == 'composed-fix' && '49986445520' || '49871481367' }}
+      PACKAGE_REVISION: ${{ inputs.release == 'fast-start-fix' && 'b9c0305a7c109020ad45c5d8b09576c76e23b1c7' || inputs.release == 'reservation-fix' && 'd99aecc78a3a7955e2b5c7ed8cfda598a0131718' || inputs.release == 'source-close-fix' && '9c624f486c7cdf2cb379676e7df8740c9b8411ad' || inputs.release == 'checkpoint-fix' && 'eafb8aec96cba70ca78776b9f4d49aa3f147a6e0' || inputs.release == 'bracket-fix' && '9925fd12b6e3b757e3c60036c1862d21e993b542' || inputs.release == 'cursor-fix' && '2ca26d6b8d6a86ad140108669adc1215fbd259e4' || inputs.release == 'latency-fix' && 'c597ef13d49565d918f29b5cffcfdbb06dc799a5' || inputs.release == 'original' && 'e4974c3dc701c11bd7d1435285937f7c6e285f23' || inputs.release == 'journal-fix' && '31fad84511ee9f9b8c9c1190128201e4a1a67dc3' || inputs.release == 'composed-fix' && 'b522bdeeb84e05bd01a16ae8273e6b45c4cc2e1e' || '71ee956bfe288fe7b3fe9d88d5defa3751202695' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -217,7 +217,7 @@ jobs:
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
-          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = journal-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = source-close-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = reservation-fix; }; then
+          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = journal-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = source-close-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = reservation-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = fast-start-fix; }; then
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
               CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" CIQ_GCS_WRITE_BURST="$CIQ_GCS_WRITE_BURST" \
@@ -227,7 +227,7 @@ jobs:
               /usr/bin/python3 -B -m scripts.test_agent_installed_pair "$staging" \
               "$RUNNER_TEMP/ciq-original/runtime/agent-runtime.json"
           fi
-          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = source-close-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = reservation-fix; } && test "$CIQ_AGENT_PAIR_DIAGNOSTIC" = 0; then
+          if test "$CIQ_GCP_BUNDLE_TEST" = 0 && { test "$CIQ_AGENT_FIXTURE_RELEASE" = composed-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = source-close-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = reservation-fix || test "$CIQ_AGENT_FIXTURE_RELEASE" = fast-start-fix; } && test "$CIQ_AGENT_PAIR_DIAGNOSTIC" = 0; then
             for fault in issue-ack observe-ack; do
               sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
                 RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" CIQ_GCS_WRITE_BURST="$CIQ_GCS_WRITE_BURST" \
@@ -239,7 +239,7 @@ jobs:
             done
           fi
           if test "$CIQ_GCP_BUNDLE_TEST" = 1; then
-            [[ "$CIQ_AGENT_FIXTURE_RELEASE" == composed-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == latency-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == cursor-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == bracket-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == checkpoint-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == source-close-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == reservation-fix ]]
+            [[ "$CIQ_AGENT_FIXTURE_RELEASE" == composed-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == latency-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == cursor-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == bracket-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == checkpoint-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == source-close-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == reservation-fix || "$CIQ_AGENT_FIXTURE_RELEASE" == fast-start-fix ]]
             sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
               RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" CIQ_AGENT_FIXTURE_RELEASE="$CIQ_AGENT_FIXTURE_RELEASE" CIQ_GCS_WRITE_BURST="$CIQ_GCS_WRITE_BURST" \
               CIQ_SINGLE_CALL_CGROUP_TEST=1 CIQ_AGENT_INSTALLED_PAIR_TEST=1 CIQ_GCP_BUNDLE_TEST=1 \
