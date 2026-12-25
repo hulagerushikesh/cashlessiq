@@ -190,18 +190,23 @@ jobs:
           test ! -e /opt/cashlessiq-agent && test ! -L /opt/cashlessiq-agent
           mount -t tmpfs -o size=1m,mode=755,nosuid,nodev ciq-private-opt /opt
           runtime=/opt/cashlessiq-agent
+          # The runner's own scanners can hold a new mount briefly. Never lazy or forced.
+          release() {
+            for _ in {1..40}; do umount "$1" 2>/dev/null && return; sleep 0.25; done
+            umount "$1"
+          }
           mkdir -m 755 "$runtime"
           mount -t tmpfs -o size=320m,mode=755,nosuid,nodev ciq-original-runtime "$runtime"
           cp -a -- "$3/cashlessiq-agent/." "$runtime/"
           mount --bind "$runtime" "$runtime"
           mount -o remount,bind,ro,nosuid,nodev "$runtime"
           timeout 20s "$runtime/venv/bin/python" -I -B "$4" "$5" refuse "$6"
-          umount "$runtime"
+          release "$runtime"
           mount -o remount,ro,nosuid,nodev "$runtime"
           timeout 20s "$runtime/venv/bin/python" -I -B "$4" "$5" accept "$6"
-          umount "$runtime"
+          release "$runtime"
           rmdir "$runtime"
-          umount /opt
+          release /opt
           PROBE
 
           if test "$CIQ_AGENT_FIXTURE_RELEASE" != original && test "$CIQ_GCP_BUNDLE_TEST" = 0; then

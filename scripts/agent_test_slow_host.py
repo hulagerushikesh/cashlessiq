@@ -6,14 +6,13 @@ limits. Role timings are read from the kernel's accounting, so they also cover
 older pinned releases that cannot report their own start time.
 """
 
+import os
 import re
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event, Thread
 from time import monotonic
-
-from scripts.test_agent_single_call_cgroup import guard
 
 SLICE = Path("/sys/fs/cgroup/system.slice")
 PERCENT = ("unlimited", "150", "100", "75", "50")
@@ -59,8 +58,10 @@ def quota(value):
 
 @contextmanager
 def slow_host(percent):
-    guard()
-    assert percent in PERCENT
+    # The caller passed the disposable-runner guard before it created the
+    # rehearsal's own database and storage, which that guard refuses later on.
+    assert os.environ.get("GITHUB_ACTIONS") == "true" and os.geteuid() == 0
+    assert os.environ.get("CIQ_GCP_BUNDLE_TEST") == "1" and percent in PERCENT
     watch, stop = StartWatch(), Event()
 
     def poll():
