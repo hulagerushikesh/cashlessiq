@@ -1133,6 +1133,49 @@ do not show that the real service will accept the new pattern.
    Read-only cloud checks matched what the bundle expects: both VMs stopped, port rule
    disabled, access policies original, every outside record denied, and its temporary
    account absent.
-4. Obtain fresh owner approval for the exact run, cost and stop plan.
+4. **Used on 25 December 2026.** The owner approved one run. It stopped early; see below.
+
+### Third live attempt, 25 December 2026: stopped while a role was starting
+
+The bundle `20261225-successor-preparation` is spent. The agent was **not** shown working:
+no publication was confirmed, and the denied recovery was not reached.
+
+| Observed on the real VMs | Result |
+| --- | --- |
+| Audit of the three retained attempts, install, refusal to run uninvited | Passed |
+| Fresh history record and private database connection | Passed |
+| Writes to the new outside record | Four recorded for the window, all accepted; no rate-limit answer in Google's request metrics |
+| Outside record | Moved from step 0 to step 36, then denied by the operator |
+| Coordinator | Exit 125, refusal `agent_single_call_supervisor:195` |
+| Shutdown | Both VMs `TERMINATED`; 323 and 408 seconds of VM time |
+| Access | Port rule disabled, original bucket and witness access restored, temporary account disabled with no project or bucket access |
+
+The four writes match the operator's creation, the reservation, the retirement and the
+operator's denial. The per-second write limit did not stop this attempt. The two receipt
+writes were never reached, so the full four-write attempt is still unproven live.
+
+**What stopped it.** Line 195 is the start-up deadline: a role must report ready within
+three seconds (`STARTUP_SECONDS`). Every look at a starting role is bracketed by two
+admissions, and each admission reads the outside record twice and runs one database step.
+
+**What is not known.** The refusal does not name the role, receipt or provider. The time
+each part took was not recorded. A busy two-CPU shared machine is a plausible cause: its
+average CPU use was 87% and 63% in the two minutes around the attempt. That is not proof.
+The free rehearsal passed with 200 ms per Google request, but it ran on a faster runner
+and does not imitate a slow process start.
+
+The guest cleanup reported the retained journal for review, as it does for any unfinished
+attempt. The attempt's journal and database rows have not been collected. Actual billing
+was not read.
+
+### Before a fourth paid run
+
+1. Reproduce the start-up refusal offline by slowing the process start. Report the role
+   and the time used by each part, without exposing private values.
+2. Fix the measured cause. Do not only raise the deadline: the 30-second total and the
+   authority limits still apply.
+3. Collect and seal this attempt in one approved read-only session.
+4. Build a new bundle with new temporary names, then obtain fresh owner approval for the
+   exact run, cost and stop plan.
 
 The agent stays inactive.
