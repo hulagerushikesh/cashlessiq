@@ -1017,7 +1017,7 @@ the live run did not.
 
 **Before another paid run:** follow the list at the end of the 25 December live result
 below. The read-only gate's last session is now
-`20261224-successor-preparation-r2/session-result.json`.
+`20261225-successor-evidence/session-result.json`.
 
 ## 25 December 2026 live result: Google refused the outside record writes
 
@@ -1099,12 +1099,21 @@ do not show that the real service will accept the new pattern.
    the whole outside inventory, and wait 1.1 seconds before the operator's own denial.
    A throwaway bundle built from the last private templates and a fictional third attempt
    passed the bundle check offline. It was deleted and contacted no cloud service.
-2. Account for the 25 December attempt. The history database now holds a third one and the
-   application VM holds its unfinished journal. Neither has been captured or sealed.
-   Capturing them starts both VMs, so it needs its own approval. Its session receipt must
-   then be added to the bundle builder, which refuses evidence from an unlisted session.
+2. **Done on 25 December 2026.** The owner approved one read-only session. It collected the
+   25 December attempt from both VMs, and the evidence is sealed offline.
 
-   The read-only session for this is prepared offline, not run and not approved:
+   | Observed on the real VMs | Result |
+   | --- | --- |
+   | History database | One fenced attempt with one `ready` record; no open transaction |
+   | Step comparison | Database at step 6, denied outside record at step 5: ahead, not a rollback |
+   | Unfinished journal | Holds the same `ready` record; assessed as quarantined |
+   | Outside record, bucket inventory, database port | Unchanged; port rule still disabled |
+   | Shutdown | Both VMs `TERMINATED`; 96 and 210 seconds of VM time |
+
+   The retained records were not changed. The session is spent and is now the newest one
+   listed in the bundle builder. Actual billing was not read.
+
+   How the session was built:
 
    - `scripts/prepare_agent_evidence_window.py` builds it from the successful 22 December
      collection and the used 25 December bundle. It requires green CI for its exact commit,
@@ -1115,8 +1124,8 @@ do not show that the real service will accept the new pattern.
      stop both VMs.
    - The session starts each VM once, stops itself after 7 minutes, has a separate watchdog
      at 8 minutes and keeps the 30-minute automatic STOP. It needs no temporary access.
-   - The rehearsal uses fictional guest answers. Whether the real journal and database match
-     is unknown until the session runs.
+   - The rehearsal used fictional guest answers. The live result above is what shows that
+     the real journal and database agree.
 3. Stage a new bundle for `reservation-fix`. The rehearsal with three retained attempts,
    with the limit on, **passed on 25 December 2026**. The bundle builder is pinned to the
    commit that passed it.
