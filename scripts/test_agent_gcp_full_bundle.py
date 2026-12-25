@@ -21,6 +21,7 @@ from scripts import agent_gcp_full_guest as guest
 from scripts import test_agent_installed_pair as pair
 from scripts.agent_test_pair_protocol import PairStream
 from scripts.agent_test_pair_units import INSTALL, RUNTIME_PYTHON, run, write
+from scripts.agent_test_slow_host import slow_host
 from scripts.agent_test_tcp_relay import IsolatedRelay
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
@@ -326,8 +327,9 @@ def outer(history, clinical, namespace):
                         }
                     )
 
-                arm("run", False)
-                published = stream.receive("PUBLISHED", seconds=55)
+                with slow_host(os.environ.get("CIQ_HOST_CPU_PERCENT", "unlimited")):
+                    arm("run", False)
+                    published = stream.receive("PUBLISHED", seconds=55)
                 final = json.loads(pair.sql(history, statements.readback_sql(pin, store)))
                 assert (
                     final["records"] == 3
