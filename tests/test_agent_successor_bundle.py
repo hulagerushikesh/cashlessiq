@@ -238,15 +238,15 @@ def guest(tmp_path):
     inventory.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / "apps/api/src/ciq_api/agent_runtime_inventory.py", inventory)
     shutil.copyfile(ROOT / "deploy/agent-history/off-host/full-test-app.sh", tmp_path / "app.sh")
-    (tmp_path / "runtime-release").write_bytes(b"reservation-fix\n")
+    (tmp_path / "runtime-release").write_bytes(successor.RELEASE.encode() + b"\n")
     return tmp_path
 
 
 def forget_release(path):
     """Restore the state of the runtime's own commit, which had no such release."""
     text = path.read_text()
-    assert "reservation-fix" in text
-    path.write_text(text.replace("reservation-fix", "not-yet-named"))
+    assert successor.RELEASE in text
+    path.write_text(text.replace(successor.RELEASE, "not-yet-named"))
 
 
 def test_packaged_guest_accepts_its_own_release(guest):
@@ -274,18 +274,18 @@ def test_incomplete_guest_source_and_wrong_release_name_are_refused(guest):
 
 
 def test_helper_commit_is_separate_from_the_runtime_commit():
-    assert successor.RESERVATION_FIX.revision != successor.HELPER_REVISION
+    assert successor.PINS.revision != successor.HELPER_REVISION
     assert len(successor.HELPER_REVISION) == 40
-    assert successor.RESERVATION_FIX.run != successor.HELPER_RUN
+    assert successor.PINS.run != successor.HELPER_RUN
 
 
 STAGE = '''ARTIFACTS=Path('/earlier/pinned-artifacts')
-PINS=accepted.SOURCE_CLOSE_FIX
-revision='23b061a388d82e8a1db8aca97cfc7d05330a04f1'
-write(BASE/'runtime-release',b'source-close-fix\\n')
-command=['--release','source-close-fix']
+PINS=accepted.RESERVATION_FIX
+revision='ee09f3bf59cce8d21be40e4e72b871ef6edc87f3'
+write(BASE/'runtime-release',b'reservation-fix\\n')
+command=['--release','reservation-fix']
 kept={k:v for k,v in profile.items()
-      if k not in ('previous_diagnostic','older_retired_witness','retired_witness')}
+      if k not in ('previous_diagnostic','older_retired_witnesses','retired_witness')}
 prior_input=json.loads((BASE/'interrupted-input.json').read_text())
 older=json.loads((BASE/'older-retired-histories.json').read_text())
 retained=[*older,prior_input['history']]
@@ -300,9 +300,9 @@ write(BASE/'retired-evidence.sql',retired_evidence_sql(
 write(BASE/'retire.sql',retire_sql(previous=retained).encode())
 '''
 LIVE_STEPS = '''from scripts import agent_session_ledger as session_ledger
-DELEGATOR='ciq-successor-r2-delegator'
-NAMES=('ciq-successor-r2-owner','ciq-successor-r2-witness','ciq-successor-r2-witness',
-       'ciq-successor-r2-owner','ciq-successor-r2-scope')
+DELEGATOR='ciq-successor-r3-delegator'
+NAMES=('ciq-successor-r3-owner','ciq-successor-r3-witness','ciq-successor-r3-witness',
+       'ciq-successor-r3-owner','ciq-successor-r3-scope')
 
 
 def reconcile_daily(rows):
@@ -331,11 +331,14 @@ def archive_interrupted_execution():
 
 
 def empty_or_denied(owner):
-    code,doc=gcp_request('storage.googleapis.com','/o?maxResults=5',owner)
+    code,doc=gcp_request('storage.googleapis.com','/o?maxResults=50',owner)
     items={item['name']:item for item in doc['items']}
-    older=PROFILE['older_retired_witness']
-    older_item=items.pop(older['name'],None)
-    check(older_item is not None,'older retired outside head changed')
+    for older in PROFILE['older_retired_witnesses']:
+        older_item=items.pop(older['name'],None)
+        check(older_item is not None and all(older_item[k]==older[k] for k in FIELDS.split(',')),
+              'older retired outside head changed')
+        check(WitnessHead.parse(json.loads(older_item['metadata']['checkpoint'])).status=='denied',
+              'older retired outside head not denied')
     retained=PROFILE['retired_witness']
     prior=items.pop(retained['name'],None)
     check(prior is not None and all(prior[k]==retained[k] for k in FIELDS.split(',')),
@@ -345,6 +348,7 @@ def empty_or_denied(owner):
 
 def deny_current():
     head=read_head()
+    sleep(1.1)
     denied=WitnessHead(head.store_id,'denied')
     return write_head(denied)
 '''
@@ -357,8 +361,9 @@ def history(name, sequence):
 
 
 STORE = "00000000-0000-4000-8000-000000000001"
-OLDEST, OLDER, NEWEST = history("first", 63), history("older", 11), history("newest", 9)
-EVERY = [OLDEST, OLDER, NEWEST]
+OLDEST, SECOND = history("first", 63), history("second", 10)
+OLDER, NEWEST = history("older", 11), history("newest", 9)
+EVERY = [OLDEST, SECOND, OLDER, NEWEST]
 
 
 def head(item, **changed):
@@ -382,23 +387,23 @@ def statements():
 
 @pytest.fixture
 def staged(tmp_path, monkeypatch):
-    """Stage and pack three retained attempts exactly as the generated scripts do."""
+    """Stage and pack four retained attempts exactly as the generated scripts do."""
     module = statements()
     monkeypatch.setitem(sys.modules, module.__name__, module)
     origin = {"installation": {"database_oid": "7"}, "database_system_identifier": "42"}
     profile = {"identity": {"installation": {"store_id": STORE}},
-               "older_retired_witnesses": [head(OLDEST), head(OLDER)],
+               "older_retired_witnesses": [head(item) for item in EVERY[:-1]],
                "retired_witness": head(NEWEST)}
     (tmp_path / "interrupted-input.json").write_text(json.dumps(
         {"history": NEWEST, "ready": "ready", "approval_sha256": "approval"}))
-    (tmp_path / successor.OLDER_HISTORIES).write_text(json.dumps([OLDEST, OLDER]))
+    (tmp_path / successor.OLDER_HISTORIES).write_text(json.dumps(EVERY[:-1]))
     (tmp_path / "audit-aligned.sql").write_text("aligned")
     (tmp_path / "history.sh").write_text("history")
     scope = {"BASE": tmp_path, "json": json, "profile": profile, "identity": "identity",
              "write": lambda path, raw: path.write_bytes(raw),
              "alignment": SimpleNamespace(receipt=lambda identity: origin)}
     scope.update({name: value for name, value in vars(module).items() if name[0] != "_"})
-    scope.update(Path=Path, accepted=SimpleNamespace(RESERVATION_FIX="pins"))
+    scope.update(Path=Path, accepted=SimpleNamespace(FAST_START_FIX="pins"))
     exec(compile(successor.with_new_release(STAGE, tmp_path), "stage.py", "exec"), scope)
     (tmp_path / "cloud.py").write_text(successor.with_next_session(LIVE_STEPS))
     steps = {"BASE": tmp_path, "json": json}
@@ -424,9 +429,9 @@ def test_staged_sql_and_live_steps_cover_every_retained_attempt(staged):
         "retired_audit_sql", ["aligned", EVERY, STORE], {}]
     assert written("retired-evidence.sql") == [
         "retired_evidence_sql", [["ready", "approval"], STORE, 7, "42"],
-        {"previous": [OLDEST, OLDER]}]
+        {"previous": EVERY[:-1]}]
     assert written("retire.sql") == ["retire_sql", [], {"previous": EVERY}]
-    assert (staged.path / "runtime-release").read_bytes() == b"reservation-fix\n"
+    assert (staged.path / "runtime-release").read_bytes() == b"fast-start-fix\n"
     assert staged.scope["ARTIFACTS"] == staged.path.resolve()
     assert staged.scope["revision"] == successor.HELPER_REVISION
     # The outside records stay on this machine; the guest profile never names them.
@@ -468,19 +473,20 @@ def test_live_steps_that_know_only_the_newest_attempt_are_refused(staged):
 
 def test_changed_controller_or_staging_template_is_refused(tmp_path):
     for old, new in (("deny(previous=retained_histories())", "deny()"),
-                     ("ciq-successor-r2-scope", "other"), ("maxResults=5'", "maxResults=9'"),
-                     ("    older=PROFILE", "    other=PROFILE"),
-                     ("    denied=WitnessHead(", "    other=WitnessHead(")):
+                     ("ciq-successor-r3-scope", "other"), ("maxResults=50'", "maxResults=5'"),
+                     ("    for older in PROFILE", "    for older in OTHER"),
+                     ("    sleep(1.1)\n", "")):
         assert LIVE_STEPS.count(old) == 1
-        with pytest.raises(RuntimeError, match=r"live steps|changed"):
+        with pytest.raises(RuntimeError, match=r"live steps|changed|inherited"):
             successor.with_next_session(LIVE_STEPS.replace(old, new))
-    for old, new in (("SOURCE_CLOSE_FIX", "OTHER"), ("ARTIFACTS=Path(", "ARTIFACTS=("),
-                     ("23b061a388", "0000000000"), ("b'source-close-fix", "b'other"),
-                     ("'--release','source-close-fix'", "'--release'"),
+    for old, new in (("RESERVATION_FIX", "OTHER"), ("ARTIFACTS=Path(", "ARTIFACTS=("),
+                     ("ee09f3bf59", "0000000000"), ("b'reservation-fix", "b'other"),
+                     ("'--release','reservation-fix'", "'--release'"),
+                     ("'older_retired_witnesses',", ""),
                      ("[*older,prior_input['history']]", "[prior_input['history']]"),
                      ("retire_sql(previous=retained)", "retire_sql()")):
         assert STAGE.count(old) == 1
-        with pytest.raises(RuntimeError, match=r"changed|inherited staging"):
+        with pytest.raises(RuntimeError, match=r"changed|inherited"):
             successor.with_new_release(STAGE.replace(old, new), tmp_path)
 
 
@@ -547,9 +553,9 @@ def test_every_sql_attempt_needs_its_own_denied_outside_record(histories, heads)
 
 
 def test_database_may_be_ahead_of_the_outside_record_but_never_behind():
-    heads = [head(OLDEST), head(OLDER, sequence=10, epoch="f" * 64),
+    heads = [head(OLDEST), head(SECOND), head(OLDER, sequence=10, epoch="f" * 64),
              head(NEWEST, sequence=2, epoch="e" * 64)]
-    assert successor.match_heads(EVERY, heads) == [0, 1, 7]
+    assert successor.match_heads(EVERY, heads) == [0, 0, 1, 7]
 
 
 def test_temporary_access_names_are_never_reused(tmp_path):

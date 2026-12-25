@@ -18,7 +18,7 @@ def run(*args, check=True, input=None):
 
 
 def retained_attempt_rounds(sql, audit, store):
-    """Retire four synthetic attempts in turn, each on top of all earlier ones."""
+    """Retire five synthetic attempts in turn, each on top of all earlier ones."""
     from scripts import agent_gcp_full_history as statements
     from scripts import agent_retained_attempt_rounds as rounds
 
@@ -32,7 +32,7 @@ def retained_attempt_rounds(sql, audit, store):
                                "ciq_history", "")
     retained = []
     with tempfile.TemporaryDirectory() as directory:
-        for claimed, step in ((True, 9), (True, 11), (True, 7), (False, 9)):
+        for claimed, step in ((True, 9), (True, 11), (True, 7), (True, 36), (False, 9)):
             retained.append(rounds.enroll_after(
                 database, rounds.synthetic_pin(), retained,
                 Path(directory) / f"journal-{len(retained)}", claimed=claimed,
@@ -40,7 +40,7 @@ def retained_attempt_rounds(sql, audit, store):
             print(f"PASS: attempt {len(retained)} enrolled, admitted and retired on top of "
                   f"{len(retained) - 1} retained; every wrong account refused")
     assert accepted(retained) and not accepted(retained[1:]) and not accepted(None)
-    print("PASS: catalog audit accepts exactly the four retained attempts")
+    print("PASS: catalog audit accepts exactly the five retained attempts")
 
 
 def main():

@@ -19,12 +19,12 @@ from scripts.prepare_agent_successor_bundle import (
     HELPER_REVISION,
     HELPER_RUN,
     OLDER_HISTORIES,
+    PINS,
+    RELEASE,
     SESSION_RECEIPTS,
     match_heads,
 )
-from scripts.verify_agent_acceptance_artifacts import RESERVATION_FIX
 
-RELEASE = "reservation-fix"
 # No program on this path: packaged code is only asked which names it accepts.
 NO_PROGRAMS = {"PATH": "/nonexistent", "LANG": "C.UTF-8"}
 
@@ -67,7 +67,7 @@ def guest_accepts(guest: Path) -> None:
          "from scripts import verify_agent_acceptance_artifacts as accepted\n"
          "print(json.dumps(asdict(accepted.RELEASES[sys.argv[1]])))", RELEASE],
         cwd=source, env=NO_PROGRAMS, capture_output=True, text=True, timeout=30)
-    require(pins.returncode == 0 and json.loads(pins.stdout) == asdict(RESERVATION_FIX),
+    require(pins.returncode == 0 and json.loads(pins.stdout) == asdict(PINS),
             "packaged verifier does not know the release")
     # A missing directory must be the installer's reason to stop, not the name.
     installer = subprocess.run(
@@ -161,7 +161,7 @@ def retained_sql(controller, bundle: Path, origin: dict) -> None:
 
 def check(bundle: Path) -> None:
     receipt = json.loads((bundle / "bundle-receipt.json").read_text())
-    assert receipt["runtime_revision"] == RESERVATION_FIX.revision
+    assert receipt["runtime_revision"] == PINS.revision
     assert receipt["paid_start_authorized"] is False
     assert receipt["live_acceptance"] is False
     for name, expected in receipt["sha256"].items():

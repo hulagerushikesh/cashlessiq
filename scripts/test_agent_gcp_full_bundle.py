@@ -150,7 +150,7 @@ def unfinished_outside_record(store, evidence):
 
 
 def retained_before_guest(history, store):
-    """Leave three claimed, retired attempts, as the live history database holds.
+    """Leave four claimed, retired attempts, as the live history database holds.
 
     The installed publication must then work on top of them, not on an empty history.
     """
@@ -158,7 +158,7 @@ def retained_before_guest(history, store):
 
     database, retained = fixture_history(history, store), []
     # Each stops at its own step, so a mixed-up account cannot match by accident.
-    for name, step in (("first", 9), ("second", 11), ("third", 7)):
+    for name, step in (("first", 9), ("second", 11), ("third", 7), ("fourth", 36)):
         retained.append(rounds.enroll_after(
             database, rounds.synthetic_pin(), retained, BASE / f"{name}-retained-journal",
             claimed=True, stopped_at=step))

@@ -3,7 +3,7 @@
 Nothing deletes a retired attempt, so every later session starts with all of them.
 On 24 December 2026 a live audit stopped because the statements described one of the
 two retained attempts. These rounds run every generated statement against a database
-that keeps up to three earlier attempts, and require each wrong account to be refused.
+that keeps every earlier attempt, and require each wrong account to be refused.
 """
 
 import json

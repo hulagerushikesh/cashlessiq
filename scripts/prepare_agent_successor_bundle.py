@@ -13,14 +13,19 @@ import subprocess
 from pathlib import Path
 
 from scripts.agent_retained_state import steps_ahead
-from scripts.verify_agent_acceptance_artifacts import RESERVATION_FIX, pinned_source, verify
+from scripts.verify_agent_acceptance_artifacts import RELEASES, pinned_source, verify
 
-# The installed runtime stays pinned to RESERVATION_FIX. The scripts that run it
+# The release this bundle installs, and the one the inherited bundle installed. The
+# sealed state always belongs to the inherited one. The other live tools read these.
+RELEASE, PREVIOUS_RELEASE = "fast-start-fix", "reservation-fix"
+PINS, PREVIOUS_PINS = RELEASES[RELEASE], RELEASES[PREVIOUS_RELEASE]
+# The installed runtime stays pinned to its release. The scripts that run it
 # on the guests must come from a later commit: the runtime's own commit predates
 # its release name, so its installer, launcher and guest all refuse that name.
 # This commit's CI run rehearsed the staged guest bundle with this exact release.
 HELPER_REVISION = "ee09f3bf59cce8d21be40e4e72b871ef6edc87f3"
 HELPER_RUN = "https://github.com/hulagerushikesh/cashlessiq/actions/runs/51734049384"
+PREVIOUS_HELPER_REVISION = "ee09f3bf59cce8d21be40e4e72b871ef6edc87f3"
 
 # Every private agent session that has already used either VM, oldest first.
 SESSION_RECEIPTS = (
@@ -41,13 +46,13 @@ SESSION_RECEIPTS = (
 )
 # Temporary account and IAM condition names. A finished session keeps its disabled
 # account, so every session needs names of its own.
-PREVIOUS_TAG = "ciq-successor-r2-"
-TAG = "ciq-successor-r3-"
+PREVIOUS_TAG = "ciq-successor-r3-"
+TAG = "ciq-successor-r4-"
 # Nothing deletes a retired SQL attempt. On 24 December 2026 the paid audit stopped
 # because the bundle described only the newest of the two that are still there.
 OLDER_HISTORIES = "older-retired-histories.json"
 # The same margin the runtime uses between two writes of one outside record.
-WRITE_SPACING_SECONDS = 1.1
+PACED_DENIAL = "    sleep(1.1)\n    denied=WitnessHead(head.store_id,"
 OLDER_HEADS = """    for older in PROFILE['older_retired_witnesses']:
         older_item=items.pop(older['name'],None)
         check(older_item is not None and all(older_item[k]==older[k] for k in FIELDS.split(',')),
@@ -75,6 +80,10 @@ def replace_once(value, old, new):
     return value.replace(old, new)
 
 
+def constant(release):
+    return release.replace("-", "_").upper()
+
+
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -90,22 +99,16 @@ def with_session_ledger(cloud):
     return cloud[:cloud.index(start)] + RECONCILE + cloud[cloud.index(end):]
 
 
-def with_older_heads(cloud):
-    """Check every older outside record, however many attempts are retained."""
-    start = "    older=PROFILE['older_retired_witness']\n"
-    end = "    retained=PROFILE['retired_witness']\n    prior=items.pop(retained['name'],None)"
-    require(cloud.count(start) == 1 and cloud.count(end) == 1
-            and cloud.index(start) < cloud.index(end), "controller outside inventory changed")
-    cloud = cloud[:cloud.index(start)] + OLDER_HEADS + cloud[cloud.index(end):]
+def require_inherited_fixes(cloud):
+    """The inherited controller must keep what earlier live attempts taught it."""
     # One diagnostic, every retained attempt and the new one must fit on one page:
     # the controller refuses a second page instead of reading it.
-    return replace_once(cloud, "/o?maxResults=5'", "/o?maxResults=50'")
-
-
-def with_paced_denial(cloud):
-    """Keep the operator's own denial inside Google's one write per second."""
-    denied = "    denied=WitnessHead(head.store_id,"
-    return replace_once(cloud, denied, f"    sleep({WRITE_SPACING_SECONDS})\n" + denied)
+    require(cloud.count(OLDER_HEADS) == 1 and cloud.count("/o?maxResults=50'") == 1,
+            "inherited outside inventory does not cover every older record")
+    # The operator's own denial must stay inside Google's one write per second.
+    require(cloud.count(PACED_DENIAL) == 1, "inherited operator denial is not paced")
+    require(cloud.count("previous=retained_histories()") == 3,
+            "inherited live steps do not cover every retained attempt")
 
 
 def with_new_release(stage, artifacts):
@@ -114,12 +117,15 @@ def with_new_release(stage, artifacts):
     require(stage.count(artifacts_line) == 1, "controller template changed: artifacts")
     inherited = stage[stage.index(artifacts_line):].split("\n", 1)[0]
     stage = replace_once(stage, inherited, f"ARTIFACTS=Path({str(artifacts.resolve())!r})")
-    stage = replace_once(stage, "PINS=accepted.SOURCE_CLOSE_FIX", "PINS=accepted.RESERVATION_FIX")
-    stage = replace_once(stage, "revision='23b061a388d82e8a1db8aca97cfc7d05330a04f1'",
+    stage = replace_once(stage, f"PINS=accepted.{constant(PREVIOUS_RELEASE)}",
+                         f"PINS=accepted.{constant(RELEASE)}")
+    stage = replace_once(stage, f"revision={PREVIOUS_HELPER_REVISION!r}",
                          f"revision={HELPER_REVISION!r}")
-    stage = replace_once(stage, "b'source-close-fix\\n'", "b'reservation-fix\\n'")
-    stage = replace_once(stage, "'--release','source-close-fix'", "'--release','reservation-fix'")
-    stage = replace_once(stage, "'older_retired_witness'", "'older_retired_witnesses'")
+    stage = replace_once(stage, f"b'{PREVIOUS_RELEASE}\\n'", f"b'{RELEASE}\\n'")
+    stage = replace_once(stage, f"'--release','{PREVIOUS_RELEASE}'", f"'--release','{RELEASE}'")
+    # The guest must never receive the outside records, whatever their number.
+    require(stage.count("'previous_diagnostic','older_retired_witnesses','retired_witness'") == 1,
+            "inherited guest profile names outside records")
     require(stage.count("retained=[*older,prior_input['history']]") == 1
             and stage.count("retire_sql(previous=retained)") == 1,
             "inherited staging does not cover every retained attempt")
@@ -128,9 +134,8 @@ def with_new_release(stage, artifacts):
 
 def with_next_session(cloud):
     """Give the inherited live controller its own names, records and session history."""
-    require(cloud.count("previous=retained_histories()") == 3,
-            "inherited live steps do not cover every retained attempt")
-    cloud = with_paced_denial(with_older_heads(with_session_ledger(cloud)))
+    require_inherited_fixes(cloud)
+    cloud = with_session_ledger(cloud)
     require(cloud.count(PREVIOUS_TAG) == 6, "historical temporary names changed")
     return cloud.replace(PREVIOUS_TAG, TAG)
 
@@ -161,27 +166,28 @@ def prepare(artifacts, previous, sealed, output):
                 "prior bundle changed")
     manifest = json.loads((sealed / "sealed-state.json").read_text())
     require(manifest["schema"] == "ciq-agent-successor-state-v1"
-            and manifest["release_revision"] == RESERVATION_FIX.revision
+            and manifest["release_revision"] == PREVIOUS_PINS.revision
             and manifest["outside_denied"] is True
             and manifest["paid_start_authorized"] is False
             and manifest["live_acceptance"] is False, "successor state differs")
     for name, expected in manifest["private_sha256"].items():
         require(digest((sealed / name).read_bytes()) == expected,
                 "sealed successor state changed")
-    with pinned_source(artifacts, RESERVATION_FIX):
-        verify(artifacts, RESERVATION_FIX)
+    with pinned_source(artifacts, PINS):
+        verify(artifacts, PINS)
 
     original_profile = json.loads((previous / "profile.json").read_text())
     profile = json.loads((sealed / "profile.json").read_text())
     require(profile["retired_witness"] != original_profile["retired_witness"]
-            and profile["identity"] == original_profile["identity"],
+            and profile["identity"] == original_profile["identity"]
+            and profile["older_retired_witnesses"] == original_profile["older_retired_witnesses"],
             "successor witness did not advance")
     # A later session of either machine must be listed before a bundle is built.
     require(digest((previous.parent / SESSION_RECEIPTS[-1] / "session-result.json").read_bytes())
             == manifest["latest_session_sha256"],
             "sealed evidence session is not the newest listed")
     profile["older_retired_witnesses"] = [
-        profile.pop("older_retired_witness"), original_profile["retired_witness"]]
+        *profile["older_retired_witnesses"], original_profile["retired_witness"]]
     prior, newest = (json.loads((folder / "interrupted-input.json").read_text())["history"]
                      for folder in (previous, sealed))
     older = [*json.loads((previous / OLDER_HISTORIES).read_text()), prior]
@@ -216,7 +222,7 @@ def prepare(artifacts, previous, sealed, output):
     require(stage_run.returncode == 0,
             "private successor staging failed: " + stage_run.stderr[-1200:])
     staged = json.loads((output / "bundle-receipt.json").read_text())
-    require(staged["runtime_revision"] == RESERVATION_FIX.revision
+    require(staged["runtime_revision"] == PINS.revision
             and staged["helper_revision"] == HELPER_REVISION
             and staged["offline_ci"] == HELPER_RUN
             and "operator-source/scripts/agent_session_ledger.py" in staged["sha256"]
