@@ -1250,7 +1250,38 @@ day; see "Before a fourth paid run" below.
    Each is a single run on synthetic services. Read-only cloud checks matched the bundle:
    both VMs stopped with the 30-minute automatic STOP, port rule disabled, all four outside
    records denied, and the new temporary account absent.
-5. Obtain fresh owner approval for the exact run, cost and stop plan. The approval must
-   carry the date of the day it runs.
+5. **Done on 25 December 2026.** The owner approved one run. It passed; see below.
+
+### Fourth live attempt, 25 December 2026: passed
+
+`20261225-successor-preparation-r2` ran once on `fast-start-fix` and is now spent. The
+controller finished with exit code 0. All inputs were synthetic and the provider was the
+local canned one, so no AI service was called.
+
+| Step on the real machines, database and outside record | Result |
+| --- | --- |
+| Four retained attempts audited before the run | Unchanged |
+| Installed pair publishes one synthetic result | Passed, one provider request |
+| Local journal, database and outside record compared | Agree at step 63 |
+| Outside record permanently denied before the restore | Confirmed |
+| Restored copy recovers the retained result | Passed, no second provider request |
+| Original roles, database container and staging retired | Confirmed |
+
+- `ciq-private-test` ran for 455 seconds and `ciq-history-test` for 575 seconds. Both were
+  read back as `TERMINATED` afterwards, the port rule is disabled, the original storage
+  access is restored and the temporary account is disabled. Actual billing was not read.
+- No role was refused for a late start. This is consistent with the offline diagnosis. It
+  does not prove it, because the role that was late in the third attempt was never recorded.
+- The outside store now holds a fifth, denied attempt record. The four older ones were read
+  again after the run and are unchanged.
+
+**Not proven by this run.** It is one successful run, not a reliability figure. The live
+authentication and scope failures listed under "Authentication and scope failures to
+exercise" were not part of it. It used no real policy source, no AI provider and no patient
+data, and it does not authorize activation. The production gates in
+`deploy/agent-controller/README.md` still apply.
+
+Before any later live bundle, the builder and the rehearsals must also carry this fifth
+attempt. Any further paid run needs its own owner approval.
 
 The agent stays inactive.
