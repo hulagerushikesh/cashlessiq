@@ -6,6 +6,7 @@ import tarfile
 
 import pytest
 
+from scripts import check_agent_evidence_window as rehearsal
 from scripts import prepare_agent_evidence_window as window
 
 REVISION = "a" * 40
@@ -170,3 +171,11 @@ def test_a_collector_without_its_known_limits_is_refused(limit):
     assert changed != COLLECTOR
     with pytest.raises(RuntimeError, match=r"collector|controller template"):
         window.controller(changed, ANCESTOR, PREVIOUS)
+
+
+def test_rehearsal_reads_every_older_outside_record():
+    older, newer = {"name": "older"}, {"name": "newer"}
+    assert rehearsal.older_heads({"older_retired_witness": older}) == [older]
+    assert rehearsal.older_heads({"older_retired_witnesses": [older, newer]}) == [older, newer]
+    with pytest.raises(KeyError):
+        rehearsal.older_heads({"retired_witness": newer})

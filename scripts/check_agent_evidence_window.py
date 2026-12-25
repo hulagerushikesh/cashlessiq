@@ -37,6 +37,12 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def older_heads(profile):
+    """Every denied outside record before the last one; early sessions kept only one."""
+    several = profile.get("older_retired_witnesses")
+    return [profile["older_retired_witness"]] if several is None else several
+
+
 class Cloud:
     """Two stopped machines, one bucket and the policies the controller compares."""
 
@@ -96,7 +102,7 @@ class Cloud:
             diagnostic = {**self.outside, "name": profile["previous_diagnostic"]["key"],
                           **{key: profile["previous_diagnostic"][key]
                              for key in ("generation", "metageneration")}}
-            return 200, {"items": [diagnostic, profile["older_retired_witness"],
+            return 200, {"items": [diagnostic, *older_heads(profile),
                                    profile["retired_witness"], self.outside]}
         return 200, self.outside
 
