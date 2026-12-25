@@ -173,10 +173,11 @@ class Session:
     def control(self):
         """Prove the same inputs work, so a later refusal is about its one change."""
         issuer, selected, descriptor, grants, seconds = self.issue()
-        check(descriptor is not None, "the ordinary issue was refused " + repr(self.seen.take()))
+        seen = self.seen.take()
+        check(descriptor is not None, "the ordinary issue was refused " + repr(seen))
         os.close(descriptor)
-        check(self.seen.take() == ([True] * 3, 1, [200]) and len(grants) == 1,
-              "unexpected control activity")
+        check(seen == ([True] * 3, 1, [200]) and len(grants) == 1,
+              "unexpected control activity " + repr(seen))
         try:
             os.close(issuer(selected))
         except ValueError:

@@ -69,4 +69,4 @@ def test_every_rehearsal_command_receives_the_selected_allowance():
     block = text.split("      storage_write_burst:\n", 1)[1].split("\npermissions:", 1)[0]
     assert "default: '1'" in block
     commands = text.count("/usr/bin/python3 -B -m scripts.test_agent_")
-    assert commands == text.count('CIQ_GCS_WRITE_BURST="$CIQ_GCS_WRITE_BURST"') == 4
+    assert commands == text.count('CIQ_GCS_WRITE_BURST="$CIQ_GCS_WRITE_BURST"') == 5
