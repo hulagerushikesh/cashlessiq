@@ -3,8 +3,9 @@
 Only the full bundle rehearsal uses this. It caps every process of the runner's
 system slice together, as a small VM does, and never touches a role's own fixed
 limits. A "starts-" cap begins when the first role appears, so the slowdown lands
-on the role starts and not on the history broker that runs before them. Role timings are read from the kernel's accounting, so they also cover
-older pinned releases that cannot report their own start time.
+on the role starts and not on the history broker that runs before them. Role
+timings are read from the kernel's accounting, so they also cover older pinned
+releases that cannot report their own start time.
 """
 
 import os
