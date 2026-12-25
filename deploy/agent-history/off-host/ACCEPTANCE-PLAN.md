@@ -1084,6 +1084,8 @@ No cloud resource was started for this work.
 | Free check of `reservation-fix`, one write per second | Result |
 | --- | --- |
 | [Full staged rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51728306109), 200 ms per Google request, two retained attempts | Passed: publication, denied recovery and retirement at step 63 |
+| [Full staged rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51734049384), the same with three retained attempts | Passed: the same journey; an unfinished attempt is accepted ahead of its denied outside record, a rollback is refused |
+| [History database](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51734052519), four attempts in turn | Passed: every account that leaves out or changes an earlier attempt is refused |
 | [Installed pair](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51728482703): refusal before material, complete journey, lost issue and observation acknowledgements | Passed; exactly four outside writes in the complete journey |
 
 These use synthetic Google, provider and database services on one disposable runner. They
@@ -1101,8 +1103,9 @@ do not show that the real service will accept the new pattern.
    application VM holds its unfinished journal. Neither has been captured or sealed.
    Capturing them starts both VMs, so it needs its own approval. Its session receipt must
    then be added to the bundle builder, which refuses evidence from an unlisted session.
-3. Stage a new bundle for `reservation-fix`, extend the rehearsal to three retained
-   attempts, and pass it again with the limit on.
+3. Stage a new bundle for `reservation-fix`. The rehearsal with three retained attempts,
+   with the limit on, **passed on 25 December 2026**. The bundle builder is pinned to the
+   commit that passed it.
 4. Obtain fresh owner approval for the exact run, cost and stop plan.
 
 The agent stays inactive.
