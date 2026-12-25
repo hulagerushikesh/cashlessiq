@@ -148,6 +148,9 @@ No OAuth acquisition helper is installed by these inputs.
    expiry/revocation, certificate failure, exact-object scope and hostile old-copy
    rejection. IAM removal is eventually consistent: use the strongly consistent
    denied object for immediate protocol denial, not IAM propagation as a timer.
+   Cloud Storage also accepts only about one write per second to one object name:
+   finish enrollment more than one second before the attempt, and let the denial
+   tool's own pause run. A refused write is final, never retried.
 8. Restore actual execution disk and history database snapshots separately while
    preserving the outside head. Verify denied ingress before classification,
    cursor/content mismatch before host claim/private access and no second call.

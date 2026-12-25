@@ -51,7 +51,8 @@ adapters; this is not a deployed production launcher.
    remain supported separately. These fields, times and digests are backend
    assertions, **not signed approval evidence**.
 6. Construct the fixed authenticated GCS witness, then three authenticated SQL
-   engines, each behind `WitnessedHistoryEngine`. There is no raw-engine or
+   engines, each behind `WitnessedHistoryEngine` and sharing one outside
+   reservation for the whole attempt. There is no raw-engine or
    `attempt=None` branch in this entry. The token supplier rechecks creator PID,
    original boundary, expiry and wall/monotonic drift on every HTTP request. It
    does not refresh or mint credentials; expiry is terminal.

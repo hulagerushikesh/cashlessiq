@@ -100,10 +100,18 @@ SOURCE_CLOSE_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "06bc1cbd81b6921ad7d1132b15a14cb61fe1d918105be9b6e163e629489e5396",
 )
+RESERVATION_FIX = ReleasePins(
+    "d99aecc78a3a7955e2b5c7ed8cfda598a0131718",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/51727895361",
+    "46bb43db6fb2f1ccd9efdc67dbb6b09507522eec7884d8d61f8681125a7a8660",
+    "9d27f5cb0901db31eb4eab99722c0eed696ce05c7ab9fdd557b1c980f0c3ec92",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "1f16ece1fd231168358857194504f14485d9f2402dcae8ce2ef7de3807434e11",
+)
 RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
             "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX,
             "bracket-fix": BRACKET_FIX, "checkpoint-fix": CHECKPOINT_FIX,
-            "source-close-fix": SOURCE_CLOSE_FIX}
+            "source-close-fix": SOURCE_CLOSE_FIX, "reservation-fix": RESERVATION_FIX}
 
 
 def fixture_release():
