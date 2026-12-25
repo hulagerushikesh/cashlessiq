@@ -1197,7 +1197,9 @@ one storage write per second, unless stated otherwise.
 | Provider | 0.86 s | 0.28 s |
 | Custody | 1.76 s | 0.69 s |
 
-Each row is one run, so these are not failure rates. At 15% of one CPU the older release
+The 35% row from the first role start was run three times per release: `reservation-fix`
+was refused at line 195 all three times and `fast-start-fix` passed all three. Every other
+result is a single run, so these are not failure rates. At 15% of one CPU the older release
 also stops, on the two-second gap limit; the new release was not tried there.
 
 What changed in `fast-start-fix` (commit `b9c0305`, run 51763819302):
