@@ -94,13 +94,15 @@ reliable launch date.
 
 Updated 25 December 2026.
 
-1. Fix how the agent writes its outside safety record, offline. The approved test on
-   25 December installed the agent and then
-   [stopped during its first publication](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#25-december-2026-live-result-google-refused-the-outside-record-writes).
-   Google allows about one write per second to the same record, and the agent needs many
-   more. This also explains the earlier unexplained live stops. First make the free
-   rehearsal enforce that limit, then change the design, then stage a new bundle. Another
-   paid test needs fresh owner approval and is not useful before that.
+1. Stage a new live bundle offline. The approved test on 25 December installed the agent
+   and then
+   [stopped during its first publication](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#25-december-2026-live-result-google-refused-the-outside-record-writes),
+   because Google allows about one write per second to the same record. The agent now
+   writes that record four times per attempt instead of about 126, and the
+   [new release passes the free rehearsal](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#the-redesign-tested-offline-on-25-december-2026)
+   with that limit enforced. The live bundle tools must next accept this release and
+   account for the unfinished 25 December attempt. Another paid test needs fresh owner
+   approval and is not useful before that.
 2. When a live publication passes, complete the remaining live scenarios in the
    acceptance plan: refused handoffs, lost acknowledgements, restore with entry closed,
    and abrupt process or host loss.

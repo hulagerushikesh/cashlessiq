@@ -1064,19 +1064,42 @@ over two minutes, and the coordinator may run for 38 seconds. Waiting or retryin
 therefore cannot fix it. The rehearsal missed it because its synthetic Google service
 accepts writes at any speed.
 
+### The redesign, tested offline on 25 December 2026
+
+No cloud resource was started for this work.
+
+1. **The free rehearsal now enforces the limit.** Its synthetic Google service refuses a
+   second write to the same object name within one second. The live-tested release failed
+   there in the same way as on the real VMs, both
+   [with a short burst allowed](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51726945611)
+   and [at the documented limit](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51726955105).
+2. **The outside record is written four times per attempt instead of about 126.** The
+   attempt reserves the record once, re-reads that exact version around every database
+   step, and writes again only for its two receipts and its retirement. The
+   [design note](../../../docs/architecture/agent-history-witness.md#one-reservation-per-attempt)
+   explains the rules and the gap that remains. A refused or lost write still ends the
+   attempt, and an unfinished record still blocks every later process.
+3. **A new release, `reservation-fix`, is built and pinned.** It is commit `d99aecc`.
+
+| Free check of `reservation-fix`, one write per second | Result |
+| --- | --- |
+| [Full staged rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51728306109), 200 ms per Google request, two retained attempts | Passed: publication, denied recovery and retirement at step 63 |
+| [Installed pair](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51728482703): refusal before material, complete journey, lost issue and observation acknowledgements | Passed; exactly four outside writes in the complete journey |
+
+These use synthetic Google, provider and database services on one disposable runner. They
+do not show that the real service will accept the new pattern.
+
 ### Before another paid run
 
-No further paid run is useful until these are done offline:
-
-1. Make the synthetic Google service enforce the same-name write limit, and confirm that
-   the current release then fails in the same place.
-2. Change how the outside record is written. The options are a new object name for each
-   step, or fewer outside writes. Either must keep the rule that a lost or refused write
-   ends the attempt, and that an old record can never allow a new one. Neither option has
-   been designed or tested yet.
-3. Build and pin a new release, pass the full rehearsal with the limit on, and stage a
-   new bundle.
-4. Account for this attempt. The history database now holds a third one and the
+1. Update the live bundle tools, which are still pinned to `source-close-fix` on purpose.
+   Their evidence checks require the outside record and the database to be at the same
+   step. With the new design an interrupted attempt can leave the outside record behind
+   the database. That is acceptable. The database behind the outside record is a rollback
+   and must be refused. Equal steps must have equal epochs.
+2. Account for the 25 December attempt. The history database now holds a third one and the
    application VM holds its unfinished journal. Neither has been captured or sealed.
+3. Stage a new bundle for `reservation-fix`, extend the rehearsal to three retained
+   attempts, and pass it again with the limit on.
+4. Obtain fresh owner approval for the exact run, cost and stop plan.
 
 The agent stays inactive.
