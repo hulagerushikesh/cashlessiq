@@ -44,6 +44,7 @@ from scripts.agent_test_pair_units import (
     wait_for,
     write,
 )
+from scripts.gcs_write_limit import REFUSAL, configured_limit
 from scripts.test_agent_receipt_peer import docker, interrupted
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
@@ -387,8 +388,15 @@ def fixture_checkpoint(identifier, pin, witness, public_record="DUMMY-public-rea
     }
 
 
-def fake_services(leaf, key, events, expected, *, keep_alive=False, request_delay=0):
+def fake_services(
+    leaf, key, events, expected, *, keep_alive=False, request_delay=0, write_limit=None
+):
     assert 0 <= request_delay <= 0.2
+    # Never silently unlimited: the accepted allowance is stated in the job log.
+    limit = configured_limit() if write_limit is None else write_limit
+    print(f"PASS: synthetic storage allows a burst of {limit.burst or 'unlimited'} "
+          "same-name writes, then one per second", flush=True)
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1" if keep_alive else "HTTP/1.0"
 
@@ -447,6 +455,13 @@ def fake_services(leaf, key, events, expected, *, keep_alive=False, request_dela
                 events.append("unexpected-witness-update")
                 self.reply(400, {})
                 return
+            if not limit.admit(saved["name"]):
+                self.rfile.read(length)  # Keep the refused connection well formed.
+                events.append("witness-throttled")
+                print(f"FAIL: synthetic storage refused a same-name write with 429 after "
+                      f"accepting {limit.accepted}", flush=True)
+                self.reply(429, REFUSAL)
+                return
             path = f"/upload/storage/v1/b/{saved['bucket']}/o?" + urlencode(
                 {
                     "uploadType": "multipart",
@@ -474,20 +489,27 @@ def fake_services(leaf, key, events, expected, *, keep_alive=False, request_dela
                 "metadata": {"checkpoint": checkpoint},
             }
             assert (head.pin_sha256, head.store_id) == (before.pin_sha256, before.store_id)
-            assert (before.status, head.status, head.sequence - before.sequence) in {
-                ("ready", "pending", 0),
-                ("pending", "ready", 1),
-                ("ready", "denied", 0),
-                ("pending", "denied", 0),
-            }
+            # A held reservation may record progress or settle several committed
+            # steps later. Earlier pinned releases settle after exactly one.
+            advanced = head.sequence - before.sequence
+            marked = before.status == head.status == "pending"
+            if head.status == "denied":
+                assert before.status in {"ready", "pending"} and advanced == 0
+            elif before.status == "ready":
+                assert head.status == "pending" and advanced == 0
+            else:
+                assert before.status == "pending" and advanced >= 1
+                assert head.epoch != before.epoch
+                assert not marked or head.reservation == before.reservation
             saved["metadata"] = replacement["metadata"]
             saved["generation"] = str(int(saved["generation"]) + 1)
-            events.append("witness-" + head.status)
+            events.append("witness-marked" if marked else "witness-" + head.status)
             fault = expected.get("fault")
             if (
                 fault
                 and not expected.get("fault_fired")
-                and head.status == "ready"
+                and before.status == "pending"
+                and head.status != "denied"
                 and expected["record_count"]() == {"issue-ack": 2, "observe-ack": 3}[fault]
             ):
                 # SQL and the CAS have committed. Lose exactly this response;
