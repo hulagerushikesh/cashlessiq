@@ -239,6 +239,64 @@ COMMIT;
 """
 
 
+def arm_refusal_probe_sql(passwords, expiries, *, skewed, previous):
+    """Open the three logins with no attempt enrolled, for the failure probe only.
+
+    Nothing can be published: every attempt stays fenced and every consent denied.
+    The guard is for one phase at a time, so each phase starts from full retirement.
+    `skewed` gives writer/recovery/host an expiry too far away, already past and too near;
+    otherwise all three share one expiry inside the ordinary window.
+    """
+    require(
+        set(passwords) == set(expiries) == set(ROLES)
+        and all(re.fullmatch(r"[0-9a-f]{64}", p) for p in passwords.values())
+        and all(type(e) is int and 1 <= e <= 253402300799 for e in expiries.values())
+        and type(skewed) is bool
+        and (skewed or len(set(expiries.values())) == 1)
+        and previous is not None
+    )
+    prior = retained_attempts(previous)
+    windows = (
+        {"writer": (150, 240), "recovery": (-600, -5), "host": (20, 44)}
+        if skewed
+        else dict.fromkeys(ROLES, (45, 120))
+    )
+    timing = "\n".join(
+        f""" OR NOT (to_timestamp({expiries[role]})-clock_timestamp()
+         BETWEEN interval '{low} seconds' AND interval '{high} seconds')"""
+        for role, (low, high) in windows.items()
+    )
+    roles = "\n".join(
+        f"ALTER ROLE ciq_history_{role} LOGIN PASSWORD '{passwords[role]}' VALID UNTIL "
+        f"'{datetime.fromtimestamp(expiries[role], UTC).isoformat()}';"
+        for role in ROLES
+    )
+    return f"""BEGIN;
+DO $guard$
+BEGIN
+ IF current_setting('listen_addresses') <> '10.42.0.3'
+ OR current_setting('password_encryption') <> 'scram-sha-256'
+ OR NOT {DISARMED}
+ OR NOT (SELECT count(*)=1 AND bool_and(NOT enabled) FROM {SCHEMA}.installation)
+ OR NOT (SELECT count(*)=3 AND bool_and(NOT enabled) FROM {SCHEMA}.principal)
+ OR EXISTS(SELECT 1 FROM {SCHEMA}.attempt WHERE NOT fenced)
+ OR EXISTS(SELECT 1 FROM {SCHEMA}.consent WHERE enabled)
+ OR NOT ({prior.proof})
+ OR (SELECT count(*) FROM {SCHEMA}.attempt)<>{prior.attempts}
+ OR (SELECT count(*) FROM {SCHEMA}.record)<>{prior.records}
+ OR (SELECT count(*) FROM {SCHEMA}.consent)<>{prior.attempts}
+ OR (SELECT count(*) FROM {SCHEMA}.host_claim)<>{prior.claims}
+ OR (SELECT count(*) FROM {SCHEMA}.checkpoint)<>{prior.attempts}
+{timing}
+ THEN RAISE EXCEPTION 'failure probe admission refused'; END IF;
+END $guard$;
+UPDATE {SCHEMA}.installation SET enabled=true WHERE slot=1;
+UPDATE {SCHEMA}.principal SET enabled=true;
+{roles}
+COMMIT;
+"""
+
+
 def readback_sql(pin, store):
     raw, store = literal(pin.canonical()), str(UUID(str(store)))
     operation = str(pin.operation_id)

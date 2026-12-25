@@ -146,3 +146,45 @@ def test_catalog_audit_covers_every_retained_attempt(older, newer):
     for wrong, previous in (("IF false THEN", [older]), (audit * 2, [older]), (audit, None)):
         with pytest.raises(ValueError, match=statements.ERROR):
             statements.retired_audit_sql(wrong, previous, STORE)
+
+
+def probe_expiries(skewed):
+    now = int(NOW.timestamp())
+    return ({"writer": now + 200, "recovery": now - 60, "host": now + 43} if skewed
+            else dict.fromkeys(statements.ROLES, now + 112))
+
+
+@pytest.mark.parametrize("skewed", (False, True))
+def test_failure_probe_arming_enrolls_nothing_and_counts_every_attempt(older, newer, skewed):
+    both, schema = [older, newer], statements.SCHEMA
+    text = statements.arm_refusal_probe_sql(
+        PASSWORDS, probe_expiries(skewed), skewed=skewed, previous=both)
+    assert "INSERT" not in text and text.count("BEGIN;") == text.count("COMMIT;") == 1
+    assert f"UPDATE {schema}.attempt" not in text and f"UPDATE {schema}.consent" not in text
+    assert text.index("END $guard$;") < text.index("UPDATE ") < text.index("ALTER ROLE ")
+    assert "<> '10.42.0.3'" in text and f"NOT {statements.DISARMED}" in text
+    for item in both:
+        assert text.count(statements.retired_guard(item, STORE)[1]) == 1
+    for table, total in (("attempt", 2), ("record", 2), ("consent", 2), ("host_claim", 1),
+                         ("checkpoint", 2)):
+        assert f"(SELECT count(*) FROM {schema}.{table})<>{total}\n" in text
+    windows = ((150, 240), (-600, -5), (20, 44)) if skewed else ((45, 120),) * 3
+    for low, high in windows:
+        assert f"BETWEEN interval '{low} seconds' AND interval '{high} seconds'" in text
+    assert text.count("ALTER ROLE ciq_history_") == 3
+
+
+def test_failure_probe_arming_refuses_unreviewed_input(older):
+    good = probe_expiries(False)
+    for passwords, expiries, skewed, previous in (
+        ({**PASSWORDS, "host": "x'; DROP"}, good, False, [older]),
+        ({"writer": "a" * 64}, good, False, [older]),
+        (PASSWORDS, {**good, "host": good["host"] + 1}, False, [older]),
+        (PASSWORDS, {**good, "host": "1"}, True, [older]),
+        (PASSWORDS, good, 0, [older]),
+        (PASSWORDS, good, False, None),
+        (PASSWORDS, good, False, []),
+    ):
+        with pytest.raises((RuntimeError, ValueError)):
+            statements.arm_refusal_probe_sql(
+                passwords, expiries, skewed=skewed, previous=previous)
