@@ -1,9 +1,11 @@
 from scripts.agent_test_slow_host import StartWatch, cpu_stat
 
+SERVICE = "ciq-single-attempt-" + "b" * 32 + ".service"
+
 
 def group(parent, role, used):
-    path = parent / f"ciq-single-call-{'a' * 32}-{role}"
-    path.mkdir(exist_ok=True)
+    path = parent / SERVICE / f"ciq-single-call-{'a' * 32}-{role}"
+    path.mkdir(exist_ok=True, parents=True)
     (path / "cpu.stat").write_text(f"usage_usec {used}\nuser_usec 1\nthrottled_usec 250000\n")
     return path
 
@@ -18,7 +20,7 @@ def test_start_timings_come_from_the_order_in_which_role_groups_appear(tmp_path)
     group(tmp_path, "receipt", 900_000)
     group(tmp_path, "provider", 50_000)
     watch.sample()
-    (tmp_path / f"ciq-single-call-{'a' * 32}-provider" / "cpu.stat").unlink()
+    (tmp_path / SERVICE / f"ciq-single-call-{'a' * 32}-provider" / "cpu.stat").unlink()
     now[0] = 13.0
     watch.sample()
 

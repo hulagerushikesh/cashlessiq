@@ -15,7 +15,7 @@ from threading import Event, Thread
 from time import monotonic
 
 SLICE = Path("/sys/fs/cgroup/system.slice")
-PERCENT = ("unlimited", "150", "100", "75", "50")
+PERCENT = ("unlimited", "150", "100", "75", "50", "35", "25")
 ROLE = re.compile(r"ciq-single-call-[0-9a-f]{32}-(receipt|provider|custody)")
 
 
@@ -31,7 +31,8 @@ class StartWatch:
 
     def sample(self):
         now = self.clock()
-        for path in self.directory.iterdir():
+        # Each role group is owned by its attempt's own service group.
+        for path in self.directory.glob("ciq-single-attempt-*.service/ciq-single-call-*"):
             matched = ROLE.fullmatch(path.name)
             if matched is None:
                 continue
