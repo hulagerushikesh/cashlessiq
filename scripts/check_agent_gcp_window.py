@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.agent_session_ledger import Session, match_last, recorded
-from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX, pinned_source, verify
+from scripts.verify_agent_acceptance_artifacts import RESERVATION_FIX, pinned_source, verify
 
 PROJECT = "cashlessiq-dev-rush"
 ZONE = "us-central1-a"
@@ -68,8 +68,8 @@ def main() -> None:
     parser.add_argument("--last-session", type=Path, required=True)
     parser.add_argument("--preview-ledger", type=Path, required=True)
     args = parser.parse_args()
-    with pinned_source(args.artifacts, SOURCE_CLOSE_FIX):
-        verify(args.artifacts, SOURCE_CLOSE_FIX)
+    with pinned_source(args.artifacts, RESERVATION_FIX):
+        verify(args.artifacts, RESERVATION_FIX)
     receipt = json.loads(args.last_session.read_text())
     require(set(receipt["sessions"]) == set(HOSTS), "incomplete latest session receipt")
     preview = json.loads(args.preview_ledger.read_text())
@@ -87,7 +87,7 @@ def main() -> None:
             and firewall.get("targetTags") == ["ciq-history-test"]
             and firewall.get("allowed") == [{"IPProtocol": "tcp", "ports": ["5432"]}],
             "history SQL ingress is not in the reviewed denied state")
-    print(json.dumps({"project": PROJECT, "release": "source-close-fix",
+    print(json.dumps({"project": PROJECT, "release": "reservation-fix",
                       "result": result, "paid_start_authorized": False}, sort_keys=True))
 
 

@@ -12,7 +12,8 @@ import os
 import sys
 from pathlib import Path
 
-from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX, pinned_source, verify
+from scripts.agent_retained_state import steps_ahead
+from scripts.verify_agent_acceptance_artifacts import RESERVATION_FIX, pinned_source, verify
 
 
 def require(ok, label):
@@ -32,8 +33,8 @@ def seal(artifacts, previous, evidence, output):
     require(not output.exists(), "successor output already exists")
     require((evidence / "start-intent").exists(),
             "latest evidence window lacks start receipt")
-    with pinned_source(artifacts, SOURCE_CLOSE_FIX):
-        release = verify(artifacts, SOURCE_CLOSE_FIX)
+    with pinned_source(artifacts, RESERVATION_FIX):
+        release = verify(artifacts, RESERVATION_FIX)
 
     prior_receipt = (previous / "bundle-receipt.json").read_bytes()
     for name, sha in json.loads(prior_receipt)["sha256"].items():
@@ -71,12 +72,13 @@ def seal(artifacts, previous, evidence, output):
             and selection["pin"] == ready["pin"], "outside selection differs")
     head = WitnessHead.parse(json.loads(outside["metadata"]["checkpoint"]))
     checkpoint = history["checkpoint"]
-    require(head.status == "denied" and head.sequence == checkpoint["sequence"]
-            and head.epoch == checkpoint["epoch"] and head.store_id.hex == store.replace("-", "")
-            and head.pin_sha256 == ready["pin_sha256"],
-            "outside denial and SQL checkpoint differ")
+    require(head.store_id.hex == store.replace("-", "")
+            and head.pin_sha256 == ready["pin_sha256"], "outside denial differs")
+    ahead = steps_ahead(history, outside)
+    # The collector only reports what it saw; whether that is safe is decided above.
     require(summary["fenced"] is True and summary["consent"] is False
-            and summary["cursor_matches"] is True
+            and summary["cursor_matches"] is (ahead == 0)
+            and summary["sql_sequence"] == checkpoint["sequence"]
             and summary["local_assessment"] == "quarantined"
             and summary["outside_denied_sequence"] == head.sequence,
             "latest evidence summary differs")
@@ -118,7 +120,8 @@ def seal(artifacts, previous, evidence, output):
     manifest = {
         "schema": "ciq-agent-successor-state-v1",
         "release_revision": release["revision"],
-        "retired_sequence": head.sequence,
+        "retired_sequence": checkpoint["sequence"],
+        "outside_denied_sequence": head.sequence,
         "retired_records": len(history["records"]),
         "outside_denied": True,
         "latest_session_sha256": hashes["session-result.json"],

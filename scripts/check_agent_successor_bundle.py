@@ -22,9 +22,9 @@ from scripts.prepare_agent_successor_bundle import (
     SESSION_RECEIPTS,
     match_heads,
 )
-from scripts.verify_agent_acceptance_artifacts import SOURCE_CLOSE_FIX
+from scripts.verify_agent_acceptance_artifacts import RESERVATION_FIX
 
-RELEASE = "source-close-fix"
+RELEASE = "reservation-fix"
 # No program on this path: packaged code is only asked which names it accepts.
 NO_PROGRAMS = {"PATH": "/nonexistent", "LANG": "C.UTF-8"}
 
@@ -67,7 +67,7 @@ def guest_accepts(guest: Path) -> None:
          "from scripts import verify_agent_acceptance_artifacts as accepted\n"
          "print(json.dumps(asdict(accepted.RELEASES[sys.argv[1]])))", RELEASE],
         cwd=source, env=NO_PROGRAMS, capture_output=True, text=True, timeout=30)
-    require(pins.returncode == 0 and json.loads(pins.stdout) == asdict(SOURCE_CLOSE_FIX),
+    require(pins.returncode == 0 and json.loads(pins.stdout) == asdict(RESERVATION_FIX),
             "packaged verifier does not know the release")
     # A missing directory must be the installer's reason to stop, not the name.
     installer = subprocess.run(
@@ -131,7 +131,7 @@ def retained_sql(controller, bundle: Path, origin: dict) -> None:
     prior = json.loads((bundle / "interrupted-input.json").read_text())
     older = json.loads((bundle / OLDER_HISTORIES).read_text())
     retained = [*older, prior["history"]]
-    match_heads(retained, [profile["older_retired_witness"], profile["retired_witness"]])
+    match_heads(retained, [*profile["older_retired_witnesses"], profile["retired_witness"]])
     require(controller.retained_histories() == retained,
             "live steps do not describe every retained attempt")
     source = (bundle / "cloud.py").read_text()
@@ -161,7 +161,7 @@ def retained_sql(controller, bundle: Path, origin: dict) -> None:
 
 def check(bundle: Path) -> None:
     receipt = json.loads((bundle / "bundle-receipt.json").read_text())
-    assert receipt["runtime_revision"] == SOURCE_CLOSE_FIX.revision
+    assert receipt["runtime_revision"] == RESERVATION_FIX.revision
     assert receipt["paid_start_authorized"] is False
     assert receipt["live_acceptance"] is False
     for name, expected in receipt["sha256"].items():
@@ -202,15 +202,15 @@ def check(bundle: Path) -> None:
 
     profile = controller.PROFILE
     diagnostic = profile["previous_diagnostic"]
-    older = profile["older_retired_witness"]
+    older = profile["older_retired_witnesses"]
     retained = profile["retired_witness"]
     diagnostic_item = {
         "name": diagnostic["key"],
         "generation": diagnostic["generation"],
         "metageneration": diagnostic["metageneration"],
-        "metadata": {"checkpoint": older["metadata"]["checkpoint"]},
+        "metadata": {"checkpoint": older[0]["metadata"]["checkpoint"]},
     }
-    items = [diagnostic_item, older, retained]
+    items = [diagnostic_item, *older, retained]
     controller.gcp_request = lambda *args, **kwargs: (200, {"items": items})
     controller.empty_or_denied("offline")
     items.append({"name": "unexpected"})
@@ -221,21 +221,23 @@ def check(bundle: Path) -> None:
     else:
         raise AssertionError("unknown witness was accepted")
     items.pop()
-    items[2] = {**retained, "generation": "999999999"}
+    items[-1] = {**retained, "generation": "999999999"}
     try:
         controller.empty_or_denied("offline")
     except RuntimeError as error:
         assert str(error) == "retired outside head changed"
     else:
         raise AssertionError("changed retained witness was accepted")
-    items[2] = retained
-    items[1] = {**older, "generation": "999999999"}
-    try:
-        controller.empty_or_denied("offline")
-    except RuntimeError as error:
-        assert str(error) == "older retired outside head changed"
-    else:
-        raise AssertionError("changed older witness was accepted")
+    items[-1] = retained
+    for index, head in enumerate(older, 1):
+        items[index] = {**head, "generation": "999999999"}
+        try:
+            controller.empty_or_denied("offline")
+        except RuntimeError as error:
+            assert str(error) == "older retired outside head changed"
+        else:
+            raise AssertionError("changed older witness was accepted")
+        items[index] = head
     print("PASS: guest accepts the packaged release, transfer bytes, approval gate, "
           "daily ledger with preview sessions, and denied-head inventory")
 

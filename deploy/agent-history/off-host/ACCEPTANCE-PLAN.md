@@ -1091,13 +1091,16 @@ do not show that the real service will accept the new pattern.
 
 ### Before another paid run
 
-1. Update the live bundle tools, which are still pinned to `source-close-fix` on purpose.
-   Their evidence checks require the outside record and the database to be at the same
-   step. With the new design an interrupted attempt can leave the outside record behind
-   the database. That is acceptable. The database behind the outside record is a rollback
-   and must be refused. Equal steps must have equal epochs.
+1. **Done on 25 December 2026.** The live bundle tools use `reservation-fix`. They accept
+   a database at or ahead of its denied outside record, and refuse a database behind it
+   (a rollback) or a disagreeing epoch. They also take any number of older attempts, read
+   the whole outside inventory, and wait 1.1 seconds before the operator's own denial.
+   A throwaway bundle built from the last private templates and a fictional third attempt
+   passed the bundle check offline. It was deleted and contacted no cloud service.
 2. Account for the 25 December attempt. The history database now holds a third one and the
    application VM holds its unfinished journal. Neither has been captured or sealed.
+   Capturing them starts both VMs, so it needs its own approval. Its session receipt must
+   then be added to the bundle builder, which refuses evidence from an unlisted session.
 3. Stage a new bundle for `reservation-fix`, extend the rehearsal to three retained
    attempts, and pass it again with the limit on.
 4. Obtain fresh owner approval for the exact run, cost and stop plan.
