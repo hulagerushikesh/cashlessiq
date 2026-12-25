@@ -852,9 +852,11 @@ record, and leaves no approval or start intent. The offline check verifies
 bundle hashes, rejects a start without today's explicit approval, reconciles
 the two stopped VM timestamps against the session ledger, and refuses changed
 or unexpected retained outside heads. It sends no cloud requests. The previous
-live coordinator exit 125 remains unexplained. Fresh scoped IAM, exact release
-installation, detached STOP supervision and the full native journey still need
-on-host acceptance; no paid start or live acceptance is claimed here.
+live coordinator exit 125 was unexplained when this was written; its
+[cause](#cause-of-the-live-coordinator-exit-125) was found on 25 December. Fresh
+scoped IAM, exact release installation, detached STOP supervision and the full
+native journey still need on-host acceptance; no paid start or live acceptance is
+claimed here.
 
 The first successor bundle was superseded before use: its staged history SQL
 was generated through the prior controller's older operator helper. The offline
@@ -924,8 +926,9 @@ explained by a receipt. No VM was started.
 Limits that remain:
 
 - Nothing here ran on the real VMs. The corrected bundle has not been installed,
-  and the earlier live coordinator exit 125 is still unexplained. The packaged
-  guest now prints the coordinator's first refusal site if it happens again.
+  and the earlier live coordinator exit 125 was still unexplained at this point. The
+  packaged guest now prints the coordinator's first refusal site if it happens again;
+  on 25 December that led to its [cause](#cause-of-the-live-coordinator-exit-125).
 - The private controller itself was only loaded and exercised offline. The CI run
   rehearsed the guest scripts, not this controller driving two cloud machines.
 - GCE reports only the last start and stop. A session that nobody recorded, and
@@ -1003,12 +1006,77 @@ that day because the pinned runtime packages had one-day CI retention and had ex
   stays where it is.
 - A new private bundle, `20261224-successor-preparation-r2`, was staged with those
   helpers. The bundle checker and the read-only cloud gate passed. Both VMs were
-  stopped, and the gate recorded no approval.
+  stopped, and the gate recorded no approval. That bundle was used once on 25 December;
+  see the
+  [live result](#25-december-2026-live-result-google-refused-the-outside-record-writes).
 
 The rehearsal uses synthetic data, a synthetic Google service and one disposable
 runner. It does not reproduce the two real VMs, their private network or the live
-database, and it does not explain the earlier live coordinator exit 125.
+database. It also accepts writes faster than Google does, which is why it passed while
+the live run did not.
 
-**Before another paid run:** ask the owner for fresh approval of the cost, window, stop
-plan and temporary access, then repeat the bundle checker and the read-only gate. The
-gate's last session is `20261224-successor-preparation/session-result.json`.
+**Before another paid run:** follow the list at the end of the 25 December live result
+below. The read-only gate's last session is now
+`20261224-successor-preparation-r2/session-result.json`.
+
+## 25 December 2026 live result: Google refused the outside record writes
+
+> `20261224-successor-preparation-r2` is spent. Never reuse it. Its approval covered
+> one run, and that run has happened.
+
+The owner approved one more run on the two existing VMs with its temporary access. It
+passed every step that stopped the 24 December run, installed the agent, and then
+stopped during the first publication. No publication receipt was produced.
+
+| Observed on the real VMs | Result |
+| --- | --- |
+| Audit of both retained attempts | Passed |
+| Prior synthetic evidence reconciled and archived | Passed |
+| Exact inactive install, read-only mount, refusal to run uninvited | Passed |
+| Private database port, credentials, history seed and arming | Passed |
+| Publication | Refused; coordinator exit 125 at `agent_history_gcs_witness:108` |
+| Denied recovery and retirement of a published attempt | Not reached |
+| Permanent outside denial, STOP, access cleanup | Passed; confirmed again by direct reads |
+| Execution guest cleanup | Reported unconfirmed: the unfinished local journal was kept on purpose |
+
+`ciq-private-test` ran for 317 seconds and `ciq-history-test` for 433 seconds. Modeled
+VM and address usage is about US$0.003. Actual billing was not read.
+
+### Cause of the live coordinator exit 125
+
+This explains the exits on 17 and 18 December as well as this one.
+
+- The agent keeps one outside record in Cloud Storage and replaces it twice per history
+  step: once before the database change and once after it.
+- Google [documents a limit](https://docs.cloud.google.com/storage/quotas) of one write
+  per second to the same object name. Short bursts above it can be accepted.
+- Google's own request metrics show exactly one `RESOURCE_EXHAUSTED` write in each of the
+  three live attempts. All other writes to the record in those windows were accepted.
+- Retained object versions show the bursts: 11 writes in 3.0 seconds on 25 December and
+  18 writes in 3.3 seconds on 18 December, then the refusal. The 17 December versions had
+  already expired, so only its refusal is confirmed.
+- The agent did the right thing. It treated the refusal as final and did not retry. The
+  outside record stopped at step 5 and was then permanently denied.
+
+This is a design fault, not a slow connection or a mistake in the bundle. The last full
+rehearsal used 63 steps, which is about 126 writes. At one write per second that needs
+over two minutes, and the coordinator may run for 38 seconds. Waiting or retrying
+therefore cannot fix it. The rehearsal missed it because its synthetic Google service
+accepts writes at any speed.
+
+### Before another paid run
+
+No further paid run is useful until these are done offline:
+
+1. Make the synthetic Google service enforce the same-name write limit, and confirm that
+   the current release then fails in the same place.
+2. Change how the outside record is written. The options are a new object name for each
+   step, or fewer outside writes. Either must keep the rule that a lost or refused write
+   ends the attempt, and that an old record can never allow a new one. Neither option has
+   been designed or tested yet.
+3. Build and pin a new release, pass the full rehearsal with the limit on, and stage a
+   new bundle.
+4. Account for this attempt. The history database now holds a third one and the
+   application VM holds its unfinished journal. Neither has been captured or sealed.
+
+The agent stays inactive.

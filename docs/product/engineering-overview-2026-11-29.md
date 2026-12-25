@@ -92,19 +92,18 @@ reliable launch date.
 
 ## Next engineering sequence
 
-Updated 24 December 2026.
+Updated 25 December 2026.
 
-1. Ask the owner to approve one further agent test on the two existing VMs. The approved
-   test on 24 December
-   [stopped at its first history check](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#24-december-2026-live-result-stopped-by-our-own-preparation)
-   because the prepared bundle described one of the two retired attempts in the
-   history database. That is corrected, the
-   [full disposable rehearsal passes again](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#full-rehearsal-restored-on-24-december-2026),
-   and a new bundle is staged and checked. Nothing was installed in the last run, so
-   the earlier live stop before publication is still unexplained.
-2. If that test passes, complete the remaining live scenarios in the acceptance plan:
-   refused handoffs, lost acknowledgements, restore with entry closed, and abrupt
-   process or host loss.
+1. Fix how the agent writes its outside safety record, offline. The approved test on
+   25 December installed the agent and then
+   [stopped during its first publication](../../deploy/agent-history/off-host/ACCEPTANCE-PLAN.md#25-december-2026-live-result-google-refused-the-outside-record-writes).
+   Google allows about one write per second to the same record, and the agent needs many
+   more. This also explains the earlier unexplained live stops. First make the free
+   rehearsal enforce that limit, then change the design, then stage a new bundle. Another
+   paid test needs fresh owner approval and is not useful before that.
+2. When a live publication passes, complete the remaining live scenarios in the
+   acceptance plan: refused handoffs, lost acknowledgements, restore with entry closed,
+   and abrupt process or host loss.
 3. Run governed source/provider acceptance once its exact inputs, identities,
    model, test allowance and owner approval are available.
 4. Prepare the agent-enabled release and its migration/restore handoff; request a
