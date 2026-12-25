@@ -13,7 +13,7 @@ from threading import Lock
 from time import monotonic, sleep, time
 from typing import Literal, Protocol
 
-from ciq_api.agent_coordinator_diagnostic import remember_refusal
+from ciq_api.agent_coordinator_diagnostic import remember_late_start, remember_refusal
 
 Role = Literal["receipt", "provider", "custody"]
 ROLES: tuple[Role, ...] = ("receipt", "provider", "custody")
@@ -185,14 +185,17 @@ class SingleCallSupervisor:
         return observation
 
     def _ready(self, role):
-        deadline = self._sample() + STARTUP_SECONDS
+        started, checks = self._sample(), 0
         while True:
             # Earlier peers must remain ready and alive while the next starts.
             observations = self._observations(self._owned, before_custody=True)
             for previous in self._owned[:-1]:
                 require(next(observations).stdout == READY[previous])
             observation = next(observations)
-            require(self._sample() < deadline)
+            elapsed, checks = self._sample() - started, checks + 1
+            if elapsed >= STARTUP_SECONDS:
+                remember_late_start(role, observation.stdout == READY[role], elapsed, checks)
+            require(elapsed < STARTUP_SECONDS)
             if observation.stdout == READY[role]:
                 return
             sleep(0.02)

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 @dataclass
 class Refusal:
     location: str | None = None
+    late_start: str | None = None
 
     def report(self):
         # Fixed code coordinates only. No exception messages, local variables,
@@ -17,7 +18,8 @@ class Refusal:
             import syslog
 
             syslog.syslog(syslog.LOG_NOTICE, "ciq_agent_coordinator_refusal "
-                          + (self.location or "unconfirmed"))
+                          + (self.location or "unconfirmed")
+                          + (" " + self.late_start if self.late_start else ""))
         except Exception:
             pass  # Diagnostics cannot affect authorization or cleanup.
 
@@ -33,6 +35,17 @@ def capture_refusal():
         yield refusal
     finally:
         _refusal.reset(token)
+
+
+def remember_late_start(role, ready, seconds, checks):
+    """Keep which fixed role missed its start limit; numbers and fixed words only."""
+    refusal = _refusal.get()
+    if (refusal is None or refusal.late_start is not None
+            or role not in ("receipt", "provider") or not 0 <= seconds < 100
+            or not 0 < checks < 10_000):
+        return
+    refusal.late_start = (f"{role} {'ready' if ready else 'waiting'} "
+                          f"{round(seconds * 1000)}ms {checks}checks")
 
 
 def remember_refusal(error):

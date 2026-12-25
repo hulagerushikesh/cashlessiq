@@ -132,6 +132,7 @@ def run(python, *args, timeout=120):
     require(result.returncode == 0)  # Never expose arbitrary installer diagnostics.
 
 
+PRECOMPILER = "apps/api/src/ciq_api/agent_runtime_precompile.py"
 PIP = """
 import ensurepip, runpy, sys
 from pathlib import Path
@@ -199,6 +200,10 @@ def install(wheels, interpreter, revision, digest):
         "--require-hashes", "--only-binary=:all:", "--no-compile",
         "--find-links", str(snapshot), "--requirement", str(snapshot / "requirements.txt"))
     run(python, "-c", PIP, "check")
+    # A package that carries the reviewed step ships compiled code. Older pinned
+    # packages do not carry it and must keep installing byte for byte as before.
+    if PRECOMPILER in release.review.committed_files(revision):
+        run(python, "-m", "ciq_api.agent_runtime_precompile")
     shutil.rmtree(snapshot)  # Only this invocation's private, public-byte snapshot.
     harden(INSTALL)
     installed(revision)

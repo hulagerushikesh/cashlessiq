@@ -112,9 +112,10 @@ def test_existing_python_tree_is_refused(tmp_path):
     assert not list((tmp_path / "python").iterdir())
 
 
+@pytest.mark.parametrize("carries_precompiler", [False, True])
 @pytest.mark.parametrize("fail_probe", [False, True])
 def test_private_snapshot_is_used_and_completion_requires_installed_probe(
-    tmp_path, monkeypatch, fail_probe,
+    tmp_path, monkeypatch, fail_probe, carries_precompiler,
 ):
     root = tmp_path / "install"
     monkeypatch.setattr(installer, "INSTALL", root)
@@ -130,6 +131,8 @@ def test_private_snapshot_is_used_and_completion_requires_installed_probe(
     monkeypatch.setattr(installer.python_bundle, "verify", lambda *_: archive)
     monkeypatch.setattr(installer.python_bundle, "expected", lambda *_: (
         "archive", {"sha256": installer.release.review.sha256(archive.read_bytes())}, b""))
+    monkeypatch.setattr(installer.release.review, "committed_files", lambda _: (
+        {installer.PRECOMPILER: b"reviewed"} if carries_precompiler else {}))
     monkeypatch.setattr(installer, "unpack", lambda *_: None)
     monkeypatch.setattr(installer, "harden", lambda *_: None)
     monkeypatch.setattr(installer, "inactive", lambda: None)
@@ -161,6 +164,8 @@ def test_private_snapshot_is_used_and_completion_requires_installed_probe(
         installer.install(wheels, tmp_path, "a" * 40, "b" * 64)
         receipt = json.loads((root / "agent-install.json").read_bytes())
         assert receipt["activation"] == "disabled" and receipt["revision"] == "a" * 40
-    assert len(seen) == 3 and root.is_dir()
+    compiling = ("-m", "ciq_api.agent_runtime_precompile")
+    assert (seen[-1] == compiling) is carries_precompiler
+    assert len(seen) == 3 + carries_precompiler and root.is_dir()
     with pytest.raises(FileExistsError):
         installer.install(wheels, tmp_path, "a" * 40, "b" * 64)

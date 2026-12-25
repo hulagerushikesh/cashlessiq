@@ -642,7 +642,8 @@ def report_coordinator_refusal(invocation_id):
         return
     for line in raw.splitlines():
         matched = re.fullmatch(
-            rb"ciq_agent_coordinator_refusal (agent_[a-z_]+:[0-9]{1,5}|unconfirmed)", line
+            rb"ciq_agent_coordinator_refusal ((?:agent_[a-z_]+:[0-9]{1,5}|unconfirmed)"
+            rb"(?: (?:receipt|provider) (?:ready|waiting) [0-9]{1,5}ms [0-9]{1,4}checks)?)", line
         )
         if matched:
             print("FAIL: coordinator refusal " + matched.group(1).decode("ascii"), flush=True)

@@ -270,3 +270,20 @@ def test_acknowledged_ready_output_cannot_disappear_after_custody_launch(setup):
     host.observe = observe
     assert launch.run().outcome == "unavailable"
     assert not host.live
+
+
+@pytest.mark.parametrize("role", ("receipt", "provider"))
+def test_late_role_is_named_with_its_measured_wait(setup, role):
+    from ciq_api.agent_coordinator_diagnostic import capture_refusal
+
+    host, launch, _ = setup
+    original = host.observe
+    host.observe = lambda name: (
+        replace(original(name), stdout=b"") if name == role else original(name))
+    with capture_refusal() as refusal:
+        assert launch.run() == supervisor.SupervisionResult("unavailable", True)
+    named, state, waited, checks = refusal.late_start.split()
+    assert (named, state) == (role, "waiting")
+    assert 3000 <= int(waited.removesuffix("ms")) < 3100
+    assert int(checks.removesuffix("checks")) > 1
+    assert refusal.location.startswith("agent_single_call_supervisor:")
