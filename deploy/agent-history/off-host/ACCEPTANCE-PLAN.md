@@ -1222,7 +1222,19 @@ cause and that it is fixed. The live bundle tools still name `reservation-fix`; 
    "Slow start reproduced and fixed offline" below.
 2. **Done offline on 25 December 2026.** Release `fast-start-fix` ships compiled code. No
    deadline or limit was raised. The live cause is still not proven.
-3. Collect and seal this attempt in one approved read-only session.
+3. **Prepared offline on 25 December 2026, not approved and not run.** Collect and seal
+   this attempt in one read-only session, `20261225-successor-evidence-r2`:
+   - It is built and rehearsed by the same two scripts, and keeps the same limits, as the
+     collection earlier that day. It starts each VM once, stops itself after 7 minutes,
+     has a watchdog at 8 minutes and keeps the 30-minute automatic STOP.
+   - It reads the newest attempt only if all three older ones are still exactly there.
+     The database must hold four attempts, no more and no fewer.
+   - The rehearsal passed two collections, both sealed afterwards, and ten refusals. It
+     used fictional guest answers, so it does not show what the real machines hold.
+   - Read-only cloud checks found both VMs stopped at the times this attempt recorded,
+     and the database port rule disabled.
+   - It needs the owner's approval on the day it runs. It may not show how long each role
+     took to start, because the release used did not record that.
 4. Build a new bundle with new temporary names, then obtain fresh owner approval for the
    exact run, cost and stop plan.
 
