@@ -1126,9 +1126,13 @@ do not show that the real service will accept the new pattern.
      at 8 minutes and keeps the 30-minute automatic STOP. It needs no temporary access.
    - The rehearsal used fictional guest answers. The live result above is what shows that
      the real journal and database agree.
-3. Stage a new bundle for `reservation-fix`. The rehearsal with three retained attempts,
-   with the limit on, **passed on 25 December 2026**. The bundle builder is pinned to the
-   commit that passed it.
+3. **Done on 25 December 2026.** `20261225-successor-preparation` is staged for
+   `reservation-fix`, with all three retained attempts, and passes the offline bundle
+   check. It holds no approval and has not been run. The rehearsal with three retained
+   attempts, with the limit on, passed the same day at the commit the builder is pinned to.
+   Read-only cloud checks matched what the bundle expects: both VMs stopped, port rule
+   disabled, access policies original, every outside record denied, and its temporary
+   account absent.
 4. Obtain fresh owner approval for the exact run, cost and stop plan.
 
 The agent stays inactive.
