@@ -1168,12 +1168,58 @@ The guest cleanup reported the retained journal for review, as it does for any u
 attempt. The attempt's journal and database rows have not been collected. Actual billing
 was not read.
 
+### Slow start reproduced and fixed offline, 25 December 2026
+
+Every process of an attempt starts Python twice, and the earlier packages carried no
+compiled code. Each start therefore recompiled the libraries, at half a CPU. Each look at
+a starting role also costs about a second at 100 ms per Google request, so a role that is
+not ready at the first or second look misses the three-second limit.
+
+The free full rehearsal can now cap the whole runner's CPU, either throughout or from the
+first role start. All rows below use 100 ms per Google request, three retained attempts and
+one storage write per second, unless stated otherwise.
+
+| Whole-runner CPU, from the first role start | `reservation-fix` | `fast-start-fix` |
+| --- | --- | --- |
+| 25% of one CPU | Refused, `agent_single_call_supervisor:195`, receipt role (100 ms and 50 ms) | Passed |
+| 35% of one CPU | Refused, `agent_single_call_supervisor:195`, receipt role | Passed |
+| 50% of one CPU | Passed | Passed |
+
+| Whole-runner CPU, throughout | `reservation-fix` | `fast-start-fix` |
+| --- | --- | --- |
+| 35% of one CPU | Refused earlier, in the history broker's start | Passed |
+| 50% of one CPU, 200 ms per Google request | Did not finish in the coordinator's time | Passed |
+| No cap | Passed | Passed |
+
+| CPU time to the end, no cap | `reservation-fix` | `fast-start-fix` |
+| --- | --- | --- |
+| Receipt | 0.72 s | 0.26 s |
+| Provider | 0.86 s | 0.28 s |
+| Custody | 1.76 s | 0.69 s |
+
+Each row is one run, so these are not failure rates. At 15% of one CPU the older release
+also stops, on the two-second gap limit; the new release was not tried there.
+
+What changed in `fast-start-fix` (commit `b9c0305`, run 51763819302):
+
+- The installer compiles the reviewed Python source once. The compiled files are checked
+  against their source at every import, are listed in the pinned runtime record, and came
+  out byte for byte the same in a second build.
+- A role that misses its start limit is now named in the refusal, with its wait in
+  milliseconds and the number of looks. No other value is reported.
+- Older pinned packages do not carry the compile step and install exactly as before.
+
+**Not proven.** The live refusal has the same line as the reproduced one, but the live
+role and its timing were never recorded. Only a fourth live run can show that this was the
+cause and that it is fixed. The live bundle tools still name `reservation-fix`; they move to
+`fast-start-fix` when the next bundle is prepared.
+
 ### Before a fourth paid run
 
-1. Reproduce the start-up refusal offline by slowing the process start. Report the role
-   and the time used by each part, without exposing private values.
-2. Fix the measured cause. Do not only raise the deadline: the 30-second total and the
-   authority limits still apply.
+1. **Done on 25 December 2026, free.** The start-up refusal is reproduced offline; see
+   "Slow start reproduced and fixed offline" below.
+2. **Done offline on 25 December 2026.** Release `fast-start-fix` ships compiled code. No
+   deadline or limit was raised. The live cause is still not proven.
 3. Collect and seal this attempt in one approved read-only session.
 4. Build a new bundle with new temporary names, then obtain fresh owner approval for the
    exact run, cost and stop plan.
