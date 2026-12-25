@@ -1330,3 +1330,33 @@ consistent. Running the probe live needs a new one-use package that carries the 
 retained attempt, a rehearsal of that package, and then its own owner approval.
 
 The agent stays inactive.
+
+### One-use live package for the failure probe, 25 December 2026
+
+The package is built and checked offline. It has not been run, and it holds no approval.
+
+- **Fifth attempt without a paid collection.** The fourth live test finished completely, so its
+  retained database state was rebuilt from its own receipts. On a free runner the same rebuild
+  equalled what PostgreSQL returned, byte for byte. The live session's first history step makes
+  the same comparison with the real database and stops before anything is armed if it differs.
+- **No way to publish.** The controller was derived from the fourth one with every function that
+  could enrol an attempt, send credentials to the publication fixture or write an outside record
+  removed. The builder and the checker both refuse it if one returns.
+- **One start, both phases.** Each phase gets its own passwords and expiry window and is retired
+  before the next. A finding in the first does not skip the second, but the session then fails.
+- **Scope first.** The witness account must read its own record and be refused an older one three
+  times in a row before the database is opened, because Google applies a changed scope gradually.
+- **Cleanup finds a lost probe.** The launcher records its unit name, so the guest cleanup can
+  stop it if the connection drops.
+- **Receipts keep every probe line.** The earlier filter would have dropped lines that contain a
+  bracket or an apostrophe, which includes most failures.
+
+| Free rehearsal, 100 ms Google delay | Result |
+| --- | --- |
+| [Packaged session code, guest script and launcher](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51799295638) | Both phases passed; with the token control removed, a finding was reported and everything was still retired |
+| [Full publication bundle with four retained attempts](https://github.com/hulagerushikesh/cashlessiq/actions/runs/51799306845) | Passed; rebuilt state equalled PostgreSQL |
+
+In the rehearsal the cloud commands, the gradual scope change and Google were stand-ins. The
+builder is `scripts/prepare_agent_failure_bundle.py` and the offline check is
+`scripts/check_agent_failure_bundle.py`. Running the package needs a fresh owner approval. The
+agent stays inactive.

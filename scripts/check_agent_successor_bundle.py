@@ -120,7 +120,7 @@ def daily_ledger(controller, bundle: Path) -> None:
             raise RuntimeError("unrecorded VM start was accepted")
 
 
-def retained_sql(controller, bundle: Path, origin: dict) -> None:
+def retained_sql(controller, bundle: Path, origin: dict, live_steps: int = 3) -> None:
     """The transferred SQL must describe every attempt the history database still holds.
 
     The outside records list the attempts independently of the SQL. On 24 December
@@ -135,7 +135,7 @@ def retained_sql(controller, bundle: Path, origin: dict) -> None:
     require(controller.retained_histories() == retained,
             "live steps do not describe every retained attempt")
     source = (bundle / "cloud.py").read_text()
-    require(source.count("previous=retained_histories()") == 3
+    require(source.count("previous=retained_histories()") == live_steps
             and "previous=retired_history()" not in source,
             "a live step describes only the newest retained attempt")
 
@@ -159,7 +159,8 @@ def retained_sql(controller, bundle: Path, origin: dict) -> None:
         require(actual[name] == text, "transferred history SQL differs: " + name)
 
 
-def check(bundle: Path) -> None:
+def packaged(bundle: Path) -> dict:
+    """Verify the inventory, the missing approval and the packaged guest."""
     receipt = json.loads((bundle / "bundle-receipt.json").read_text())
     assert receipt["runtime_revision"] == PINS.revision
     assert receipt["paid_start_authorized"] is False
@@ -176,17 +177,19 @@ def check(bundle: Path) -> None:
                        or item.name.startswith("source/")]
             archive.extractall(guest, members=members, filter="data")
         guest_accepts(guest)
-    require(receipt["helper_revision"] == HELPER_REVISION
-            and receipt["offline_ci"] == HELPER_RUN, "guest helpers are not the rehearsed ones")
+    return receipt
 
+
+def load(bundle: Path):
     spec = importlib.util.spec_from_file_location("ciq_successor_controller", bundle / "cloud.py")
     assert spec is not None and spec.loader is not None
     controller = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(controller)
+    return controller
 
-    identity = json.loads((controller.FIRST / "host-acceptance-private.json").read_text())
-    retained_sql(controller, bundle, alignment.receipt(identity))
 
+def approval_gate(controller) -> None:
+    """Without a current approval nothing may reach the cloud."""
     def no_cloud(*args, **kwargs):
         raise AssertionError("unexpected cloud command")
 
@@ -198,8 +201,9 @@ def check(bundle: Path) -> None:
     else:
         raise AssertionError("missing approval was accepted")
 
-    daily_ledger(controller, bundle)
 
+def outside_inventory(controller) -> None:
+    """Every retained outside record must be present and unchanged, and nothing else."""
     profile = controller.PROFILE
     diagnostic = profile["previous_diagnostic"]
     older = profile["older_retired_witnesses"]
@@ -238,6 +242,18 @@ def check(bundle: Path) -> None:
         else:
             raise AssertionError("changed older witness was accepted")
         items[index] = head
+
+
+def check(bundle: Path) -> None:
+    receipt = packaged(bundle)
+    require(receipt["helper_revision"] == HELPER_REVISION
+            and receipt["offline_ci"] == HELPER_RUN, "guest helpers are not the rehearsed ones")
+    controller = load(bundle)
+    identity = json.loads((controller.FIRST / "host-acceptance-private.json").read_text())
+    retained_sql(controller, bundle, alignment.receipt(identity))
+    approval_gate(controller)
+    daily_ledger(controller, bundle)
+    outside_inventory(controller)
     print("PASS: guest accepts the packaged release, transfer bytes, approval gate, "
           "daily ledger with preview sessions, and denied-head inventory")
 
