@@ -28,7 +28,11 @@ from ciq_api import agent_history_live_backend as live
 from ciq_api.agent_history_broker import binding
 from ciq_api.agent_history_connection import AuthenticatedHistoryEngine, HistoryConnectionProfile
 from ciq_api.agent_history_credentials import enrollment_digest
-from ciq_api.agent_history_gcs_witness import GCSHistoryWitness, GCSWitnessProfile
+from ciq_api.agent_history_gcs_witness import (
+    WRITE_SPACING_SECONDS,
+    GCSHistoryWitness,
+    GCSWitnessProfile,
+)
 from ciq_api.agent_history_issuer import ERROR, SECONDS, OwnedHistoryCredentialIssuer
 from ciq_api.agent_linux_abi import os
 from ciq_api.agent_single_call_boundary import OwnedSingleCallBoundary
@@ -234,6 +238,8 @@ class Session:
             ("wrong generation", replace(original, generation=original.generation + 1)),
             ("wrong metageneration", replace(original, metageneration=original.metageneration + 1)),
         ):
+            # Google limits writes to one name; a 429 would hide the answer being tested.
+            time.sleep(WRITE_SPACING_SECONDS)
             client = self.client(self.witness, token)
             try:
                 self.fenced(label, client, lambda c=client, s=stale: c.replace(s, original.head),

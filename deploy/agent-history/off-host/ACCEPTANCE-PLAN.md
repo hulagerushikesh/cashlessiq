@@ -1285,3 +1285,48 @@ Before any later live bundle, the builder and the rehearsals must also carry thi
 attempt. Any further paid run needs its own owner approval.
 
 The agent stays inactive.
+
+### Authentication and scope failures prepared offline, 25 December 2026
+
+Nothing in this section ran on a live machine. No VM started and nothing was charged.
+`scripts/agent_gcp_failure_probe.py` exercises the failures that no live run has covered. It
+runs inside the original bounded unit against the installed `fast-start-fix` release with all
+limits unchanged. No attempt is enrolled while it runs, and no provider is called, so a
+refusal cannot turn into a publication.
+
+| Condition | Already seen live, 17 December (older release) | Added by the probe | Still only provable offline |
+| --- | --- | --- | --- |
+| Wrong CA or hostname, plaintext | Yes | - | - |
+| Wrong login, store, nonce or channel | Login and store | Capsule for another request; two valid logins on each other's channel | - |
+| Wrong password or SQL expiry | On the lease alone | Second login fails after the first succeeds; expiry differs, too far, too near, past. No token request in any | - |
+| Google refuses the token request | No | Rejected token (401); no authority over the account (403) | Malformed or expired replies, which the real service cannot be asked to send |
+| Token used outside its object | Yes | - | - |
+| Missing object, wrong versions | Wrong metageneration, as a raw request | Missing object, wrong generation and wrong metageneration through the installed client, which then fences | - |
+| Issuer slower than two seconds | No | Completed at Google, still refused by the issuer. The lateness is added by the probe before a real request | - |
+
+Every refused issuer is asked a second time and must reach neither the database nor Google.
+The first case of each run is an ordinary successful issue, so that a later refusal is about
+its one change.
+
+Rehearsal used the installed release, a disposable PostgreSQL holding four retired attempts
+and a synthetic Google service on a free GitHub runner:
+
+| Rehearsed | Result at 0 ms and at 200 ms Google delay |
+| --- | --- |
+| Arming against another address, an incomplete history or logins already open | Refused |
+| Seven issuer cases and three outside-record cases, with the missing object answered 404 and 403 | All refused; the server counted no repeated request |
+| Four expiry cases | All refused; no request reached Google |
+| Google made to accept the rejected token, or to ignore the wrong version | The probe reported a failure each time |
+| Retired attempts and outside record afterwards | Unchanged, logins closed |
+
+The first two rehearsals failed because of mistakes in the probe itself. It read its own
+counters twice, and it counted open sockets while the refusal that held one was still in
+hand. Neither was an agent defect, and no agent code or limit changed.
+
+**What this does not prove.** The Google service was synthetic. How the real one answers a
+rejected token, a missing object or a wrong version from this client is still unobserved. The
+removal of an existing permission is also not tested, because it is only eventually
+consistent. Running the probe live needs a new one-use package that carries the fifth
+retained attempt, a rehearsal of that package, and then its own owner approval.
+
+The agent stays inactive.
