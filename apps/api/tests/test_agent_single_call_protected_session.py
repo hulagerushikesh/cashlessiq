@@ -62,6 +62,7 @@ def setup(monkeypatch):
     s.witness.close = Mock(side_effect=close("witness"))
     s.gcs = Mock(side_effect=lambda *args, **kw: event("witness", s.witness))
     monkeypatch.setattr(m, "GCSHistoryWitness", s.gcs)
+    sql_state = {"sha": "b"*64}  # Independent of the outside record, as in PostgreSQL.
     def make_engine(profile, **kwargs):
         channel = profile.channel
         event("engine-"+channel)
@@ -79,11 +80,13 @@ def setup(monkeypatch):
                     "status": "retired" if action == "retire" else "fresh",
                     "activation": "disabled", "dispatch_allowed": False}
             after = name == "checkpoint_close"
+            if after:
+                sql_state["sha"] = "c"*64
             return {"protocol": "single-call-history-checkpoint-v1",
                 "store_id": str(witness_profile.store_id), "pin_sha256": pin_sha,
                 "sequence": params["sequence"]+int(after),
                 "epoch": params["next"] if after else params["epoch"],
-                "state_sha256": "c"*64 if after else s.witness.current.head.state_sha256,
+                "state_sha256": sql_state["sha"],
                 "activation": "disabled", "dispatch_allowed": False}
         @contextmanager
         def begin():
@@ -132,7 +135,7 @@ def closed(s):
     return [event for event in s.events if event.startswith("close-")]
 
 
-@pytest.mark.parametrize("fault", [None, "local", "outside-denial", "lost-completion"])
+@pytest.mark.parametrize("fault", [None, "local", "outside-denial", "lost-confirmation"])
 def test_local_proof_is_bracketed_by_original_witness_and_locked_sql(setup, fault):
     from ciq_api.agent_history_witness import deny_history_witness
 
@@ -147,19 +150,18 @@ def test_local_proof_is_bracketed_by_original_witness_and_locked_sql(setup, faul
         if fault == "local":
             raise ValueError("PRIVATE local proof failure")
         if fault == "outside-denial":
-            deny_history_witness(s.witness)
-        if fault == "lost-completion":
-            s.witness.fault = "after-ready"
+            deny_history_witness(s.witness, pause=Mock())
+        if fault == "lost-confirmation":
+            s.witness.fault = "confirm"
 
     outcome = authority.admit_bracketed(s.pin, proof)
     assert outcome == ("fresh" if fault is None else "denied")
-    assert s.events[:6] == ["pending", "sql-begin-host", "checkpoint_open",
+    assert s.events[:6] == ["read", "sql-begin-host", "checkpoint_open",
                              "host", "check", "local-proof"]
     assert s.events.count("check") == 1
     assert s.events.index("local-proof") < s.events.index("checkpoint_close")
     assert s.events.index("checkpoint_close") < s.events.index("sql-commit-host")
-    if fault is None or fault == "local":
-        assert s.events[-1] == "ready"
+    assert s.events[-1] == "read"  # Confirmed after COMMIT, without another write.
     if fault is not None:
         before = list(s.events)
         assert authority.admit_bracketed(s.pin, proof) == "denied"
@@ -228,7 +230,9 @@ def test_boundary_first_both_stores_before_private_material_and_boundary_last(se
     assert s.events[:4] == ["boundary", "broker", "receive", "witness"]
     assert s.events.index("pending") < s.events.index("sql-begin-host")
     assert s.events.index("claim") < s.events.index("sql-commit-host")
-    assert s.events.index("sql-commit-host") < s.events.index("ready") < s.events.index("material")
+    committed = s.events.index("sql-commit-host")
+    assert s.events[committed+1] == "read"  # Exact held version, still this owner's.
+    assert committed+1 < s.events.index("material") and "ready" not in s.events
     assert s.events.index("material") < s.events.index("local-prepare")
     s.acquire.assert_called_once_with(s.attempt, s.profile.pin_sha256,
                                     m.enrollment_digest(s.sql, s.profile))
@@ -248,7 +252,9 @@ def test_boundary_first_both_stores_before_private_material_and_boundary_last(se
         "close-sql-writer", "close-witness", "close-credentials", "close-boundary"]
     assert s.events.index("close-local") < s.events.index("retire")
     assert s.events.count("claim") == s.events.count("retire") == 1
-    assert s.events.count("read") == 1  # The second command is a new live CAS.
+    # The claim reserves and confirms; retirement re-reads and settles, once.
+    assert [event for event in s.events if event in {"read", "pending", "ready"}] == [
+        "read", "pending", "read", "read", "ready"]
     assert s.witness.current.head.sequence == 2 and s.witness.current.head.status == "ready"
     assert not owner.close()
     with pytest.raises(ValueError, match=m.ERROR):
@@ -277,7 +283,7 @@ def test_partial_acquisition_closes_only_retained_originals_in_reverse_order(set
         assert s.witness.current.head.status == "pending" and not s.material.called
 
 
-@pytest.mark.parametrize("stage", ["read", "after-pending", "before-ready", "after-ready"])
+@pytest.mark.parametrize("stage", ["read", "before-pending", "after-pending", "confirm"])
 def test_outside_uncertainty_stops_before_private_material_and_never_retries(setup, stage):
     s = setup
     s.witness.fault = stage

@@ -16,7 +16,8 @@ class ConditionalWitness:
 
     def read(self):
         self.events.append("read")
-        if self.fault in {"read", "unavailable"}:
+        if self.fault in {"read", "unavailable"} or (
+                self.fault == "confirm" and self.current.head.status == "pending"):
             raise OSError("PRIVATE witness unavailable")
         return self.current
 

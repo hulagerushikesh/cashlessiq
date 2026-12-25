@@ -81,9 +81,9 @@ class ClaimedSingleCallAuthority:
             exact(answer, wanted)
             if answer["status"] == "fresh" and local_proof is not None:
                 # The original witnessed transaction holds the attempt and
-                # consent locks. Its live pending CAS precedes this proof;
-                # checkpoint close, SQL COMMIT and exact outside completion
-                # must all succeed before any dependent action can proceed.
+                # consent locks. The live outside reservation is confirmed
+                # before this proof; checkpoint close, SQL COMMIT and its exact
+                # reconfirmation must all succeed before any dependent action.
                 try:
                     require(local_proof() is None)
                 except Exception as error:

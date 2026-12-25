@@ -13,11 +13,13 @@ import re
 import ssl
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from time import monotonic, sleep
 from urllib.parse import quote, urlencode
 from uuid import UUID
 
 from ciq_api.agent_contracts import canonical_json
 from ciq_api.agent_history_witness import (
+    WRITE_SPACING_SECONDS,
     VersionedWitnessHead,
     WitnessHead,
     digest,
@@ -55,6 +57,11 @@ class GCSHistoryWitness:
     A protected independent administrator must create the initial current object
     from an exclusive enrolled SQL snapshot. Missing/denied/pending state is never
     automatically replaced. Close releases references, not a remote denial.
+
+    Cloud Storage accepts about one write per second to one object name and
+    refuses the excess with 429, which is terminal here. This client therefore
+    spaces its own writes. A client that did not make the previous write cannot
+    know its age; see ``deny_history_witness`` for the operator's side.
     """
 
     def __init__(self, profile, *, ca_pem, access_token):
@@ -69,6 +76,7 @@ class GCSHistoryWitness:
         self._profile, self._context, self._token = profile, context, access_token
         self._pid, self._fenced = os.getpid(), False
         self._connection = None
+        self._acknowledged = None  # Monotonic time of this client's last write reply.
 
     def _disconnect(self):
         connection, self._connection = self._connection, None
@@ -164,6 +172,17 @@ class GCSHistoryWitness:
                 raise
             raise ValueError(ERROR) from None
 
+    def _space_writes(self):
+        """Wait out the documented same-name limit before the only attempt.
+
+        The service accepted the previous write before this client received its
+        reply, so spacing from the reply can only be longer at the service.
+        """
+        if self._acknowledged is not None:
+            remaining = self._acknowledged + WRITE_SPACING_SECONDS - monotonic()
+            if remaining > 0:
+                sleep(remaining)
+
     def replace(self, original, head):
         try:
             require(type(original) is VersionedWitnessHead and type(head) is WitnessHead)
@@ -175,11 +194,15 @@ class GCSHistoryWitness:
                     and before.store_id == head.store_id and before.pin_sha256 == head.pin_sha256)
             if head.status == "denied":
                 require(head == replace(before, status="denied", reservation=None))
+            elif head.status == "pending" and before.status == "ready":
+                require(head == replace(before, status="pending", reservation=head.reservation))
             elif head.status == "pending":
-                require(before.status == "ready"
-                        and head == replace(before, status="pending", reservation=head.reservation))
+                # Only the reservation's own holder can record its progress.
+                require(before.status == "pending" and head.reservation == before.reservation
+                        and head.sequence > before.sequence and head.epoch != before.epoch)
             else:
-                require(before.status == "pending" and head.sequence == before.sequence+1
+                # The reservation may cover several committed SQL commands.
+                require(before.status == "pending" and head.sequence > before.sequence
                         and head.epoch != before.epoch)
             raw = canonical_json(head.document())
             metadata = canonical_json({"name": self._profile.key, "cacheControl": "no-store",
@@ -192,8 +215,11 @@ class GCSHistoryWitness:
                 "uploadType": "multipart", "ifGenerationMatch": str(original.generation),
                 "ifMetagenerationMatch": str(original.metageneration),
                 "fields": FIELDS})
-            result = self._answer(self._request("POST", path, body,
-                "multipart/related; boundary=" + boundary))
+            self._space_writes()
+            answer = self._request("POST", path, body,
+                "multipart/related; boundary=" + boundary)
+            self._acknowledged = monotonic()
+            result = self._answer(answer)
             require(result.generation != original.generation and result.head == head)
             return result
         except BaseException as error:

@@ -101,66 +101,235 @@ def shared_cursor_fixture(s):
         sql_state.update(next_state)
 
     cursor = m.OriginalWitnessCursor(s.witness, s.pin, store_id=s.store)
-    host = m.WitnessedHistoryEngine(SimpleNamespace(begin=begin), s.witness, s.pin,
-                                   store_id=s.store, channel="host", cursor=cursor)
-    recovery = m.WitnessedHistoryEngine(SimpleNamespace(begin=begin), s.witness, s.pin,
-                                       store_id=s.store, channel="recovery", cursor=cursor)
-    statement = "SELECT ciq_agent_history.host(:pin,:store,:capability,:nonce,:action)"
-    return host, recovery, statement, sql_state
+    engines = {channel: m.WitnessedHistoryEngine(
+        SimpleNamespace(begin=begin), s.witness, s.pin, store_id=s.store,
+        channel=channel, cursor=cursor) for channel in m.COMMANDS}
+
+    def command(name):
+        channel = {"append": "writer", "fence": "recovery"}.get(name, "host")
+        params = {**s.params, "action": name} if channel == "host" else s.params
+        return engines[channel].command(SHARED[channel], params, lambda answer: answer)
+
+    return SimpleNamespace(command=command, sql=sql_state, cursor=cursor, engines=engines)
 
 
-def test_shared_acknowledged_cursor_uses_live_cas_before_each_channel(setup):
+SHARED = {"writer": "SELECT ciq_agent_history.append(:pin,:store,:previous,:record)",
+          "host": "SELECT ciq_agent_history.host(:pin,:store,:capability,:nonce,:action)",
+          "recovery": STATEMENT}
+
+
+def sql_events(name):
+    return ["begin", "checkpoint_open", name, "checkpoint_close", "commit"]
+
+
+def test_one_reservation_covers_the_attempt_and_every_command_is_confirmed(setup):
     s = setup
-    host, recovery, statement, _ = shared_cursor_fixture(s)
-    assert host.command(statement, s.params, lambda answer: answer) == "answer"
-    assert recovery.command(STATEMENT, s.params, lambda answer: answer) == "answer"
-    assert s.events == ["read", "pending", "begin", "checkpoint_open", "host",
-        "checkpoint_close", "commit", "ready", "pending", "begin", "checkpoint_open", "fence",
-        "checkpoint_close", "commit", "ready"]
+    o = shared_cursor_fixture(s)
+    for name in ("claim", "check", "append", "check", "append", "check", "retire"):
+        assert o.command(name) == "answer"
+    assert s.events == [
+        "read", "pending", *sql_events("host"), "read",         # claim reserves
+        "read", *sql_events("host"), "read",                    # check only confirms
+        "read", *sql_events("append"), "pending",               # issue receipt marks
+        "read", *sql_events("host"), "read",
+        "read", *sql_events("append"), "pending",               # observe receipt marks
+        "read", *sql_events("host"), "read",
+        "read", *sql_events("host"), "ready"]                   # retirement settles
+    head = s.witness.current.head
+    assert head.status == "ready" and head.reservation is None
+    assert head.sequence == o.sql["sequence"] == 7 and head.epoch == o.sql["epoch"]
+
+
+def test_same_name_writes_do_not_grow_with_the_number_of_checks(setup):
+    s = setup
+    o = shared_cursor_fixture(s)
+    o.command("claim")
+    for _ in range(60):
+        o.command("check")
+    o.command("append")
+    o.command("append")
+    o.command("retire")
+    # One reservation, one mark per receipt, one settlement: at one write per
+    # second this fits the attempt; two per command (126 here) never could.
+    assert sum(event in {"pending", "ready"} for event in s.events) == 4
+    assert s.witness.current.head.sequence == 64
+
+
+def test_held_reservation_records_its_receipts_and_keeps_its_owner(setup):
+    s = setup
+    o = shared_cursor_fixture(s)
+    o.command("claim")
+    reserved = s.witness.current.head
+    assert (reserved.status, reserved.sequence) == ("pending", 0)
+    o.command("check")
+    assert s.witness.current.head == reserved and o.sql["sequence"] == 2
+    o.command("append")
+    marked = s.witness.current.head
+    assert marked.reservation == reserved.reservation and marked.status == "pending"
+    assert (marked.sequence, marked.epoch) == (3, o.sql["epoch"])
+
+
+def test_settled_owner_reserves_again_with_a_new_reservation(setup):
+    s = setup
+    o = shared_cursor_fixture(s)
+    o.command("fence")
+    s.events.clear()
+    o.command("fence")
+    # The acknowledged ready version is still consumed only by a live CAS.
+    assert s.events == ["pending", *sql_events("fence"), "ready"]
     assert s.witness.current.head.sequence == 2
 
 
-@pytest.mark.parametrize("change", ["denied", "metadata-only"])
-def test_shared_cursor_cannot_bypass_concurrent_outside_change(setup, change):
+@pytest.mark.parametrize("held", ["pending", "ready"])
+@pytest.mark.parametrize("change", ["denied", "metadata-only", "same-head-new-generation"])
+def test_shared_cursor_cannot_bypass_concurrent_outside_change(setup, change, held):
     s = setup
-    host, recovery, statement, _ = shared_cursor_fixture(s)
-    host.command(statement, s.params, lambda answer: answer)
+    o = shared_cursor_fixture(s)
+    o.command("claim" if held == "pending" else "fence")
     if change == "denied":
-        m.deny_history_witness(s.witness)
-    else:
+        m.deny_history_witness(s.witness, pause=Mock())
+    elif change == "metadata-only":
         s.witness.current = replace(s.witness.current, metageneration=2)
+    else:
+        s.witness.current = replace(s.witness.current, generation=99)
     s.events.clear()
     with pytest.raises(ValueError, match=m.ERROR):
-        recovery.command(STATEMENT, s.params, lambda answer: answer)
-    assert s.events == ["pending"]  # No SQL and no fresh-head fallback.
-    with pytest.raises(ValueError, match=m.ERROR):
-        host.command(statement, s.params, lambda answer: answer)
-    assert s.events == ["pending"]
+        o.command("check")
+    # No SQL and no fresh-head fallback.
+    only = ["read" if held == "pending" else "pending"]
+    assert s.events == only
+    for name in ("check", "append", "retire", "fence"):
+        with pytest.raises(ValueError, match=m.ERROR):
+            o.command(name)
+    assert s.events == only
 
 
-def test_shared_cursor_still_fences_independent_sql_rollback(setup):
+@pytest.mark.parametrize("name", ["claim", "check", "append", "retire", "fence"])
+def test_outside_denial_during_sql_withholds_every_committed_result(setup, name):
     s = setup
-    host, recovery, statement, sql_state = shared_cursor_fixture(s)
-    host.command(statement, s.params, lambda answer: answer)
-    sql_state.update(sequence=0, epoch=s.head.epoch, state_sha256=s.head.state_sha256)
+    o = shared_cursor_fixture(s)
+    if name != "claim":
+        o.command("claim")
+    channel = {"append": "writer", "fence": "recovery"}.get(name, "host")
+
+    def deny(answer):
+        m.deny_history_witness(s.witness, pause=Mock())
+        return answer
+
+    params = {**s.params, "action": name} if channel == "host" else s.params
+    with pytest.raises(ValueError, match=m.ERROR):
+        o.engines[channel].command(SHARED[channel], params, deny)
+    assert s.events[-2] == "commit" and s.witness.current.head.status == "denied"
+    before = list(s.events)
+    with pytest.raises(ValueError, match=m.ERROR):
+        o.command("check")
+    assert s.events == before
+
+
+@pytest.mark.parametrize("name", ["check", "append", "retire", "fence"])
+def test_held_reservation_still_fences_independent_sql_rollback(setup, name):
+    s = setup
+    o = shared_cursor_fixture(s)
+    o.command("claim")
+    restored = dict(o.sql)
+    o.command("check")
+    o.sql.update(restored)  # Outside is unchanged; this owner's own position is not.
     s.events.clear()
     with pytest.raises(ValueError, match=m.ERROR):
-        recovery.command(STATEMENT, s.params, lambda answer: answer)
+        o.command(name)
+    assert s.events == ["read", "begin", "checkpoint_open"]
+    assert s.witness.current.head.status == "pending"
+
+
+def test_settled_cursor_still_fences_independent_sql_rollback(setup):
+    s = setup
+    o = shared_cursor_fixture(s)
+    o.command("fence")
+    o.sql.update(sequence=0, epoch=s.head.epoch, state_sha256=s.head.state_sha256)
+    s.events.clear()
+    with pytest.raises(ValueError, match=m.ERROR):
+        o.command("fence")
     assert s.events == ["pending", "begin", "checkpoint_open"]
     assert s.witness.current.head.status == "pending"
 
 
-def test_shared_cursor_lost_completion_ack_fences_all_channels(setup):
+@pytest.mark.parametrize("name,fault,status", [
+    ("check", "confirm", "pending"), ("append", "before-pending", "pending"),
+    ("append", "after-pending", "pending"), ("retire", "before-ready", "pending"),
+    ("retire", "after-ready", "ready"),
+])
+def test_shared_cursor_lost_outside_ack_fences_all_channels(setup, name, fault, status):
     s = setup
-    host, recovery, statement, _ = shared_cursor_fixture(s)
-    s.witness.fault = "after-ready"
+    o = shared_cursor_fixture(s)
+    o.command("claim")
+    s.witness.fault = fault
     with pytest.raises(ValueError, match=m.ERROR):
-        host.command(statement, s.params, lambda answer: answer)
-    assert s.witness.current.head.status == "ready"
+        o.command(name)
+    assert s.witness.current.head.status == status
+    s.witness.fault = None
     before = list(s.events)
-    with pytest.raises(ValueError, match=m.ERROR):
-        recovery.command(STATEMENT, s.params, lambda answer: answer)
+    for later in ("check", "append", "retire", "fence"):
+        with pytest.raises(ValueError, match=m.ERROR):
+            o.command(later)
     assert s.events == before
+
+
+def test_abandoned_reservation_is_terminal_for_every_new_owner(setup):
+    s = setup
+    o = shared_cursor_fixture(s)
+    o.command("claim")
+    o.command("check")
+    s.events.clear()
+    for cursor in (None, m.OriginalWitnessCursor(s.witness, s.pin, store_id=s.store)):
+        other = m.WitnessedHistoryEngine(s.raw, s.witness, s.pin, store_id=s.store,
+                                         channel="recovery", cursor=cursor)
+        with pytest.raises(ValueError, match=m.ERROR):
+            other.command(STATEMENT, s.params, lambda answer: answer)
+    assert s.events == ["read", "read"]
+
+
+@pytest.mark.parametrize("action", [None, "", "CHECK", "admit", ["check"]])
+def test_unknown_host_action_precedes_every_outside_access(setup, action):
+    s = setup
+    host = shared_cursor_fixture(s).engines["host"]
+    with pytest.raises(ValueError, match=m.ERROR):
+        host.command(SHARED["host"], {**s.params, "action": action}, lambda answer: answer)
+    assert s.events == []
+
+
+@pytest.mark.parametrize("change", ["behind", "same-sequence", "scope", "ready-ahead", "denied"])
+def test_cursor_refuses_an_impossible_position(setup, change):
+    s = setup
+    cursor = m.OriginalWitnessCursor(s.witness, s.pin, store_id=s.store)
+    held = replace(s.head, status="pending", reservation="d"*64, sequence=3)
+    ahead = replace(held, sequence=4, epoch="e"*64)
+    outside, inside = {
+        "behind": (held, replace(ahead, sequence=2)),
+        "same-sequence": (held, replace(ahead, sequence=3)),
+        "scope": (held, replace(ahead, store_id=uuid4())),
+        "ready-ahead": (s.head, replace(s.head, sequence=1, epoch="e"*64)),
+        "denied": (replace(s.head, status="denied"),)*2,
+    }[change]
+    cursor.begin()
+    with pytest.raises(ValueError):
+        cursor.finish(m.VersionedWitnessHead(5, outside), inside)
+
+
+def test_operator_denial_waits_between_its_read_and_its_only_write(setup):
+    s = setup
+    pause = Mock(side_effect=lambda seconds: s.events.append(seconds))
+    m.deny_history_witness(s.witness, pause=pause)
+    assert s.events == ["read", m.WRITE_SPACING_SECONDS, "denied"]
+    assert m.WRITE_SPACING_SECONDS > 1
+
+
+def test_write_racing_the_denial_pause_requires_quarantine_not_a_retry(setup):
+    s = setup
+    def race(_):
+        s.witness.current = replace(s.witness.current, generation=9)
+    with pytest.raises(OSError):
+        m.deny_history_witness(s.witness, pause=race)
+    assert s.events == ["read", "denied"] and s.witness.current.head.status == "ready"
 
 
 @pytest.mark.parametrize("stage", [
@@ -217,7 +386,7 @@ def test_nonready_outside_head_precedes_all_database_access(setup, status):
 
 def test_current_operator_denial_survives_database_reconstruction(setup):
     s = setup
-    m.deny_history_witness(s.witness)
+    m.deny_history_witness(s.witness, pause=Mock())
     assert s.witness.current.head.status == "denied"
     s.events.clear()
     with pytest.raises(ValueError, match=m.ERROR):

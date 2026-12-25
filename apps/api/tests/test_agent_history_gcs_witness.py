@@ -219,6 +219,90 @@ def test_pending_can_be_denied_and_completion_cannot_overwrite_that_generation(s
     assert s.connection.request.call_count == 2
 
 
+def held(s, sequence=0, epoch="c"*64, reservation="e"*64):
+    return replace(s.head, status="pending", reservation=reservation,
+                   sequence=sequence, epoch=epoch)
+
+
+@pytest.mark.parametrize("target", ["mark", "settle"])
+def test_reservation_holder_can_record_several_committed_commands_at_once(setup, target):
+    s = setup
+    head = held(s, 12, "f"*64)
+    if target == "settle":
+        head = replace(head, status="ready", reservation=None)
+    s.answer = s.metadata(head, 3)
+    assert s.witness.replace(VersionedWitnessHead(2, held(s)), head).head == head
+
+
+@pytest.mark.parametrize("head", [
+    lambda s: held(s, 1, "f"*64, "1"*64),  # Another reservation's progress.
+    lambda s: held(s, 0, "f"*64),          # No progress.
+    lambda s: held(s, 1),                  # Progress without its SQL epoch.
+    lambda s: held(s, 3, "f"*64),          # Backwards from sequence four.
+    lambda s: replace(s.head, epoch="f"*64),
+])
+def test_reservation_changes_only_forward_and_only_by_its_holder(setup, head):
+    s = setup
+    target = head(s)
+    before = held(s, 4 if target.sequence == 3 else 0)
+    with pytest.raises(ValueError, match=m.ERROR):
+        s.witness.replace(VersionedWitnessHead(2, before), target)
+    s.factory.assert_not_called()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = SimpleNamespace(now=100.0, waits=[])
+    def wait(seconds):
+        c.waits.append(seconds)
+        c.now += seconds
+    monkeypatch.setattr(m, "monotonic", lambda: c.now)
+    monkeypatch.setattr(m, "sleep", wait)
+    return c
+
+
+def test_own_writes_are_spaced_and_reads_never_wait(setup, clock):
+    s = setup
+    s.witness.read()
+    s.answer = s.metadata(held(s), 2)
+    current = s.witness.replace(VersionedWitnessHead(1, s.head), held(s))
+    assert s.witness.read() == current and clock.waits == []
+    clock.now += 0.4
+    first, second = held(s, 1, "f"*64), held(s, 2, "1"*64)
+    s.answer = s.metadata(first, 3)
+    current = s.witness.replace(current, first)
+    assert clock.waits == [pytest.approx(m.WRITE_SPACING_SECONDS-0.4)]
+    clock.now += 5
+    s.answer = s.metadata(second, 4)
+    s.witness.replace(current, second)
+    assert len(clock.waits) == 1  # Time already spent on SQL and checks counts.
+
+
+def test_token_is_acquired_after_the_wait_and_a_refused_write_is_not_retried(setup, clock):
+    s = setup
+    s.answer = s.metadata(held(s), 2)
+    current = s.witness.replace(VersionedWitnessHead(1, s.head), held(s))
+    asked = []
+    s.token.side_effect = lambda: asked.append(clock.now) or "later-access-token-1234"
+    s.status = 429
+    with pytest.raises(ValueError, match=m.ERROR):
+        s.witness.replace(current, held(s, 1, "f"*64))
+    assert asked == [pytest.approx(100+m.WRITE_SPACING_SECONDS)]
+    with pytest.raises(ValueError, match=m.ERROR):
+        s.witness.replace(current, held(s, 1, "f"*64))
+    assert s.connection.request.call_count == 2 and len(clock.waits) == 1
+
+
+def test_cancelled_wait_fences_without_sending(setup, clock, monkeypatch):
+    s = setup
+    s.answer = s.metadata(held(s), 2)
+    current = s.witness.replace(VersionedWitnessHead(1, s.head), held(s))
+    monkeypatch.setattr(m, "sleep", Mock(side_effect=KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        s.witness.replace(current, held(s, 1, "f"*64))
+    assert s.connection.request.call_count == 1 and s.witness._fenced
+
+
 def test_metadata_only_change_is_bound_by_both_original_versions(setup):
     s = setup
     pending = replace(s.head, status="pending", reservation="e"*64)

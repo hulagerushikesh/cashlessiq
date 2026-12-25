@@ -3,12 +3,20 @@
 The authenticated witness must be outside history/product restore and credential
 custody. A pending checkpoint is terminal for automatic use, including lost ACKs.
 Only exclusive operator quarantine may resolve it; never reconstruct a ready head.
+
+The outside service accepts about one write per second to one object name, and a
+whole attempt runs dozens of SQL commands. One owner therefore holds a single
+outside reservation for its attempt, confirms that exact version by strongly
+consistent reads around every command, and writes only when the durable outside
+meaning changes. A held reservation says only that SQL is AT OR AHEAD OF the
+recorded checkpoint. It never says how far, and it is never a permit.
 """
 
 import hashlib
 import os
 import secrets
 from dataclasses import dataclass, replace
+from time import sleep
 from uuid import UUID
 
 from ciq_api.agent_single_call_history_store import exact, inputs
@@ -21,6 +29,13 @@ COMMANDS = {
                  "SELECT ciq_agent_history.latest(:pin,:store)"},
     "host": {"SELECT ciq_agent_history.host(:pin,:store,:capability,:nonce,:action)"},
 }
+# Spacing between two writes of one object name. Google documents one per second;
+# the margin covers timer granularity. This is pacing before a first and only
+# attempt, never a retry after a refusal.
+WRITE_SPACING_SECONDS = 1.1
+# What each committed command must leave outside before its result is returned.
+CONFIRM, MARK, SETTLE = "confirm", "mark", "settle"
+HOST_OUTCOMES = {"claim": CONFIRM, "check": CONFIRM, "retire": SETTLE}
 
 
 def require(value):
@@ -98,12 +113,14 @@ def checkpoint(answer, pin, store, sequence, epoch):
 
 
 class OriginalWitnessCursor:
-    """Share only exact acknowledged versions within one serialized owner.
+    """One serialized owner's reservation and its own SQL position.
 
-    A retained version is not a read or an admission. The very next operation
-    must conditionally reserve that generation AND metageneration in the live
-    outside service before opening SQL. A concurrent denial/edit, missing
-    object or lost acknowledgement therefore fences the whole owner, even
+    ``outside`` is the exact version last acknowledged by the live service.
+    ``inside`` is the checkpoint of this owner's last acknowledged SQL COMMIT,
+    which may be ahead of ``outside`` while the reservation is held. Neither is
+    a read or an admission: the next command must again conditionally reserve, or
+    re-read, that generation AND metageneration before opening SQL. A concurrent
+    denial/edit, missing object or lost acknowledgement fences the whole owner,
     across channels. There is no stale-version retry or refreshed-head fallback.
     """
 
@@ -111,35 +128,51 @@ class OriginalWitnessCursor:
         self._pin, _ = inputs(pin, store_id)
         self._store, self._witness = store_id, witness
         self._pid = os.getpid()
-        self._confirmed = None
+        self._held = None
         self._busy = self._fenced = False
 
     def begin(self):
+        """Return this owner's (outside, inside), or None before its first command."""
         require(os.getpid() == self._pid and not self._fenced and not self._busy)
         self._busy = True
-        confirmed, self._confirmed = self._confirmed, None
-        return self._witness.read() if confirmed is None else confirmed
+        held, self._held = self._held, None
+        return held
 
-    def finish(self, confirmed):
+    def finish(self, outside, inside):
         require(os.getpid() == self._pid and not self._fenced and self._busy
-                and type(confirmed) is VersionedWitnessHead)
-        confirmed.validate()
-        head = confirmed.head
-        require(head.status == "ready" and head.store_id == self._store
+                and type(outside) is VersionedWitnessHead and type(inside) is WitnessHead)
+        outside.validate()
+        inside.validate()
+        head = outside.head
+        require(head.status in {"ready", "pending"} and head.store_id == self._store
                 and head.pin_sha256 == hashlib.sha256(self._pin.canonical().encode()).hexdigest())
-        self._confirmed, self._busy = confirmed, False
+        # A released reservation is exact. A held one may only trail this owner.
+        require(inside == head if head.status == "ready" else
+                inside.sequence >= head.sequence and inside == replace(
+                    head, sequence=inside.sequence, epoch=inside.epoch,
+                    state_sha256=inside.state_sha256)
+                and (inside.sequence > head.sequence or inside == head))
+        self._held, self._busy = (outside, inside), False
 
     def close(self):
         require(os.getpid() == self._pid)
-        self._fenced, self._busy, self._confirmed = True, False, None
+        self._fenced, self._busy, self._held = True, False, None
         return False
 
 
 class WitnessedHistoryEngine:
     """Serialized original-process commands with an external write-ahead fence.
 
-    read current -> CAS pending -> SQL before/one command/after -> SQL COMMIT ->
-    CAS ready. Any failure fences this owner; pending is never automatically reset.
+    First command:  read current -> CAS pending -> SQL -> COMMIT -> outcome.
+    Later commands: read the exact held version -> SQL -> COMMIT -> outcome.
+    Every SQL transaction is before/one command/after against this owner's exact
+    position. The outcome precedes any returned result:
+      confirm  re-read the exact held version (host claim and check);
+      mark     CAS the held reservation forward to the committed checkpoint
+               (receipt append, so a restored SQL copy is outside-detectable);
+      settle   CAS ready at the committed checkpoint (host retirement, recovery).
+    Without a shared cursor every command reserves and settles by itself.
+    Any failure fences this owner; pending is never automatically reset.
     The underlying authenticated engine and witness are separately owned and closed
     LAST by the protected outer launcher. No generic begin/raw SQL is exposed.
     External supervision bounds every callback, network call, COMMIT and close.
@@ -165,16 +198,8 @@ class WitnessedHistoryEngine:
             require(type(statement) is str and statement in COMMANDS[self._channel]
                     and params.get("pin") == self._pin.canonical()
                     and params.get("store") == self._store)
-            original = self._witness.read() if self._cursor is None else self._cursor.begin()
-            require(type(original) is VersionedWitnessHead)
-            original.validate()
-            head = original.head
-            require(head.store_id == self._store and head.status == "ready"
-                    and head.pin_sha256 == hashlib.sha256(
-                        self._pin.canonical().encode()).hexdigest() and not self._fenced)
-            pending = replace(head, status="pending", reservation=secrets.token_hex(32))
-            reserved = self._witness.replace(original, pending)
-            self._replacement(original, reserved, pending)
+            outcome = self._outcome(params)
+            reserved, head = self._reserve()
             require(not self._fenced)
             next_epoch = secrets.token_hex(32)
             require(next_epoch != head.epoch)
@@ -197,11 +222,16 @@ class WitnessedHistoryEngine:
             require(not self._fenced)
             completed = replace(head, sequence=head.sequence+1, epoch=next_epoch,
                                 state_sha256=state_hash)
-            confirmed = self._witness.replace(reserved, completed)
-            self._replacement(reserved, confirmed, completed)
+            if outcome == SETTLE:
+                completed = replace(completed, status="ready", reservation=None)
+            if outcome == CONFIRM:
+                confirmed = self._unchanged(reserved)
+            else:
+                confirmed = self._witness.replace(reserved, completed)
+                self._replacement(reserved, confirmed, completed)
             require(not self._fenced)
             if self._cursor is not None:
-                self._cursor.finish(confirmed)
+                self._cursor.finish(confirmed, completed)
             return result  # BOTH stores acknowledged before any dependent action.
         except BaseException as error:
             self._fenced = True
@@ -213,6 +243,38 @@ class WitnessedHistoryEngine:
         finally:
             if acquired:
                 self._busy = False
+
+    def _outcome(self, params):
+        """What this command must leave outside, fixed before any outside access."""
+        host = HOST_OUTCOMES[params.get("action")] if self._channel == "host" else None
+        if self._cursor is None or self._channel == "recovery":
+            return SETTLE  # No later command of this owner is promised.
+        return MARK if self._channel == "writer" else host
+
+    def _reserve(self):
+        """Return the live acknowledged reservation and this owner's SQL position."""
+        held = None if self._cursor is None else self._cursor.begin()
+        if held is not None and held[0].head.status == "pending":
+            return self._unchanged(held[0]), held[1]
+        original = self._witness.read() if held is None else held[0]
+        require(type(original) is VersionedWitnessHead)
+        original.validate()
+        head = original.head
+        require(head.store_id == self._store and head.status == "ready"
+                and head.pin_sha256 == hashlib.sha256(
+                    self._pin.canonical().encode()).hexdigest() and not self._fenced)
+        pending = replace(head, status="pending", reservation=secrets.token_hex(32))
+        reserved = self._witness.replace(original, pending)
+        self._replacement(original, reserved, pending)
+        return reserved, pending
+
+    def _unchanged(self, held):
+        """The live object must still be this exact version, not merely this head."""
+        current = self._witness.read()
+        require(type(current) is VersionedWitnessHead)
+        current.validate()
+        require(current == held and not self._fenced)
+        return current
 
     @staticmethod
     def _replacement(before, after, expected):
@@ -227,16 +289,21 @@ class WitnessedHistoryEngine:
         return False
 
 
-def deny_history_witness(witness):
+def deny_history_witness(witness, *, pause=sleep):
     """Explicit operator denial, before SQL revocation or restore; never reset.
 
     May race a command: the CAS winner is retained. A failed CAS requires human
     quarantine, not an automatic read/retry. A completed command cannot retract
     an earlier authorized START. Keep all ingress denied during maintenance.
+
+    The operator cannot know when the attempt last wrote. Pausing between the
+    read and the CAS makes every write the read could have seen old enough, and
+    any later write changes the version, so the denial is never rate limited.
     """
     original = witness.read()
     require(type(original) is VersionedWitnessHead)
     original.validate()
+    pause(WRITE_SPACING_SECONDS)
     denied = replace(original.head, status="denied", reservation=None)
     answer = witness.replace(original, denied)
     WitnessedHistoryEngine._replacement(original, answer, denied)

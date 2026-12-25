@@ -94,6 +94,35 @@ def test_full_history_claim_check_retirement_and_recovery_share_one_external_cur
         assert row == (9, None, False)
 
 
+def share_cursor(s):
+    """Use one coordinator's cursor for later commands, as the protected session does."""
+    cursor = m.OriginalWitnessCursor(s.witness, s.pin, store_id=s.store_id)
+    s.wrapped = {channel: m.WitnessedHistoryEngine(engine, s.witness, s.pin,
+                    store_id=s.store_id, channel=channel, cursor=cursor)
+                 for channel, engine in s.raw_engines.items()}
+    s.witness.events.clear()
+
+
+def test_one_reservation_covers_an_attempt_without_rewriting_the_outside_record(witnessed):
+    s = witnessed
+    append(s, 0)
+    share_cursor(s)
+    original = claim(s)
+    for _ in range(12):
+        assert original.admit(s.pin) == "fresh"
+    append(s, 1)
+    assert original.admit(s.pin) == "fresh"
+    append(s, 2)
+    assert original.admit(s.pin) == "fresh" and original.close()
+    writes = [event for event in s.witness.events if event != "read"]
+    assert writes == ["pending", "pending", "pending", "ready"]  # Reserve, two marks, settle.
+    with s.admin.begin() as db:
+        row = db.execute(text(
+            "SELECT sequence,epoch,opened_xid,used FROM ciq_agent_history.checkpoint")).one()
+        assert row == (19, s.witness.current.head.epoch, None, False)
+    assert s.witness.current.head.sequence == 19 and s.witness.current.head.status == "ready"
+
+
 def test_witnessed_local_proof_holds_current_sql_consent_until_commit(witnessed):
     s = witnessed
     append(s, 0)
@@ -228,7 +257,7 @@ def test_outside_denial_during_committed_claim_prevents_completion_ack(witnessed
     original_replace = s.witness.replace
     def replace(before, head):
         if head.status == "ready":
-            m.deny_history_witness(s.witness)
+            m.deny_history_witness(s.witness, pause=Mock())
         return original_replace(before, head)
     s.witness.replace = replace
     with pytest.raises(ValueError):
@@ -257,6 +286,34 @@ def test_state_digest_detects_partial_restore_even_when_new_cursor_is_preserved(
     assert original.admit(s.pin) == "denied" and s.witness.current.head.status == "pending"
 
 
+def test_restore_during_a_held_reservation_is_refused_by_memory_and_by_the_record(
+        witnessed, recovery_service):
+    import subprocess
+    s = witnessed
+    append(s, 0)
+    share_cursor(s)
+    original = claim(s)
+    dump = service_command(recovery_service, "pg_dump", "-U", "postgres", "-d", s.database,
+        "--format=custom", "--schema=ciq_agent_history", "--lock-wait-timeout=2s",
+        stdout=subprocess.PIPE).stdout
+    assert original.admit(s.pin) == "fresh"  # Advances SQL but writes nothing outside.
+    before = s.witness.current
+    assert before.head.status == "pending" and before.head.sequence == 1
+    for engine in (s.admin, *s.raw_engines.values()):
+        engine.dispose()
+    service_command(recovery_service, "pg_restore", "-U", "postgres", "-d", s.database,
+        "--clean", "--if-exists", "--exit-on-error", "--single-transaction", input=dump,
+        stdout=subprocess.PIPE)
+    # The original process holds the newer position; the record alone does not.
+    assert original.admit(s.pin) == "denied" and s.witness.current == before
+    # A replacement process has no such memory. The unfinished reservation
+    # stays pending outside, so it is refused before any SQL command.
+    share_cursor(s)
+    with pytest.raises(ValueError):
+        claim(s)
+    assert s.witness.events == ["read"] and s.witness.current == before
+
+
 @pytest.mark.parametrize("phase", ["ready", "claimed", "issued", "observed", "retired", "denied"])
 def test_real_same_database_restore_cannot_erase_outside_progress(
         witnessed, recovery_service, phase):
@@ -280,7 +337,7 @@ def test_real_same_database_restore_cannot_erase_outside_progress(
     if phase == "retired":
         assert original.close()
     if phase == "denied":
-        m.deny_history_witness(s.witness)  # BEFORE administrative revocation/restore.
+        m.deny_history_witness(s.witness, pause=Mock())  # BEFORE administrative revocation/restore.
     before = s.witness.current
     for engine in (s.admin, *s.raw_engines.values()):
         engine.dispose()
