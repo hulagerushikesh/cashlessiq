@@ -11,6 +11,7 @@ Phases, each its own unit with its own credential window:
   expiries  logins whose database expiry is too far away, too near or already past
 """
 
+import gc
 import http.client
 import json
 import re
@@ -144,11 +145,14 @@ class Session:
             descriptor = issuer(selected)
         except ValueError as error:
             check(str(error) == ERROR, "refused outside the issuer")
-            check(descriptors() == before, "a refused issue left a descriptor open")
             descriptor = None
         finally:
             self.seen.hold = 0.0
             backend.close()
+        if descriptor is None:
+            # An unread refusal owns its socket until the error that names it is released.
+            gc.collect()
+            check(descriptors() == before, "a refused issue left a descriptor open")
         return issuer, selected, descriptor, grants, time.monotonic() - started
 
     def refuse(self, label, *, logins, mints, statuses, completed=False, **variation):
