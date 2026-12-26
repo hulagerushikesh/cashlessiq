@@ -64,7 +64,7 @@ to 12 KB, roughly 3,000 to 4,000 tokens; the rest allows for real clause text. N
 | **Gemini 3.5 Flash, Google Mumbai** (build first) | [Yes](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency) | [$1.65 / $9.90](https://cloud.google.com/vertex-ai/generative-ai/pricing) | ₹4.3 | ₹129 |
 | Gemini 3.5 Flash-Lite, Google Mumbai | Yes | $0.33 / $2.75 | ₹1.1 | ₹33 |
 | **Claude Haiku 5.5, Amazon India** (compare) | [Yes, since 15 December](https://aws.amazon.com/about-aws/whats-new/2026/12/bedrock-claude-haiku-india-cris/) | $0.11 / $0.55 * | ₹0.3 | ₹8 |
-| Claude Sonnet 5, Amazon India | [Reported yes](https://yourstory.com/ai-story/claude-ai-runs-locally-india-amazon-bedrock) | $2.20 / $11 * | ₹5.1 | ₹152 |
+| Claude Sonnet 5, Amazon India | [Yes, Mumbai and Hyderabad](https://aws.amazon.com/about-aws/whats-new/2026/09/claude-region-expansion-in-sk/) | $2.20 / $11 * | ₹5.1 | ₹152 |
 | Newest Gemini (3.8 Flash) | No | $1.50 / $7.50 from 1 January | ₹3.5 | ₹104 |
 | Newest Claude (Opus 5.6) from Anthropic | No India option listed | [$4 / $20](https://platform.claude.com/docs/en/about-claude/pricing.md) | ₹9.2 | ₹276 |
 | Snowflake Cortex, used in the hackathon | Not checked | Needs a paid account; the trial was due to end in October | - | - |
