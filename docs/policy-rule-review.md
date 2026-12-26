@@ -23,6 +23,20 @@ The values below were checked against the selected PDF and approved by Rushikesh
 | Refractive error exclusion | 7.12, p.12 | Correction below 7.5 dioptres excluded | Verified |
 | Co-payment | 9.5, p.15 | 5% of admissible payable claim | Verified |
 
+## Exact wording loaded, 26 December 2026
+
+The policy template now carries the insurer's exact words for the ten clauses above, not
+placeholders. Each keeps its lead-in and page number, so it can be read on its own. The text comes
+from the same reviewed file, which the insurer's site still served unchanged that day.
+
+Source: Arogya Sanjeevani Policy, The New India Assurance Co. Ltd, UIN `NIAHLIP25044V022425`.
+The insurer's [terms](https://www.newindia.co.in/terms-and-conditions) allow accurate, acknowledged
+reproduction. Before each release, download the file again and run
+`python scripts/check_policy_wording.py <file>`: it stops if the document or any quoted word differs.
+
+Only the wording changed. No rule, amount or existing stored policy did. A new policy made from the
+template still needs approval by a second person. Members and claims remain made up.
+
 ## Items requiring an explicit decision
 
 1. **Resolved:** use the operative clause 6.1 value of 36 months for PED waiting.

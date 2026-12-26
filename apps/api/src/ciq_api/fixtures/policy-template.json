@@ -5,66 +5,66 @@
   "name": "Arogya Sanjeevani Policy, The New India Assurance Co. Ltd",
   "effective_from": "2024-10-01",
   "effective_to": null,
-  "reason": "Synthetic MVP baseline imported from reviewed rule and clause register; human review required before activation.",
+  "reason": "Exact clause wording from The New India Assurance Co. Ltd, Arogya Sanjeevani Policy, UIN NIAHLIP25044V022425 (source PDF SHA-256 890ab4794c98a56eda8ef2749124e2114589cc00a5e596bed0392ea13667efce). Members and claims remain synthetic; human review required before activation.",
   "clauses": [
     {
       "clause_id": "NIA-4.1-A",
       "title": "Hospitalization - room rent",
-      "text": "Synthetic reference: 4.1 Hospitalization - room rent. Verify original policy wording before a real-data pilot.",
+      "text": "4.1. Hospitalization\nThe Company shall indemnify medical expenses incurred for Hospitalization of the Insured Person during the Policy year, up to the Sum Insured and Cumulative Bonus specified in the policy schedule, for,\na. Room Rent, Boarding, Nursing Expenses as provided by the Hospital / Nursing Home up to 2% of the sum insured subject to maximum of Rs.5000/-, per day.",
       "page": 7
     },
     {
       "clause_id": "NIA-4.1-B",
       "title": "Hospitalization - ICU/ICCU",
-      "text": "Synthetic reference: 4.1 Hospitalization - ICU/ICCU. Verify original policy wording before a real-data pilot.",
+      "text": "4.1. Hospitalization\nThe Company shall indemnify medical expenses incurred for Hospitalization of the Insured Person during the Policy year, up to the Sum Insured and Cumulative Bonus specified in the policy schedule, for,\nb. Intensive Care Unit (ICU) / Intensive Cardiac Care Unit (ICCU) expenses up to 5% of sum insured subject to maximum of Rs.10,000/- per day.",
       "page": 7
     },
     {
       "clause_id": "NIA-4.1-NOTE-B",
       "title": "Proportionate deduction",
-      "text": "Synthetic reference: 4.1 Note Proportionate deduction. Verify original policy wording before a real-data pilot.",
+      "text": "Note:\nb. In case of admission to a room/ICU/ICCU at rates exceeding the aforesaid limits, the reimbursement/payment of all other expenses incurred at the Hospital, with the exception of cost of medicines, shall be effected in the same proportion as the admissible rate per day bears to the actual rate per day of Room Rent/ICU/ICCU charges.",
       "page": 8
     },
     {
       "clause_id": "NIA-4.3",
       "title": "Cataract treatment",
-      "text": "Synthetic reference: 4.3 Cataract treatment. Verify original policy wording before a real-data pilot.",
+      "text": "4.3. Cataract Treatment\nThe Company shall indemnify medical expenses incurred for treatment of Cataract, subject to a limit of 25% of Sum Insured or Rs. 40,000/-, whichever is lower, per eye in one policy year.",
       "page": 8
     },
     {
       "clause_id": "NIA-6.1",
       "title": "Pre-existing diseases",
-      "text": "Synthetic reference: 6.1 Pre-existing diseases. Verify original policy wording before a real-data pilot.",
+      "text": "6. Waiting Period\nThe Company shall not be liable to make any payment under the policy in connection with or in respect of following expenses till the expiry of waiting period mentioned below:\n6.1. Pre-Existing Diseases (Code- Excl01)\na. Expenses related to the treatment of a pre-existing Disease (PED) and its direct complications shall be excluded until the expiry of 36 months of continuous coverage after the date of inception of the first policy with us.\nb. In case of enhancement of sum insured the exclusion shall apply afresh to the extent of sum insured increase.\nc. If the Insured Person is continuously covered without any break as defined under the portability norms of the extant IRDAI (Health Insurance) Regulations then waiting period for the same would be reduced to the extent of prior coverage.\nd. Coverage under the policy after the expiry of 36 months for any pre-existing disease is subject to the same being declared at the time of application and accepted by us.",
       "page": 9
     },
     {
       "clause_id": "NIA-6.2-24",
       "title": "24-month specific waiting period",
-      "text": "Synthetic reference: 6.2(i) 24-month specific waiting period. Verify original policy wording before a real-data pilot.",
+      "text": "6.2. Specific Waiting Period: (Code- Excl02)\na. Expenses related to the treatment of the following listed conditions, surgeries/treatments shall be excluded until the expiry of 24/36 months of continuous coverage, as may be the case after the date of inception of the first policy with the insurer. This exclusion shall not be applicable for claims arising due to an accident.\nb. In case of enhancement of sum insured the exclusion shall apply afresh to the extent of sum insured increase.\nc. If any of the specified disease/procedure falls under the waiting period specified for pre-existing diseases, then the longer of the two waiting periods shall apply.\nd. The waiting period for listed conditions shall apply even if contracted after the policy or declared and accepted without a specific exclusion.\ne. If the Insured Person is continuously covered without any break as defined under the applicable norms on portability stipulated by IRDAI, then waiting period for the same would be reduced to the extent of prior coverage.\n(i) 24 Months waiting period\n1. Benign ENT disorders\n2. Tonsillectomy\n3. Adenoidectomy\n4. Mastoidectomy\n5. Tympanoplasty\n6. Hysterectomy\n7. All internal and external benign tumours, cysts, polyps of any kind, including benign breast lumps\n8. Benign prostate hypertrophy\n9. Cataract and age related eye ailments\n10. Gastric/ Duodenal Ulcer\n11. Gout and Rheumatism\n12. Hernia of all types\n13. Hydrocele\n14. Non Infective Arthritis\n15. Piles, Fissures and Fistula in anus\n16. Pilonidal sinus, Sinusitis and related disorders\n17. Prolapse inter Vertebral Disc and Spinal Diseases unless arising from accident\n18. Calculi in urinary system, Gall Bladder and Bile duct, excluding malignancy.\n19. Varicose Veins and Varicose Ulcers\n20. Internal Congenital Anomalies",
       "page": 10
     },
     {
       "clause_id": "NIA-6.2-36",
       "title": "36-month specific waiting period",
-      "text": "Synthetic reference: 6.2(ii) 36-month specific waiting period. Verify original policy wording before a real-data pilot.",
+      "text": "6.2. Specific Waiting Period: (Code- Excl02)\na. Expenses related to the treatment of the following listed conditions, surgeries/treatments shall be excluded until the expiry of 24/36 months of continuous coverage, as may be the case after the date of inception of the first policy with the insurer. This exclusion shall not be applicable for claims arising due to an accident.\nb. In case of enhancement of sum insured the exclusion shall apply afresh to the extent of sum insured increase.\nc. If any of the specified disease/procedure falls under the waiting period specified for pre-existing diseases, then the longer of the two waiting periods shall apply.\nd. The waiting period for listed conditions shall apply even if contracted after the policy or declared and accepted without a specific exclusion.\ne. If the Insured Person is continuously covered without any break as defined under the applicable norms on portability stipulated by IRDAI, then waiting period for the same would be reduced to the extent of prior coverage.\n(ii) 36 Months waiting period\n1. Treatment for joint replacement unless arising from accident\n2. Age-related Osteoarthritis & Osteoporosis",
       "page": 10
     },
     {
       "clause_id": "NIA-6.3",
       "title": "First thirty days waiting period",
-      "text": "Synthetic reference: 6.3 First thirty days waiting period. Verify original policy wording before a real-data pilot.",
+      "text": "6.3. First Thirty Days Waiting Period (Code- Excl03)\na. Expenses related to the treatment of any illness within 30 days from the first policy commencement date shall be excluded except claims arising due to an accident, provided the same are covered.\nb. This exclusion shall not, however, apply if the Insured Person has Continuous Coverage for more than twelve months.\nc. The within referred waiting period is made applicable to the enhanced sum insured in the event of granting higher sum insured subsequently.",
       "page": 10
     },
     {
       "clause_id": "NIA-7.12",
       "title": "Refractive error exclusion",
-      "text": "Synthetic reference: 7.12 Refractive error exclusion. Verify original policy wording before a real-data pilot.",
+      "text": "7. EXCLUSIONS\nThe Company shall not be liable to make any payment under the policy, in respect of any expenses incurred in connection with or in respect of:\n7.12 Refractive Error:(Code- Excl15)\nExpenses related to the treatment for correction of eye sight due to refractive error less than 7.5 dioptres.",
       "page": 12
     },
     {
       "clause_id": "NIA-9.5",
       "title": "Co-payment",
-      "text": "Synthetic reference: 9.5 Co-payment. Verify original policy wording before a real-data pilot.",
+      "text": "9.5 Co-payment\nEach and every claim under the Policy shall be subject to a Co-Payment of 5% applicable to claim amount admissible and payable as per the terms and conditions of the Policy. The amount payable shall be after deduction of the Co-Payment.",
       "page": 15
     }
   ],

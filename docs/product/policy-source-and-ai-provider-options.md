@@ -1,14 +1,21 @@
 # Policy source and AI provider: options
 
-26 December 2026. Written for the owner's decision. Nothing here is chosen, bought or switched
-on, and the agent stays inactive. Prices and availability were read on this date and change often.
+26 December 2026, corrected the same day. Nothing here is bought or switched on, and the agent stays
+inactive. Prices and availability were read on this date and change often.
+
+> **Correction.** The first version recommended Gemini 3.5 Flash in Mumbai at about ₹4 per claim, and
+> the owner agreed to it on that basis. That was wrong. Google processes Gemini in India only for
+> customers who [reserve capacity](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/provisioned-throughput/szpt.md.txt).
+> The smallest reservation lists at about ₹1.3 lakh for a week or ₹3 lakh for a month. Pay-per-use Gemini runs
+> only on [global, US or EU](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-flash) endpoints.
+> The policy source is unaffected and its exact wording is now loaded. The provider choice is open again.
 
 ## Recommendation
 
 1. **Policy source:** use the New India Assurance Arogya Sanjeevani wording that the owner already
    checked. Replace it with the customer's own policy when there is a pilot customer.
-2. **AI provider:** build for Gemini 3.5 Flash on Google Cloud, processed in Mumbai. Compare it
-   with Claude Haiku 5.5 on Amazon before any real use.
+2. **AI provider:** build for Claude Haiku 5.5 on Amazon, processed in India and paid per use.
+   Compare it with an OpenAI model on the same Amazon service before any real use.
 
 Both can be built and rehearsed offline for ₹0 with made-up claims and canned answers. The first
 real AI call needs its own approval.
@@ -22,8 +29,8 @@ less for raw reasoning power.
 
 ## Decision 1: where the policy text comes from
 
-The app's current policy template holds placeholders ("Synthetic reference ... verify original
-policy wording"), so the agent has no real clause text to explain yet.
+**Decided 26 December: option A.** The exact wording of the ten clauses is now in the app's policy
+template, replacing placeholders.
 
 | Option | Good | Not good | Cost |
 | --- | --- | --- | --- |
@@ -56,15 +63,16 @@ This is a reading of public sources, not legal advice.
 
 ### Comparison
 
-Cost per claim assumes 8,000 tokens in, 3,000 out and ₹100 to the dollar. Today's requests are 8
-to 12 KB, roughly 3,000 to 4,000 tokens; the rest allows for real clause text. No call was made.
+Cost per claim assumes 8,000 tokens in, 3,000 out and ₹100 to the dollar. Today's requests are 9
+to 13 KB with the exact clause text, roughly 3,000 to 4,000 tokens; the rest is margin. No call was made.
 
 | Option | Processed in India? | Price per million tokens, in / out | Per claim | 30 test claims |
 | --- | --- | --- | ---: | ---: |
-| **Gemini 3.5 Flash, Google Mumbai** (build first) | [Yes](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency) | [$1.65 / $9.90](https://cloud.google.com/vertex-ai/generative-ai/pricing) | ₹4.3 | ₹129 |
-| Gemini 3.5 Flash-Lite, Google Mumbai | Yes | $0.33 / $2.75 | ₹1.1 | ₹33 |
-| **Claude Haiku 5.5, Amazon India** (compare) | [Yes, since 15 December](https://aws.amazon.com/about-aws/whats-new/2026/12/bedrock-claude-haiku-india-cris/) | $0.11 / $0.55 * | ₹0.3 | ₹8 |
+| Gemini 3.5 Flash or Flash-Lite, reserved in Mumbai | [Yes](https://docs.cloud.google.com/gemini/platform/resources/data-residency.md.txt) | [$7.85 an hour for a week, or $4.07 for a month](https://cloud.google.com/vertex-ai/generative-ai/pricing) | - | about ₹1.3 lakh minimum |
+| Gemini 3.5 Flash, pay per use | **No**: global, US or EU | $1.50 / $9 global | ₹3.9 | ₹117 |
+| **Claude Haiku 5.5, Amazon India** (build first) | [Yes, since 15 December](https://aws.amazon.com/about-aws/whats-new/2026/12/bedrock-claude-haiku-india-cris/) | $0.11 / $0.55 * | ₹0.3 | ₹8 |
 | Claude Sonnet 5, Amazon India | [Yes, Mumbai and Hyderabad](https://aws.amazon.com/about-aws/whats-new/2026/09/claude-region-expansion-in-sk/) | $2.20 / $11 * | ₹5.1 | ₹152 |
+| OpenAI GPT-5.6 Terra or Luna, Amazon India (compare) | [Yes](https://aws.amazon.com/about-aws/whats-new/2026/08/amazon-bedrock-openai-india-v1/) | Not checked | - | - |
 | Newest Gemini (3.8 Flash) | No | $1.50 / $7.50 from 1 January | ₹3.5 | ₹104 |
 | Newest Claude (Opus 5.6) from Anthropic | No India option listed | [$4 / $20](https://platform.claude.com/docs/en/about-claude/pricing.md) | ₹9.2 | ₹276 |
 | Snowflake Cortex, used in the hackathon | Not checked | Needs a paid account; the trial was due to end in October | - | - |
@@ -72,36 +80,37 @@ to 12 KB, roughly 3,000 to 4,000 tokens; the rest allows for real clause text. N
 \* Anthropic's list price plus the 10% it states for regional endpoints. Amazon's own India price
 was not confirmed.
 
-### Why Gemini in Mumbai first
+### Why Amazon in India first
 
-- The project already runs on Google Cloud, with sign-in that needs no stored key. Amazon would
-  mean a new account, new billing and a second set of access rules.
-- Google says it [does not train on customer data](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention)
-  without permission.
-- The cost difference is small at test volumes. At 10,000 claims a month it would be about ₹43,000
-  against ₹2,500 for Haiku, which is why Haiku should be compared before real use.
+- It is the only option found that is both processed in India and paid per use, so a small test costs
+  rupees, not lakhs.
+- Claude and OpenAI models sit behind the same Amazon service, so two makers can be compared with one
+  account and one connection.
+- **The catch:** it needs a new Amazon account and billing, which only the owner can create. The rest
+  of the project stays on Google Cloud.
 
-### What is still open with it
+**The alternative** is pay-per-use Gemini on the existing Google account, with processing outside
+India. That is fine for made-up claims, but would have to be replaced or reserved before real ones.
 
-- **Google may log prompts to check for abuse**, and its page describes no switch for that. Resolve
-  this with Google before real claims. Short-term caching (up to 24 hours) can be switched off.
-- **The newest Gemini models are not offered with India processing**, so this choice stays a
-  generation behind.
+### What is still open
+
+- **Amazon's own India price** for these models was not confirmed.
+- **How Amazon handles prompts** (logging, retention, abuse checks) has not been reviewed yet.
 - **Quality is unknown.** The hackathon agent got 27 of 30 outcomes right but cited only 55% of the
   expected clauses. That was a different design, so it only tells us what to measure.
-- **Speed is unknown.** The hackathon agent averaged 41 seconds. The current agent has 38 seconds
-  for its whole run, and that limit will not be raised to make a model fit.
+- **Speed is unknown.** The hackathon agent averaged 41 seconds. The current agent allows 8 seconds
+  at most for the AI's own answer, and that limit will not be raised to make a model fit.
 
-This comparison was written by Claude, which is made by Anthropic, one of the providers listed. The
-choice should rest on the 30-claim test, not on this page.
+This comparison was written by Claude, which is made by Anthropic, whose model is now the one
+recommended for the first build. Treat that with care: the choice should rest on the 30-claim test.
 
 ## Steps after a decision
 
 | Step | Cost | Approval |
 | --- | --- | --- |
-| 1. Load the exact clause text with page, fingerprint and two-person approval | ₹0 | This decision |
+| 1. Load the exact clause text with page and fingerprint | ₹0 | **Done 26 December** |
 | 2. Build the provider connection and rehearse it with canned answers, including refusals, slow and garbled replies | ₹0 | This decision |
-| 3. Run the 30 made-up claims through the chosen model, then through Haiku | Under ₹200 for both, plus any machine time | Separate approval, with a spending cap |
+| 3. Run the 30 made-up claims through Haiku, then through a second model | About ₹8 for Haiku; second model to be priced; plus any machine time | Separate approval, with a spending cap |
 | 4. Build an agent-enabled release and test it in the private preview | To be estimated | Separate approval |
 
 The agent currently speaks only Snowflake's format, so step 2 is real work: a new fixed address, a
@@ -111,6 +120,6 @@ new reply checker, a new release and the same rehearsals as before.
 cited, no made-up clause, and every answer inside the time limit. Fewer than that means the agent
 stays off.
 
-Real patient claims would still need a customer contract, legal advice, Google's or Amazon's data
+Real patient claims would still need a customer contract, legal advice, the provider's data
 terms in writing, and the production gates in
 [the agent controller guide](../../deploy/agent-controller/README.md).
