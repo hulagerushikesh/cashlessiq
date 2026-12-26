@@ -1360,3 +1360,39 @@ In the rehearsal the cloud commands, the gradual scope change and Google were st
 builder is `scripts/prepare_agent_failure_bundle.py` and the offline check is
 `scripts/check_agent_failure_bundle.py`. Running the package needs a fresh owner approval. The
 agent stays inactive.
+
+### Live failure probe result, 26 December 2026: passed
+
+The package ran once with the owner's approval and is spent. Both phases passed on the real
+machines, against the real Google service, with the installed `fast-start-fix` release and its
+limits unchanged. No attempt was enrolled, no provider was called and only synthetic records
+were present.
+
+| Case | Live result |
+| --- | --- |
+| Ordinary issue, the control | Accepted in 488 ms; second use refused |
+| Capsule for another request | Refused before any login |
+| Two valid logins on each other's channel | Refused after the first login, no token request |
+| Wrong password on the second login | Refused by the database, no token request |
+| Declared expiry differs from the database | Refused after the first login, no token request |
+| Rejected delegation token | Google 401, refused |
+| No authority over the account | Google 403, refused |
+| Completed after the two-second limit | Google 200, still refused by the issuer |
+| Missing outside record | Google 403, client fenced |
+| Wrong generation, wrong metageneration | Google 412 for each, client fenced |
+| Login that lasts too long, already expired, nearly expired | All refused, no token request |
+
+The first history step confirmed that the fifth attempt, rebuilt from receipts, equals the real
+database. The outside record was read back unchanged after the run.
+
+The machines ran for 288 and 403 seconds and are off. The port rule is closed, both access
+policies match their originals and the temporary account is disabled. The usual estimate for a
+session of this size is under 3 rupees; actual billing was not read.
+
+**What this does not prove.** It is one run. Google answers a missing object with 403 here, so
+404 is only rehearsed. The late case adds its delay before a real request; it is not a naturally
+slow Google. Malformed or expired Google replies, and the removal of an existing permission,
+remain unobserved live. No real policy source, AI provider or patient data was involved.
+
+The agent stays inactive. The production gates in `deploy/agent-controller/README.md` still
+apply.

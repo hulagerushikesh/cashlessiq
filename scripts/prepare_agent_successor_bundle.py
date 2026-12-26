@@ -44,6 +44,7 @@ SESSION_RECEIPTS = (
     "20261225-successor-preparation",
     "20261225-successor-evidence-r2",
     "20261225-successor-preparation-r2",
+    "20261225-failure-preparation",
 )
 # Temporary account and IAM condition names. A finished session keeps its disabled
 # account, so every session needs names of its own.
