@@ -140,8 +140,8 @@ optional prompt logging off. Its written terms still need review before real cla
 | 4. Build an agent-enabled release and test it in the private preview | To be estimated | Separate approval |
 
 Step 2 covers the request, the address, the reply checker and the one-attempt safety record. The installed
-release does not contain it yet. Before step 3, the owner creates the Amazon account, and a small separate
-test program is needed to run the 30 claims under a spending cap.
+release does not contain it yet. The [test program for step 3](claim-trial.md) is also built, with a spending
+cap. It has only been rehearsed. A paid run needs the owner's Amazon account and separate approval.
 
 **Pass mark proposed for step 3:** all 30 amounts and outcomes copied exactly, every expected clause
 cited, no made-up clause, and every answer inside the time limit. Fewer than that means the agent

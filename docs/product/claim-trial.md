@@ -1,0 +1,69 @@
+# The 30-claim AI test
+
+Written 27 December 2026. **The paid run has not happened.** It needs the owner's Amazon account and a
+separate approval. Prices and Amazon's rules were read on this date; check them again on the day.
+
+## What it does
+
+The program sends each of the 30 made-up claims to Claude Haiku 5.5 on Amazon in India, once. It uses
+the product's own request, connection and answer checks. No real patient data is involved.
+
+**It passes only if all 30 answers:** copy every amount and the outcome exactly, cite every expected
+clause, invent none, and arrive within 8 seconds. Anything less means the agent stays off.
+
+## What it can cost
+
+| | Amount, before tax |
+| --- | ---: |
+| Largest possible cost for all 30 claims | ₹10.71 |
+| Default spending cap | ₹15 |
+| Highest cap the program accepts | ₹50 |
+
+These use ₹100 to the dollar and Amazon's [Mumbai price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/ap-south-1/index.json).
+Before each claim the program sets aside the most that claim could cost, and stops if it does not fit.
+If a call fails, it counts the full amount. The cap covers this one run only. It is our own count, not Amazon's
+bill.
+
+It never repeats a claim. It stops if the first call fails outright, or if three calls in a row give no
+usable reply.
+
+## Rehearse it, free
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py
+```
+
+This uses correct canned answers and contacts nobody. A pass here says nothing about the real model.
+
+## Before the paid run (owner only)
+
+1. Create an Amazon Web Services account with a payment method. Amazon's
+   [free plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) leaves out some
+   marketplace offers, so it may not include this model.
+2. In the Amazon Bedrock console, choose the **Mumbai** region and try Claude Haiku 5.5 once with a harmless
+   sentence. The first use sets up access and can take
+   [up to 15 minutes](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html). This costs a tiny
+   amount outside the program's cap.
+3. Still in Mumbai, create a **short-term** key under
+   [API keys](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-generate.html). It expires within
+   12 hours. Never put it in chat or in a file.
+
+## The paid run (needs approval first)
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --live
+```
+
+It shows the largest cost, asks for a typed confirmation, and then asks for the key. The key stays
+hidden, is kept in memory only and is never saved.
+
+## Reading the result
+
+Each run gets its own private folder under `output/claim-trial/`, which is never uploaded. The file holds
+every reply, its time, its reported size and a plain reason for each failure.
+
+**Read the explanations yourself.** The checks cover figures, the outcome and citations. They do not
+check the sentences, so an explanation could still state something wrong.
+
+A pass covers one run on made-up claims from one policy. It does not show that the agent is ready for real
+patients, or that a second run would give the same result.

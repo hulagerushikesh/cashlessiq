@@ -1,0 +1,197 @@
+"""The paid claim test, rehearsed entirely with canned replies and dummy keys."""
+
+import importlib.util
+import json
+import stat
+from pathlib import Path
+
+import pytest
+
+from ciq_api import agent_https_transport as transport
+from ciq_api.agent_contracts import canonical_json
+
+SCRIPT = Path(__file__).resolve().parents[3] / "scripts/claim_trial.py"
+KEY = "DUMMY-private-key"
+
+
+@pytest.fixture(scope="module")
+def trial():
+    spec = importlib.util.spec_from_file_location("claim_trial", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def claims(trial):
+    return trial.prepare_claims()
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("no real connection in tests")
+    monkeypatch.setattr(transport, "HTTPSConnection", forbidden)
+
+
+def altered(trial, change):
+    """A canned exchange whose reply is edited: change(envelope, answer)."""
+    def exchange(request, snapshot, operation):
+        envelope = json.loads(trial.rehearsal_exchange(request, snapshot, operation)[0])
+        answer = json.loads(envelope["content"][0]["text"])
+        change(envelope, answer)
+        if envelope["content"]:
+            envelope["content"][0]["text"] = canonical_json(answer)
+        return canonical_json(envelope).encode(), 200
+    return exchange
+
+
+def run(trial, claims, exchange, cap=15, **options):
+    saved = []
+    report = trial.run(claims, exchange, cap, lambda r: saved.append(json.loads(json.dumps(r))),
+                       **options)
+    assert saved[-1] == report
+    return report, saved
+
+
+def test_all_thirty_correct_answers_pass_and_cost_is_the_reported_use(trial, claims):
+    report, saved = run(trial, claims, trial.rehearsal_exchange)
+    assert report["verdict"] == "PASS" and report["passed"] == len(claims) == 30
+    used = sum(trial.cost(i["input_tokens"], i["output_tokens"]) for i in report["results"])
+    assert report["spent_at_most_inr"] == round(trial.rupees(used), 4)
+    # The first save happens before the first call, already counting its full cost.
+    assert saved[0]["results"][0]["problem"] == "started, no result saved"
+    assert saved[0]["spent_at_most_inr"] > saved[1]["spent_at_most_inr"] > 0
+
+
+def test_worst_case_for_all_claims_fits_the_default_cap(trial, claims):
+    worst = sum(trial.cost(len(c[4].body_json.encode()) + trial.FRAMING_TOKENS,
+                           trial.CONFIG.tokens) for c in claims)
+    assert trial.rupees(worst) <= trial.DEFAULT_CAP_INR
+
+
+def test_cap_stops_before_a_call_that_might_not_fit(trial, claims):
+    calls = []
+
+    def exchange(request, *_args):
+        calls.append(request)
+        return b"garbled", 200  # No cost report, so the largest cost stays counted.
+
+    report, _ = run(trial, claims, exchange, cap=1)
+    assert 0 < len(calls) < 30 and len(calls) == len(report["results"])
+    assert report["spent_at_most_inr"] <= 1 and "cap" in report["stopped"]
+    assert report["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda e, a: a.update(claimed_inr=1), "changed an amount or line"),
+    (lambda e, a: a.update(outcome="DENY"), "changed the outcome"),
+    (lambda e, a: a["citations"].append({"kind": "clause", "source_id": "MADE-UP",
+                                         "source_digest": "0" * 64}),
+     "cited a wrong or made-up clause"),
+    (lambda e, a: a["citations"].pop(), "missed a clause"),
+    (lambda e, a: a["binding"].update(input_digest="0" * 64),
+     "miscopied an ID, fingerprint or other field"),
+    (lambda e, a: a.pop("lines"), "answer was not the required JSON"),
+    (lambda e, a: e.update(stop_reason="refusal", content=[]), "model declined"),
+    (lambda e, a: e.update(stop_reason="max_tokens"), "answer was cut off"),
+    (lambda e, a: e.update(model="claude-haiku-4-5"), "reply was not in the expected format"),
+])
+def test_each_wrong_answer_fails_with_a_plain_reason(trial, claims, change, reason):
+    report, _ = run(trial, claims[:1], altered(trial, change))
+    assert report["verdict"] == "FAIL" and report["passed"] == 0
+    assert report["results"][0]["problem"] == reason
+
+
+def test_one_failure_out_of_thirty_fails_the_whole_test(trial, claims):
+    def exchange(request, snapshot, operation):
+        if snapshot is claims[4][1]:
+            return altered(trial, lambda e, a: a.update(payable_inr=1))(
+                request, snapshot, operation)
+        return trial.rehearsal_exchange(request, snapshot, operation)
+
+    report, _ = run(trial, claims, exchange)
+    assert report["passed"] == 29 and report["verdict"] == "FAIL" and not report["stopped"]
+
+
+def test_correct_but_late_answer_fails(trial, claims):
+    ticks = iter((0.0, 8.5))
+    report, _ = run(trial, claims[:1], trial.rehearsal_exchange, clock=lambda: next(ticks))
+    assert report["results"][0]["problem"] == "slower than the time limit"
+    assert report["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize("status,seconds,calls,reason", [
+    (403, 0.1, 1, "Amazon answered with error 403"), (None, 0.1, 1, "no complete reply"),
+    (None, 8.0, 3, "slower than the time limit"),
+])
+def test_dead_connection_stops_early_and_keeps_the_largest_cost(
+    trial, claims, status, seconds, calls, reason,
+):
+    clock = iter([value for n in range(30) for value in (n * 10.0, n * 10.0 + seconds)])
+    report, _ = run(trial, claims, lambda *_: (None, status), clock=lambda: next(clock))
+    assert len(report["results"]) == calls and report["stopped"]
+    assert report["results"][0]["problem"] == reason and report["spent_at_most_inr"] > 0
+
+
+def test_live_run_needs_the_exact_confirmation_before_asking_for_a_key(trial, tmp_path, capsys):
+    for typed in ("", "yes", "run 30 claims"):
+        assert trial.main(["--live"], ask=lambda _, typed=typed: typed, folder=tmp_path,
+                          ask_secret=lambda _: pytest.fail("key must not be requested")) == 2
+    assert trial.main(["--live"], ask=lambda _: trial.CONFIRMATION, folder=tmp_path,
+                      ask_secret=lambda _: "two words") == 2
+    assert "Nothing was sent" in capsys.readouterr().out and not list(tmp_path.iterdir())
+    for cap in ("0", "51"):
+        with pytest.raises(SystemExit):
+            trial.main(["--cap-inr", cap], folder=tmp_path)
+
+
+def test_live_run_uses_the_product_connection_and_never_saves_the_key(
+    trial, tmp_path, monkeypatch, capsys,
+):
+    class Response:
+        status = 403
+
+        def close(self):
+            pass
+
+    class Connection:
+        sock = None
+
+        def __init__(self, host, **_kwargs):
+            assert host == "bedrock-runtime.ap-south-1.amazonaws.com"
+            seen.append(self)
+
+        def set_debuglevel(self, _level):
+            pass
+
+        def connect(self):
+            self.sock = type("Sock", (), {"settimeout": lambda *_: None})()
+
+        def request(self, method, path, body, headers):
+            assert (method, path) == ("POST", transport.BEDROCK_INDIA_ENDPOINT)
+            assert headers["Authorization"] == "Bearer " + KEY and body
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            pass
+
+    seen = []
+    monkeypatch.setattr(transport, "HTTPSConnection", Connection)
+    assert trial.main(["--live"], ask=lambda _: trial.CONFIRMATION, folder=tmp_path,
+                      ask_secret=lambda _: KEY) == 1
+    assert len(seen) == 1  # One refused call, no retry and no second claim.
+    [path] = tmp_path.glob("*-live/results.json")
+    assert KEY not in path.read_text() and KEY not in capsys.readouterr().out
+    assert json.loads(path.read_text())["results"][0]["http_status"] == 403
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+
+def test_rehearsal_says_plainly_that_it_is_not_a_result(trial, tmp_path, capsys):
+    assert trial.main([], folder=tmp_path) == 0
+    assert "REHEARSAL: canned answers, Amazon was not contacted" in capsys.readouterr().out
+    [path] = tmp_path.glob("*-rehearsal/results.json")
+    assert json.loads(path.read_text())["live"] is False
