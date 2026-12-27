@@ -11,6 +11,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from ciq_api.agent_bedrock_response import parse_bedrock_message
 from ciq_api.agent_contracts import (
     AgentCandidate,
     AgentContext,
@@ -20,6 +21,7 @@ from ciq_api.agent_contracts import (
     ImmutableContract,
     validate_candidate,
 )
+from ciq_api.agent_one_shot import BEDROCK_INDIA_PROFILE, CORTEX_PROFILE
 from ciq_api.agent_provider_response import _parse_response
 from ciq_api.agent_single_call_journal import ReportedTokenUsage
 from ciq_api.agent_snapshot_tools import select_captured_snapshot
@@ -38,23 +40,43 @@ class SingleCallFinal(ImmutableContract):
     candidate: AgentCandidate = Field(repr=False)
 
 
-def inspect_single_call_response(raw: bytes) -> SingleCallObservation:
+def _envelope(raw, profile):
+    """Return (run ID, reported usage, final texts); texts is None if not a final answer."""
+    unknown = ReportedTokenUsage(input_tokens=None, output_tokens=None)
+    if profile == BEDROCK_INDIA_PROFILE:
+        message = parse_bedrock_message(raw)
+        return message.id, ReportedTokenUsage(
+            input_tokens=message.usage.input_tokens, output_tokens=message.usage.output_tokens,
+        ), message.final_texts()
+    if profile != CORTEX_PROFILE:
+        raise ValueError(ERROR)
+    _, response = _parse_response(raw)
+    # Never resolve a tool, including a tool mixed with a valid final text.
+    texts = None if any(content.type == "tool_use" for content in response.content) else [
+        content.text for content in response.content if content.type == "text"
+    ]
+    return response.metadata.run_id, unknown, texts
+
+
+def inspect_single_call_response(
+    raw: bytes, *, profile: str = CORTEX_PROFILE,
+) -> SingleCallObservation:
     """Observe a strict completed aggregate, before judging its clinical text.
 
     Malformed/failed envelopes have no trusted accounting projection. A valid
     envelope with an invalid clinical answer can still be recorded as observed.
-    No reviewed mapping exists for the provider's variable usage objects: both
-    counts remain UNKNOWN, including reports that contain numeric zero. Do not
-    infer free work or billed cost from those unverified fields.
+    No reviewed mapping exists for Cortex's variable usage objects: both counts
+    remain UNKNOWN, including reports that contain numeric zero. Amazon's two
+    documented counts are retained as reported. Neither is a billed cost.
+    A refusal or cut-off answer is still observed, because it may be charged.
     """
     try:
-        _, response = _parse_response(raw)
-        run_id = response.metadata.run_id
+        run_id, usage, _ = _envelope(raw, profile)
         if not all(32 <= ord(char) <= 126 for char in run_id):
             raise ValueError(ERROR)
         return SingleCallObservation(
             response_sha256=hashlib.sha256(raw).hexdigest(), provider_run_id=run_id,
-            reported_usage=ReportedTokenUsage(input_tokens=None, output_tokens=None),
+            reported_usage=usage,
         )
     except Exception:
         raise AgentContractError(ERROR) from None
@@ -62,6 +84,7 @@ def inspect_single_call_response(raw: bytes) -> SingleCallObservation:
 
 def decode_single_call_final(
     snapshot: AgentInput, current: AgentContext, operation_id: UUID, raw: bytes,
+    *, profile: str = CORTEX_PROFILE,
 ) -> SingleCallFinal:
     """Final-only candidate from caller-associated bytes; no continuation or I/O.
 
@@ -73,13 +96,9 @@ def decode_single_call_final(
         snapshot = select_captured_snapshot(snapshot, current)
         if type(operation_id) is not UUID:
             raise ValueError(ERROR)
-        observation = inspect_single_call_response(raw)
-        _, response = _parse_response(raw)
-        # Never resolve a tool, including a tool mixed with a valid final text.
-        if any(content.type == "tool_use" for content in response.content):
-            raise ValueError(ERROR)
-        texts = [content.text for content in response.content if content.type == "text"]
-        if len(texts) != 1:
+        observation = inspect_single_call_response(raw, profile=profile)
+        _, _, texts = _envelope(raw, profile)
+        if texts is None or len(texts) != 1:
             raise ValueError(ERROR)
         candidate = validate_candidate(snapshot, current, operation_id, texts[0].encode("utf-8"))
         return SingleCallFinal(observation=observation, candidate=candidate)

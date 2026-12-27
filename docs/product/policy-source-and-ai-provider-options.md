@@ -1,6 +1,6 @@
 # Policy source and AI provider: options
 
-26 December 2026, corrected the same day. Nothing here is bought or switched on, and the agent stays
+26 December 2026, corrected the same day and updated on 27 December. Nothing here is bought or switched on, and the agent stays
 inactive. Prices and availability were read on this date and change often.
 
 > **Correction.** The first version recommended Gemini 3.5 Flash in Mumbai at about ₹4 per claim, and
@@ -8,7 +8,10 @@ inactive. Prices and availability were read on this date and change often.
 > customers who [reserve capacity](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/provisioned-throughput/szpt.md.txt).
 > The smallest reservation lists at about ₹1.3 lakh for a week or ₹3 lakh for a month. Pay-per-use Gemini runs
 > only on [global, US or EU](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-flash) endpoints.
-> The policy source is unaffected and its exact wording is now loaded. The provider choice is open again.
+> The policy source is unaffected and its exact wording is now loaded.
+
+> **Update, 27 December.** The owner chose Claude Haiku 5.5 on Amazon in India. The connection is built
+> and rehearsed offline with canned answers. It has never contacted Amazon, and the agent stays off.
 
 ## Recommendation
 
@@ -61,6 +64,8 @@ before each release, and stop if it has changed.
 Processing in India avoids the open question, so it is treated as a requirement for real claims.
 This is a reading of public sources, not legal advice.
 
+**Decided 27 December: Claude Haiku 5.5 on Amazon, processed in India.**
+
 ### Comparison
 
 Cost per claim assumes 8,000 tokens in, 3,000 out and ₹100 to the dollar. Today's requests are 9
@@ -70,7 +75,7 @@ to 13 KB with the exact clause text, roughly 3,000 to 4,000 tokens; the rest is 
 | --- | --- | --- | ---: | ---: |
 | Gemini 3.5 Flash or Flash-Lite, reserved in Mumbai | [Yes](https://docs.cloud.google.com/gemini/platform/resources/data-residency.md.txt) | [$7.85 an hour for a week, or $4.07 for a month](https://cloud.google.com/vertex-ai/generative-ai/pricing) | - | about ₹1.3 lakh minimum |
 | Gemini 3.5 Flash, pay per use | **No**: global, US or EU | $1.50 / $9 global | ₹3.9 | ₹117 |
-| **Claude Haiku 5.5, Amazon India** (build first) | [Yes, since 15 December](https://aws.amazon.com/about-aws/whats-new/2026/12/bedrock-claude-haiku-india-cris/) | $0.11 / $0.55 * | ₹0.3 | ₹8 |
+| **Claude Haiku 5.5, Amazon India** (build first) | [Yes, since 15 December](https://aws.amazon.com/about-aws/whats-new/2026/12/bedrock-claude-haiku-india-cris/) | [$0.11 / $0.55](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/ap-south-1/index.json) | ₹0.3 | ₹8 |
 | Claude Sonnet 5, Amazon India | [Yes, Mumbai and Hyderabad](https://aws.amazon.com/about-aws/whats-new/2026/09/claude-region-expansion-in-sk/) | $2.20 / $11 * | ₹5.1 | ₹152 |
 | OpenAI GPT-5.6 Terra or Luna, Amazon India (compare) | [Yes](https://aws.amazon.com/about-aws/whats-new/2026/08/amazon-bedrock-openai-india-v1/) | Not checked | - | - |
 | Newest Gemini (3.8 Flash) | No | $1.50 / $7.50 from 1 January | ₹3.5 | ₹104 |
@@ -78,7 +83,8 @@ to 13 KB with the exact clause text, roughly 3,000 to 4,000 tokens; the rest is 
 | Snowflake Cortex, used in the hackathon | Not checked | Needs a paid account; the trial was due to end in October | - | - |
 
 \* Anthropic's list price plus the 10% it states for regional endpoints. Amazon's own India price
-was not confirmed.
+was not confirmed for Sonnet 5. The Haiku 5.5 price is from Amazon's own Mumbai price list, read on
+27 December. Taxes are extra.
 
 ### Why Amazon in India first
 
@@ -94,8 +100,9 @@ India. That is fine for made-up claims, but would have to be replaced or reserve
 
 ### What is still open
 
-- **Amazon's own India price** for these models was not confirmed.
-- **How Amazon handles prompts** (logging, retention, abuse checks) has not been reviewed yet.
+- **Amazon's own India price** is confirmed for Haiku 5.5 only.
+- **Which kind of access key to use.** Amazon advises short-lived keys. A long-lived one is simpler for a
+  single test but must be deleted straight after it.
 - **Quality is unknown.** The hackathon agent got 27 of 30 outcomes right but cited only 55% of the
   expected clauses. That was a different design, so it only tells us what to measure.
 - **Speed is unknown.** The hackathon agent averaged 41 seconds. The current agent allows 8 seconds
@@ -104,17 +111,37 @@ India. That is fine for made-up claims, but would have to be replaced or reserve
 This comparison was written by Claude, which is made by Anthropic, whose model is now the one
 recommended for the first build. Treat that with care: the choice should rest on the 30-claim test.
 
+### What the Amazon connection does
+
+- **It stays in India.** It accepts one address, Amazon's Mumbai endpoint, and one model name, the India
+  version of Haiku 5.5. Amazon's [model page](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html)
+  lists only Mumbai and Hyderabad as places that version can run. The worldwide version is refused.
+- **It asks once.** There is no retry, no redirect and no switch to another model.
+- **It refuses anything unexpected:** a declined, cut-off, slow or garbled reply, a different model, a
+  changed amount, or a missing or made-up clause. A declined or cut-off reply is still recorded with its
+  size, because it may be charged.
+- **It checks the answer format itself.** Amazon can enforce a format, but
+  [preparing a new one can take about 90 seconds](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html),
+  far beyond the 8-second limit.
+
+**What Amazon keeps.** Its [abuse-detection page](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html)
+names the models whose prompts it stores for up to 30 days, and Haiku 5.5 is not among them. Amazon also has a
+["none" setting](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) that blocks retention,
+with a legal exception for child-abuse material. Use that setting from the first call, and leave Amazon's
+optional prompt logging off. Its written terms still need review before real claims.
+
 ## Steps after a decision
 
 | Step | Cost | Approval |
 | --- | --- | --- |
 | 1. Load the exact clause text with page and fingerprint | ₹0 | **Done 26 December** |
-| 2. Build the provider connection and rehearse it with canned answers, including refusals, slow and garbled replies | ₹0 | This decision |
+| 2. Build the provider connection and rehearse it with canned answers, including refusals, slow and garbled replies | ₹0 | **Done 27 December** |
 | 3. Run the 30 made-up claims through Haiku, then through a second model | About ₹8 for Haiku; second model to be priced; plus any machine time | Separate approval, with a spending cap |
 | 4. Build an agent-enabled release and test it in the private preview | To be estimated | Separate approval |
 
-The agent currently speaks only Snowflake's format, so step 2 is real work: a new fixed address, a
-new reply checker, a new release and the same rehearsals as before.
+Step 2 covers the request, the address, the reply checker and the one-attempt safety record. The installed
+release does not contain it yet. Before step 3, the owner creates the Amazon account, and a small separate
+test program is needed to run the 30 claims under a spending cap.
 
 **Pass mark proposed for step 3:** all 30 amounts and outcomes copied exactly, every expected clause
 cited, no made-up clause, and every answer inside the time limit. Fewer than that means the agent

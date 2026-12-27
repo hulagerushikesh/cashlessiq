@@ -15,7 +15,11 @@ from time import monotonic
 
 from ciq_api.agent_contracts import AgentContext, AgentContractError, AgentInput
 from ciq_api.agent_https_process import MAX_PROCESS_SECONDS
-from ciq_api.agent_one_shot import CapturedOneShotConfig, prepare_captured_one_shot
+from ciq_api.agent_one_shot import (
+    CapturedOneShotConfig,
+    prepare_captured_one_shot,
+    profile_matches_host,
+)
 from ciq_api.agent_provider_peer import ReviewedProviderPeerClient
 from ciq_api.agent_single_call_journal import ReviewedCallPin
 from ciq_api.agent_single_call_peer import IPC_SECONDS, SingleCallReceiptClient
@@ -67,6 +71,7 @@ class PreparedSingleCallCustody:
             pin = ReviewedCallPin.model_validate(pin.model_dump(mode="python", warnings=False))
             snapshot = select_captured_snapshot(snapshot, current)
             request = prepare_captured_one_shot(snapshot, current, pin.operation_id, config)
+            _require(profile_matches_host(request.profile, pin.hostname))
             _require(config.seconds == pin.provider_seconds and config.tokens == pin.max_tokens)
             _require(request.binding == snapshot.binding
                      and fingerprint(snapshot.binding.model_dump(mode="json")) == pin.binding_sha256
@@ -82,6 +87,7 @@ class PreparedSingleCallCustody:
             self._snapshot, self._pin = snapshot, pin
             self._receipt, self._provider = receipt, provider
             self._pending, self._reply = body, None
+            self._profile = request.profile
             self._lock = Lock()
             self._end, self._last_wall = None, None
         except Exception:
@@ -127,7 +133,7 @@ class PreparedSingleCallCustody:
             _require(budget > self._pin.provider_seconds + 2)
             raw = self._provider.exchange(body, timeout=budget)
             self._remaining()
-            observation = inspect_single_call_response(raw)
+            observation = inspect_single_call_response(raw, profile=self._profile)
             self._remaining()
             self._receipt.observe(
                 observation.response_sha256, provider_run_id=observation.provider_run_id,
@@ -155,6 +161,7 @@ class PreparedSingleCallCustody:
             raw, observation = pending
             final = decode_single_call_final(
                 self._snapshot, current, self._pin.operation_id, raw,
+                profile=self._profile,
             )
             _require(final.observation == observation)
             self._remaining()

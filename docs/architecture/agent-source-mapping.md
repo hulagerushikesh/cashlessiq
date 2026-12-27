@@ -331,6 +331,27 @@ local deadline within the original allowance and publish under fresh locks.
 Failures must retain uncertain allowance. Existing fake grants/processes cannot
 authorize a live call, and no deployed ledger, principal or service is changed.
 
+### Second request format: Amazon Bedrock in India — 27 December
+
+The same preparer has a `bedrock-india-one-shot-v1` profile. The clinical
+observations and fixed instructions are unchanged; only the envelope differs. It
+targets Bedrock's InvokeModel path on the Mumbai endpoint with the India inference
+profile of Claude Haiku 5.5 fixed in the path, so host and model cannot vary.
+The transport chooses path and headers from the exact host, and custody refuses
+a pin whose host and request format belong to different providers.
+
+Bedrock has no request time budget, so the reviewed seconds are included in the
+configuration digest and enforced only by the local deadline. Schema enforcement
+by the provider is not requested, because first compilation can exceed that
+deadline. [`agent_bedrock_response.py`](../../apps/api/src/ciq_api/agent_bedrock_response.py)
+reads one complete message. Refused or truncated messages are observed with their
+reported token counts but never yield a candidate. Unknown fields are ignored.
+
+Tests use canned replies over a local socket pair and the existing custody
+harness. No provider was contacted, and actual headers, model name in the reply,
+latency and answer quality remain unverified. The Linux installed journeys still
+exercise the Cortex format only, and no release or service selects this profile.
+
 ## Captured profile through original fake custody — 27 November
 
 [`agent_captured_exchange.py`](../../apps/api/src/ciq_api/agent_captured_exchange.py)

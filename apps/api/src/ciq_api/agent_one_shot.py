@@ -9,7 +9,7 @@ import json
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ciq_api.agent_contracts import (
     AgentBinding,
@@ -20,6 +20,11 @@ from ciq_api.agent_contracts import (
     Digest,
     ImmutableContract,
     canonical_json,
+)
+from ciq_api.agent_https_transport import (
+    BEDROCK_INDIA_ENDPOINT,
+    BEDROCK_INDIA_HOST,
+    BEDROCK_INDIA_MODEL,
 )
 from ciq_api.agent_provider_response import CapturedFinalTurn, decode_captured_provider_response
 from ciq_api.agent_snapshot_tools import (
@@ -33,6 +38,9 @@ from ciq_api.assessment import fingerprint
 ENDPOINT_PATH = "/api/v2/cortex/agent:run"
 MAX_ONE_SHOT_REQUEST_BYTES = 256_000
 ERROR = "captured_one_shot_unavailable"
+CORTEX_PROFILE = "captured-one-shot-v1"
+BEDROCK_INDIA_PROFILE = "bedrock-india-one-shot-v1"
+Profile = Literal["captured-one-shot-v1", "bedrock-india-one-shot-v1"]
 
 SYSTEM_INSTRUCTIONS = (
     "Produce an advisory comparison for an authorized human reviewer. "
@@ -52,21 +60,61 @@ SYSTEM_INSTRUCTIONS = (
 
 
 class CapturedOneShotConfig(ImmutableContract):
-    profile: Literal["captured-one-shot-v1"] = "captured-one-shot-v1"
+    profile: Profile = CORTEX_PROFILE
     # A trusted reviewed configuration must name a model; this validator does
     # not certify availability, pricing or pin an immutable provider revision.
     model: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")]
     seconds: Annotated[int, Field(strict=True, ge=1, le=60)]
     tokens: Annotated[int, Field(strict=True, ge=256, le=16_000)]
 
+    @model_validator(mode="after")
+    def reviewed_model(self):
+        # The Amazon path fixes the model, so a different name would be a lie.
+        if self.profile == BEDROCK_INDIA_PROFILE and self.model != BEDROCK_INDIA_MODEL:
+            raise ValueError(ERROR)
+        return self
+
 
 class CapturedOneShotRequest(ImmutableContract):
-    profile: Literal["captured-one-shot-v1"] = "captured-one-shot-v1"
+    profile: Profile = CORTEX_PROFILE
     operation_id: UUID = Field(repr=False)
     binding: AgentBinding = Field(repr=False)
     config_digest: Digest
     request_digest: Digest = Field(repr=False)
     body_json: str = Field(repr=False)
+
+
+def profile_matches_host(profile: str, hostname: str) -> bool:
+    """One request format per reviewed host; never send one provider's body to another."""
+    return (profile == BEDROCK_INDIA_PROFILE) == (hostname == BEDROCK_INDIA_HOST)
+
+
+def _provider_settings(config):
+    """Return the fixed path, nonclinical body settings and unsent pinned settings."""
+    # Prompted JSON schema only, not provider-enforced structured output.
+    response = "Return exactly this JSON schema: " + canonical_json(
+        AgentCandidate.model_json_schema(),
+    )
+    if config.profile == BEDROCK_INDIA_PROFILE:
+        # Provider-enforced schemas stay off: Amazon may take about 90 seconds to
+        # compile a new one, far beyond the reviewed call limit. There is no time
+        # budget field either, so the limit is pinned here and enforced locally.
+        return BEDROCK_INDIA_ENDPOINT, {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": config.tokens,
+            "system": SYSTEM_INSTRUCTIONS + "\n\n" + response,
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": "low"},
+        }, {"seconds": config.seconds}
+    return ENDPOINT_PATH, {
+        "models": {"orchestration": config.model},
+        "instructions": {"system": SYSTEM_INSTRUCTIONS, "response": response},
+        "orchestration": {
+            "budget": {"seconds": config.seconds, "tokens": config.tokens},
+            "capabilities": {"analytical_search": False},
+        },
+        "tools": [], "tool_resources": {}, "stream": False,
+    }, {}
 
 
 def prepare_captured_one_shot(
@@ -98,21 +146,7 @@ def prepare_captured_one_shot(
             "tool": reply.tool, "origin": reply.origin,
             "payload": json.loads(reply.payload_json),
         } for reply in replies]
-        settings = {
-            "models": {"orchestration": config.model},
-            "instructions": {
-                "system": SYSTEM_INSTRUCTIONS,
-                # Prompted JSON schema only, not provider-enforced structured output.
-                "response": "Return exactly this JSON schema: " + canonical_json(
-                    AgentCandidate.model_json_schema(),
-                ),
-            },
-            "orchestration": {
-                "budget": {"seconds": config.seconds, "tokens": config.tokens},
-                "capabilities": {"analytical_search": False},
-            },
-            "tools": [], "tool_resources": {}, "stream": False,
-        }
+        endpoint, settings, unsent = _provider_settings(config)
         payload = {
             "profile": config.profile, "operation_id": str(operation_id),
             "binding": snapshot.binding.model_dump(mode="json"), "observations": observations,
@@ -124,9 +158,9 @@ def prepare_captured_one_shot(
         if len(encoded.encode("utf-8")) > MAX_ONE_SHOT_REQUEST_BYTES:
             raise ValueError(ERROR)
         return CapturedOneShotRequest(
-            operation_id=operation_id, binding=snapshot.binding,
+            profile=config.profile, operation_id=operation_id, binding=snapshot.binding,
             config_digest=fingerprint({
-                "profile": config.profile, "endpoint": ENDPOINT_PATH, "settings": settings,
+                "profile": config.profile, "endpoint": endpoint, "settings": settings, **unsent,
             }),
             request_digest=fingerprint(body), body_json=encoded,
         )

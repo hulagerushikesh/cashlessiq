@@ -18,6 +18,12 @@ from contextlib import closing
 from http.client import HTTPSConnection
 
 ENDPOINT = "/api/v2/cortex/agent:run"
+# Amazon Bedrock in India: Mumbai endpoint, with the one reviewed model fixed in
+# the path. The "in." inference profile is processed in Mumbai or Hyderabad only;
+# the "global." profile, bare model and other regions are deliberately absent.
+BEDROCK_INDIA_HOST = "bedrock-runtime.ap-south-1.amazonaws.com"
+BEDROCK_INDIA_MODEL = "in.anthropic.claude-haiku-5-5"
+BEDROCK_INDIA_ENDPOINT = f"/model/{BEDROCK_INDIA_MODEL}/invoke"
 MAX_REQUEST_BYTES = 256_000
 MAX_RESPONSE_BYTES = 384_000
 MAX_SOCKET_SECONDS = 10
@@ -32,6 +38,13 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 def _require(condition):
     if not condition:
         raise ValueError(ERROR)
+
+
+def _route(hostname):
+    """Fixed path and provider headers, chosen only by the exact reviewed host."""
+    if hostname == BEDROCK_INDIA_HOST:
+        return BEDROCK_INDIA_ENDPOINT, {}
+    return ENDPOINT, {"X-Snowflake-Authorization-Token-Type": "PROGRAMMATIC_ACCESS_TOKEN"}
 
 
 def _tls_context():
@@ -82,7 +95,8 @@ class SinglePostHTTPS:
     __slots__ = ("_host", "_lock", "_request_sha256", "_token", "_used")
 
     def __init__(self, *, hostname: str, token: str, request_sha256: str):
-        _require(type(hostname) is str and len(hostname) <= 253 and _HOST.fullmatch(hostname))
+        _require(type(hostname) is str and len(hostname) <= 253
+                 and (hostname == BEDROCK_INDIA_HOST or _HOST.fullmatch(hostname)))
         _require(type(token) is str and 1 <= len(token) <= 8192 and _TOKEN.fullmatch(token))
         _require(type(request_sha256) is str and _DIGEST.fullmatch(request_sha256))
         self._host = hostname
@@ -123,15 +137,16 @@ class SinglePostHTTPS:
             # Direct HTTPSConnection does not consult HTTP(S)_PROXY, .netrc,
             # Snowflake CLI profiles or SDK retry/session settings. The future
             # worker must also supply a clean environment and reviewed CA store.
+            endpoint, provider_headers = _route(self._host)
             context = _tls_context()
             _require(context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED)
             with closing(self._connection(context=context, timeout=remaining())) as connection:
                 connection.set_debuglevel(0)
                 connection.connect()
                 connection.sock.settimeout(remaining())
-                connection.request("POST", ENDPOINT, body=body, headers={
+                connection.request("POST", endpoint, body=body, headers={
                     "Authorization": "Bearer " + token,
-                    "X-Snowflake-Authorization-Token-Type": "PROGRAMMATIC_ACCESS_TOKEN",
+                    **provider_headers,
                     "Content-Type": "application/json", "Accept": "application/json",
                     "Accept-Encoding": "identity", "Connection": "close",
                 })
