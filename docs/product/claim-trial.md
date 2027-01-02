@@ -77,6 +77,9 @@ Google for a higher limit. Do not run the test again until Google approves it.
 All 30 claims would fit within these limits even if they ran inside one minute: **30 requests**, **400,000 input
 tokens** and **150,000 output tokens** a minute, global connection only.
 
+Google declined the higher limit the same day. It suggested waiting 48 hours for a new project, or until the billing
+account has more history.
+
 Rehearse it, free:
 
 ```bash
@@ -96,6 +99,37 @@ apps/api/.venv/bin/python scripts/claim_trial.py --live --provider google
 
 It asks for the same typed confirmation, then uses the Google account already signed in on this Mac. There is no
 key to create or paste.
+
+## Using Anthropic's own service
+
+Anthropic, which makes Haiku, also sells it directly. It may process a claim in any country, so this too is for
+**these made-up claims only**. The product still refuses Anthropic's address, and Amazon in India remains the choice
+for real claims. The questions and checks are the same, and the result says nothing about Amazon's speed.
+
+At [Anthropic's listed price](https://platform.claude.com/docs/en/about-claude/pricing), read on 2 January 2027, all
+30 claims cost at most ₹9.73 before tax.
+
+Rehearse it, free:
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --provider anthropic
+```
+
+Before the paid run, the owner:
+
+1. Signs in to the [Claude Console](https://platform.claude.com), which is separate from claude.ai.
+2. Opens **Billing** and checks the credit balance. Calls need credit. Bought credit is non-refundable and expires
+   after a year. Leave auto-reload off.
+3. Creates an API key in a workspace, for this test only. Never paste it in chat or save it in a file.
+
+The paid run, which needs approval first:
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --live --provider anthropic
+```
+
+It asks for the typed confirmation, then for the key, which stays hidden and is never saved. Delete the key in the
+Console afterwards.
 
 ## Reading the result
 

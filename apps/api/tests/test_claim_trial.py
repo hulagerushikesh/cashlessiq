@@ -221,7 +221,7 @@ def test_unreadable_refusal_still_reports_the_status(trial):
 GOOGLE_PASS = "ya29.DUMMY-google-pass"
 
 
-class GoogleConnection:
+class OtherConnection:
     """Records where one call really goes, then answers with a canned reply."""
 
     made, reply = [], None
@@ -268,10 +268,10 @@ class Reply:
 
 
 @pytest.fixture
-def google(monkeypatch):
-    monkeypatch.setattr(GoogleConnection, "made", [])
-    monkeypatch.setattr(transport, "HTTPSConnection", GoogleConnection)
-    return GoogleConnection
+def other(monkeypatch):
+    monkeypatch.setattr(OtherConnection, "made", [])
+    monkeypatch.setattr(transport, "HTTPSConnection", OtherConnection)
+    return OtherConnection
 
 
 def test_google_rehearsal_passes_and_costs_less_than_amazon(trial, claims, tmp_path, capsys):
@@ -292,15 +292,15 @@ def test_google_asks_the_same_question_in_its_own_format(trial):
     assert amazon.pop("anthropic_version") == "bedrock-2023-05-31" and body == amazon
 
 
-def test_google_call_goes_only_to_google_and_its_answer_is_checked(trial, google):
+def test_google_call_goes_only_to_google_and_its_answer_is_checked(trial, other):
     claim = trial.prepare_claims(trial.GOOGLE)[:1]
     envelope = json.loads(trial.rehearsal_exchange(claim[0][4], claim[0][1], claim[0][3])[0])
     envelope["model"] = "claude-haiku-5-5"
-    google.reply = Reply(200, json.dumps(envelope).encode())
+    other.reply = Reply(200, json.dumps(envelope).encode())
     report = trial.run(claim, trial.live_exchange(GOOGLE_PASS, trial.GOOGLE), 15,
                        lambda _: None, provider=trial.GOOGLE)
     assert report["verdict"] == "PASS" and report["model"] == "claude-haiku-5-5"
-    [connection] = google.made
+    [connection] = other.made
     method, path, body, headers = connection.sent
     assert (connection.host, method) == ("aiplatform.googleapis.com", "POST")
     assert path == ("/v1/projects/cashlessiq-dev-rush/locations/global/publishers/anthropic"
@@ -311,22 +311,22 @@ def test_google_call_goes_only_to_google_and_its_answer_is_checked(trial, google
 
 @pytest.mark.parametrize("wrap", [lambda e: e, lambda e: [e]])
 def test_google_refusal_stops_at_once_and_shows_its_reason(
-    trial, google, tmp_path, capsys, wrap,
+    trial, other, tmp_path, capsys, wrap,
 ):
     error = {"error": {"code": 403, "status": "PERMISSION_DENIED",
                        "message": "Not enabled for " + GOOGLE_PASS}}
-    google.reply = Reply(403, json.dumps(wrap(error)).encode())
+    other.reply = Reply(403, json.dumps(wrap(error)).encode())
     assert trial.main(["--live", "--provider", "google"], ask=lambda _: trial.CONFIRMATION,
                       ask_secret=lambda _: pytest.fail("Google needs no typed key"),
                       get_pass=lambda: GOOGLE_PASS, folder=tmp_path) == 1
     out = capsys.readouterr().out
-    assert len(google.made) == 1 and "Google answered with error 403" in out
+    assert len(other.made) == 1 and "Google answered with error 403" in out
     assert "Google's reason: PERMISSION_DENIED: Not enabled for [key removed]" in out
     [path] = tmp_path.glob("*-live-google/results.json")
     assert GOOGLE_PASS not in out + path.read_text()
 
 
-def test_google_needs_confirmation_and_a_working_sign_in(trial, google, tmp_path):
+def test_google_needs_confirmation_and_a_working_sign_in(trial, other, tmp_path):
     def broken():
         raise FileNotFoundError("gcloud")
 
@@ -335,10 +335,76 @@ def test_google_needs_confirmation_and_a_working_sign_in(trial, google, tmp_path
                       get_pass=lambda: pytest.fail("no pass before confirmation")) == 2
     assert trial.main(arguments, ask=lambda _: trial.CONFIRMATION, folder=tmp_path,
                       get_pass=broken) == 2
-    assert not google.made and not list(tmp_path.iterdir())
+    assert not other.made and not list(tmp_path.iterdir())
 
 
 def test_the_product_itself_still_refuses_google():
     with pytest.raises(ValueError):
         transport.SinglePostHTTPS(hostname="aiplatform.googleapis.com", token=GOOGLE_PASS,
+                                  request_sha256="0" * 64)
+
+
+ANTHROPIC_KEY = "sk-ant-DUMMY-key_1"
+
+
+def test_anthropic_asks_the_same_question_in_its_own_format(trial, claims):
+    prepared = trial.prepare_claims(trial.ANTHROPIC)
+    _, snapshot, context, operation, request = prepared[0]
+    original = trial.prepare_captured_one_shot(snapshot, context, operation, trial.CONFIG)
+    body, amazon = json.loads(request.body_json), json.loads(original.body_json)
+    assert body.pop("model") == "claude-haiku-5-5" and "anthropic_version" not in body
+    assert amazon.pop("anthropic_version") == "bedrock-2023-05-31" and body == amazon
+    worst = sum(trial.largest_cost(c[4], trial.ANTHROPIC) for c in prepared)
+    assert worst < sum(trial.largest_cost(c[4], trial.AMAZON) for c in claims)
+    assert trial.rupees(worst) < 10
+
+
+def test_anthropic_call_goes_only_to_anthropic_and_its_answer_is_checked(trial, other):
+    claim = trial.prepare_claims(trial.ANTHROPIC)[:1]
+    envelope = json.loads(trial.rehearsal_exchange(claim[0][4], claim[0][1], claim[0][3])[0])
+    envelope["model"] = "claude-haiku-5-5"
+    other.reply = Reply(200, json.dumps(envelope).encode())
+    report = trial.run(claim, trial.live_exchange(ANTHROPIC_KEY, trial.ANTHROPIC), 15,
+                       lambda _: None, provider=trial.ANTHROPIC)
+    assert report["verdict"] == "PASS"
+    [connection] = other.made
+    method, path, body, headers = connection.sent
+    assert (connection.host, method, path) == ("api.anthropic.com", "POST", "/v1/messages")
+    assert headers["Authorization"] == "Bearer " + ANTHROPIC_KEY
+    assert headers["anthropic-version"] == "2023-06-01"
+    assert body["model"] == "claude-haiku-5-5"
+
+
+def test_anthropic_refusal_stops_at_once_and_never_saves_the_key(
+    trial, other, tmp_path, capsys,
+):
+    other.reply = Reply(400, json.dumps({"type": "error", "error": {
+        "type": "invalid_request_error",
+        "message": "Credit balance is too low for " + ANTHROPIC_KEY}}).encode())
+    asked = []
+    assert trial.main(["--live", "--provider", "anthropic"], ask=lambda _: trial.CONFIRMATION,
+                      ask_secret=lambda text: asked.append(text) or ANTHROPIC_KEY,
+                      get_pass=lambda: pytest.fail("Google was not chosen"),
+                      folder=tmp_path) == 1
+    out = capsys.readouterr().out
+    assert asked == ["Paste the Anthropic key (hidden): "] and len(other.made) == 1
+    assert "Anthropic answered with error 400" in out
+    assert ("Anthropic's reason: invalid_request_error: "
+            "Credit balance is too low for [key removed]") in out
+    [path] = tmp_path.glob("*-live-anthropic/results.json")
+    assert ANTHROPIC_KEY not in out + path.read_text()
+
+
+def test_anthropic_rehearsal_and_unconfirmed_run_contact_nobody(trial, other, tmp_path, capsys):
+    assert trial.main(["--provider", "anthropic"], folder=tmp_path) == 0
+    assert "Anthropic was not contacted" in capsys.readouterr().out
+    assert trial.main(["--live", "--provider", "anthropic"], ask=lambda _: "yes",
+                      ask_secret=lambda _: pytest.fail("no key before confirmation"),
+                      folder=tmp_path) == 2
+    assert not other.made
+
+
+def test_the_product_itself_still_refuses_anthropic():
+    with pytest.raises(ValueError):
+        transport.SinglePostHTTPS(hostname="api.anthropic.com", token=ANTHROPIC_KEY,
                                   request_sha256="0" * 64)

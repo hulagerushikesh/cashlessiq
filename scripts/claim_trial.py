@@ -2,13 +2,13 @@
 
     apps/api/.venv/bin/python scripts/claim_trial.py            # rehearse, free
     apps/api/.venv/bin/python scripts/claim_trial.py --live     # PAID, owner only
-    (add --provider google to use Google Cloud instead of Amazon in India)
+    (add --provider anthropic or --provider google to use them, not Amazon in India)
 
-Google is for these made-up claims only: its global connection may process them in
-any country. It lives in this file and not in the product, which cannot select it.
+Anthropic and Google are for these made-up claims only: they may process them in any
+country. They live in this file and not in the product, which cannot select them.
 
 The rehearsal contacts nobody. The live run asks for a typed confirmation and
-then for the Amazon key, which is hidden, kept in memory and never saved. Google
+then for the Amazon or Anthropic key, which is hidden, kept in memory and never saved. Google
 uses the signed-in gcloud account's temporary pass the same way. Every
 claim goes through the product's own request, connection and answer checks.
 
@@ -61,17 +61,31 @@ class Provider:
     # before a live run.
     input_nano_usd: int
     output_nano_usd: int
+    # A fixed address outside the product's reviewed ones; None is the product's own.
+    host: str | None = None
+    path: str | None = None
+    headers: tuple[tuple[str, str], ...] = ()
 
 
 # Amazon's Mumbai price list, read 2 January 2027.
 AMAZON = Provider("Amazon in India", BEDROCK_INDIA_MODEL, 110, 550)
-# Google's partner model price page, global connection, read 2 January 2027.
-GOOGLE = Provider("Google Cloud, processed in any country", "claude-haiku-5-5", 100, 500)
-PROVIDERS = {"amazon": AMAZON, "google": GOOGLE}
 GOOGLE_PROJECT = "cashlessiq-dev-rush"
-GOOGLE_HOST = "aiplatform.googleapis.com"
-GOOGLE_PATH = (f"/v1/projects/{GOOGLE_PROJECT}/locations/global/publishers/anthropic"
-               f"/models/{GOOGLE.model}:rawPredict")
+# Google's partner model price page, global connection, read 2 January 2027.
+GOOGLE = Provider(
+    "Google Cloud, processed in any country", "claude-haiku-5-5", 100, 500,
+    host="aiplatform.googleapis.com",
+    path=(f"/v1/projects/{GOOGLE_PROJECT}/locations/global/publishers/anthropic"
+          "/models/claude-haiku-5-5:rawPredict"),
+)
+# Anthropic's price page, prompts up to 100,000 tokens, read 2 January 2027.
+ANTHROPIC = Provider(
+    "Anthropic's own service, processed in any country", "claude-haiku-5-5", 100, 500,
+    host="api.anthropic.com", path="/v1/messages",
+    headers=(("anthropic-version", "2023-06-01"),),
+)
+PROVIDERS = {"amazon": AMAZON, "google": GOOGLE, "anthropic": ANTHROPIC}
+# The first word of a label can carry an apostrophe, so names are spelled out.
+NAMES = {AMAZON: "Amazon", GOOGLE: "Google", ANTHROPIC: "Anthropic"}
 INR_PER_USD = 100  # Deliberately rounded up.
 DEFAULT_CAP_INR, MAX_CAP_INR = 15, 50
 # A token covers at least one byte of text; the margin covers message framing.
@@ -109,9 +123,12 @@ def prepare_claims(provider=AMAZON):
         )
         operation = uuid4()
         request = prepare_captured_one_shot(snapshot, context, operation, CONFIG)
-        if provider is GOOGLE:
-            # The same question; only the required format label differs.
-            body = {**json.loads(request.body_json), "anthropic_version": "vertex-2023-10-16"}
+        if provider is not AMAZON:
+            # The same question; only where the format and model are named differs.
+            body = json.loads(request.body_json)
+            del body["anthropic_version"]
+            body |= ({"anthropic_version": "vertex-2023-10-16"} if provider is GOOGLE
+                     else {"model": provider.model})
             request = request.model_copy(update={
                 "body_json": canonical_json(body), "request_digest": fingerprint(body)})
         claims.append((example, snapshot, context, operation, request))
@@ -172,7 +189,7 @@ def problem(raw, expected):
 
 
 def refusal_reason(response, token):
-    """Amazon's own short reason for refusing a call, made safe to print and save.
+    """The provider's own short reason for refusing a call, made safe to print and save.
 
     The product drops these on purpose. This tool sends made-up claims only, and a
     refusal cannot be fixed without its reason.
@@ -182,9 +199,9 @@ def refusal_reason(response, token):
         try:
             message = json.loads(response.read(4096))
             message = message[0] if type(message) is list else message
-            if "error" in message:  # Google's shape
+            if "error" in message:  # Google's and Anthropic's shape
                 message = message["error"]
-                kind = kind or message.get("status") or ""
+                kind = kind or message.get("status") or message.get("type") or ""
             message = message.get("message") or message.get("Message") or ""
         except (ValueError, AttributeError, LookupError, TypeError):
             message = ""
@@ -219,21 +236,27 @@ class ObservedPost(SinglePostHTTPS):
         return connection
 
 
-class GooglePost(ObservedPost):
-    """The same single-call connection, pointed at one fixed Google address.
+class OtherPost(ObservedPost):
+    """The same single-call connection, pointed at one provider's fixed address.
 
     The product's connection accepts only its reviewed hosts, and stays that way. So
     the parent checks the call as an Amazon one, and this class replaces the address
-    and path before anything is sent. Nothing, including the pass, reaches Amazon.
+    and path before anything is sent. Nothing, including the key, reaches Amazon.
     """
 
+    def __init__(self, *, provider, **pin):
+        super().__init__(**pin)
+        self._provider = provider
+
     def _connection(self, *, context, timeout):
-        self._host = GOOGLE_HOST
+        provider = self._provider
+        self._host = provider.host
         connection = super()._connection(context=context, timeout=timeout)
         original = connection.request
 
-        def request(method, _path, **options):
-            return original(method, GOOGLE_PATH, **options)
+        def request(method, _path, *, body, headers):
+            return original(method, provider.path, body=body,
+                            headers={**headers, **dict(provider.headers)})
 
         connection.request = request
         return connection
@@ -248,11 +271,10 @@ def google_pass():
 
 
 def live_exchange(token, provider=AMAZON):
-    connection = GooglePost if provider is GOOGLE else ObservedPost
-
     def exchange(request, _snapshot, _operation):
-        post = connection(hostname=BEDROCK_INDIA_HOST, token=token,
-                            request_sha256=request.request_digest)
+        pin = {"hostname": BEDROCK_INDIA_HOST, "token": token,
+               "request_sha256": request.request_digest}
+        post = OtherPost(provider=provider, **pin) if provider.host else ObservedPost(**pin)
         try:
             raw = post.exchange(request.body_json.encode(), timeout=CONFIG.seconds)
             return raw, post.status, None
@@ -277,7 +299,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
     report = {"provider": provider.label, "model": provider.model, "cap_inr": cap_inr,
               "limit_seconds": CONFIG.seconds, "stopped": None, "results": []}
     spent = silent = 0
-    company = provider.label.split()[0]
+    company = NAMES[provider]
 
     def record():
         results = report["results"]
@@ -349,7 +371,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
 def results_file(folder, live, provider=AMAZON):
     """Create a new private folder; never reuse or replace an earlier result."""
     name = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + ("-live" if live else "-rehearsal")
-    name += "-google" if provider is GOOGLE else ""
+    name += "" if provider is AMAZON else "-" + NAMES[provider].lower()
     target = folder / name
     folder.mkdir(parents=True, exist_ok=True)
     target.mkdir(mode=0o700)
@@ -374,7 +396,7 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=google_pa
     if not 1 <= options.cap_inr <= MAX_CAP_INR:
         parser.error(f"the cap must be 1 to {MAX_CAP_INR} rupees")
     provider = PROVIDERS[options.provider]
-    company = provider.label.split()[0]
+    company = NAMES[provider]
     claims = prepare_claims(provider)
     exchange = rehearsal_exchange
     if options.live:
@@ -392,7 +414,7 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=google_pa
                 print("Google sign-in did not work. Run: gcloud auth login. Nothing was sent.")
                 return 2
         else:
-            token = ask_secret("Paste the Amazon Bedrock key (hidden): ").strip()
+            token = ask_secret(f"Paste the {company} key (hidden): ").strip()
         try:
             ObservedPost(hostname=BEDROCK_INDIA_HOST, token=token, request_sha256="0" * 64)
         except ValueError:
