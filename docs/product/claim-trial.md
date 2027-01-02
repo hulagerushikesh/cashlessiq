@@ -132,6 +132,15 @@ It asks for the same typed confirmation, then uses the temporary pass from that 
 saved. Sign out afterwards with `ant auth logout`, unless something else uses it. Claude Code can fall back to this
 sign-in, and bill it, if its own `/login` ends.
 
+**First attempt, 2 January 2027:** the connection was made, but none of the first three claims was answered within 8
+seconds, so the run stopped itself. It cost at most ₹0.99 before tax. Accuracy is still unknown, and so is how much
+longer than 8 seconds an answer takes, because a late reply is dropped.
+
+A correct answer is long. By Anthropic's free token counter, the canned answers to the first three claims are about
+1,200 tokens each. Everything except the short explanation repeats figures, IDs and fingerprints that the program
+already holds. The model may also think before it answers. Writing less is the first thing to try; that it brings the
+answer under 8 seconds is not yet shown.
+
 ## Reading the result
 
 Each run gets its own private folder under `output/claim-trial/`, which is never uploaded. The file holds
