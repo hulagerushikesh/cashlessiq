@@ -216,3 +216,129 @@ def test_unreadable_refusal_still_reports_the_status(trial):
 
     assert trial.refusal_reason(Broken(), KEY) is None
     assert trial.refusal_reason(object(), KEY) is None
+
+
+GOOGLE_PASS = "ya29.DUMMY-google-pass"
+
+
+class GoogleConnection:
+    """Records where one call really goes, then answers with a canned reply."""
+
+    made, reply = [], None
+
+    def __init__(self, host, **_kwargs):
+        self.host, self.sock = host, None
+        self.made.append(self)
+
+    def set_debuglevel(self, _level):
+        pass
+
+    def connect(self):
+        self.sock = type("Sock", (), {"settimeout": lambda *_: None})()
+
+    def request(self, method, path, body, headers):
+        self.sent = (method, path, json.loads(body), headers)
+
+    def getresponse(self):
+        return self.reply
+
+    def close(self):
+        pass
+
+
+class Reply:
+    def __init__(self, status, body):
+        self.status, self.body, self.length = status, body, len(body)
+
+    def getheader(self, _name):
+        return None
+
+    def getheaders(self):
+        return [("Content-Type", "application/json"), ("Content-Length", str(len(self.body)))]
+
+    def read(self, limit):
+        return self.body[:limit]
+
+    def read1(self, limit):
+        chunk, self.body = self.body[:limit], self.body[limit:]
+        return chunk
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def google(monkeypatch):
+    monkeypatch.setattr(GoogleConnection, "made", [])
+    monkeypatch.setattr(transport, "HTTPSConnection", GoogleConnection)
+    return GoogleConnection
+
+
+def test_google_rehearsal_passes_and_costs_less_than_amazon(trial, claims, tmp_path, capsys):
+    assert trial.main(["--provider", "google"], folder=tmp_path) == 0
+    assert "Google was not contacted" in capsys.readouterr().out
+    assert list(tmp_path.glob("*-rehearsal-google/results.json"))
+    prepared = trial.prepare_claims(trial.GOOGLE)
+    worst = sum(trial.largest_cost(c[4], trial.GOOGLE) for c in prepared)
+    assert worst < sum(trial.largest_cost(c[4], trial.AMAZON) for c in claims)
+    assert trial.rupees(worst) < 10
+
+
+def test_google_asks_the_same_question_in_its_own_format(trial):
+    _, snapshot, context, operation, request = trial.prepare_claims(trial.GOOGLE)[0]
+    original = trial.prepare_captured_one_shot(snapshot, context, operation, trial.CONFIG)
+    body, amazon = json.loads(request.body_json), json.loads(original.body_json)
+    assert body.pop("anthropic_version") == "vertex-2023-10-16"
+    assert amazon.pop("anthropic_version") == "bedrock-2023-05-31" and body == amazon
+
+
+def test_google_call_goes_only_to_google_and_its_answer_is_checked(trial, google):
+    claim = trial.prepare_claims(trial.GOOGLE)[:1]
+    envelope = json.loads(trial.rehearsal_exchange(claim[0][4], claim[0][1], claim[0][3])[0])
+    envelope["model"] = "claude-haiku-5-5"
+    google.reply = Reply(200, json.dumps(envelope).encode())
+    report = trial.run(claim, trial.live_exchange(GOOGLE_PASS, trial.GOOGLE), 15,
+                       lambda _: None, provider=trial.GOOGLE)
+    assert report["verdict"] == "PASS" and report["model"] == "claude-haiku-5-5"
+    [connection] = google.made
+    method, path, body, headers = connection.sent
+    assert (connection.host, method) == ("aiplatform.googleapis.com", "POST")
+    assert path == ("/v1/projects/cashlessiq-dev-rush/locations/global/publishers/anthropic"
+                    "/models/claude-haiku-5-5:rawPredict")
+    assert headers["Authorization"] == "Bearer " + GOOGLE_PASS
+    assert body["anthropic_version"] == "vertex-2023-10-16"
+
+
+@pytest.mark.parametrize("wrap", [lambda e: e, lambda e: [e]])
+def test_google_refusal_stops_at_once_and_shows_its_reason(
+    trial, google, tmp_path, capsys, wrap,
+):
+    error = {"error": {"code": 403, "status": "PERMISSION_DENIED",
+                       "message": "Not enabled for " + GOOGLE_PASS}}
+    google.reply = Reply(403, json.dumps(wrap(error)).encode())
+    assert trial.main(["--live", "--provider", "google"], ask=lambda _: trial.CONFIRMATION,
+                      ask_secret=lambda _: pytest.fail("Google needs no typed key"),
+                      get_pass=lambda: GOOGLE_PASS, folder=tmp_path) == 1
+    out = capsys.readouterr().out
+    assert len(google.made) == 1 and "Google answered with error 403" in out
+    assert "Google's reason: PERMISSION_DENIED: Not enabled for [key removed]" in out
+    [path] = tmp_path.glob("*-live-google/results.json")
+    assert GOOGLE_PASS not in out + path.read_text()
+
+
+def test_google_needs_confirmation_and_a_working_sign_in(trial, google, tmp_path):
+    def broken():
+        raise FileNotFoundError("gcloud")
+
+    arguments = ["--live", "--provider", "google"]
+    assert trial.main(arguments, ask=lambda _: "yes", folder=tmp_path,
+                      get_pass=lambda: pytest.fail("no pass before confirmation")) == 2
+    assert trial.main(arguments, ask=lambda _: trial.CONFIRMATION, folder=tmp_path,
+                      get_pass=broken) == 2
+    assert not google.made and not list(tmp_path.iterdir())
+
+
+def test_the_product_itself_still_refuses_google():
+    with pytest.raises(ValueError):
+        transport.SinglePostHTTPS(hostname="aiplatform.googleapis.com", token=GOOGLE_PASS,
+                                  request_sha256="0" * 64)

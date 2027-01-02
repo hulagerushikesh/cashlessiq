@@ -60,6 +60,36 @@ apps/api/.venv/bin/python scripts/claim_trial.py --live
 It shows the largest cost, asks for a typed confirmation, and then asks for the key. The key stays
 hidden, is kept in memory only and is never saved.
 
+## Using Google Cloud while Amazon is blocked
+
+Google offers the same model, but not with processing in India. Its global connection may process a claim in any
+country. That is acceptable **only because these claims are made up**. Amazon in India remains the choice for real
+claims. The Google option exists only in this test program, and the product still refuses Google's address.
+
+The questions and checks are the same as for Amazon. A Google result is a fair guide to accuracy, but not to
+Amazon's speed. At [Google's listed price](https://cloud.google.com/model-garden/partner-models/pricing), read on
+2 January 2027, all 30 claims cost at most ₹9.73 before tax.
+
+Rehearse it, free:
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --provider google
+```
+
+Before the paid run, the owner opens the
+[Claude Haiku 5.5 page](https://console.cloud.google.com/agent-platform/publishers/anthropic/model-garden/claude-haiku-5-5?project=cashlessiq-dev-rush)
+in the `cashlessiq-dev-rush` project, chooses **Enable**, answers Google's questions and accepts the terms. Turn the
+service on first if Google asks; it was off on 2 January 2027. Leave data sharing and request logging off.
+
+The paid run, which needs approval first:
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --live --provider google
+```
+
+It asks for the same typed confirmation, then uses the Google account already signed in on this Mac. There is no
+key to create or paste.
+
 ## Reading the result
 
 Each run gets its own private folder under `output/claim-trial/`, which is never uploaded. The file holds

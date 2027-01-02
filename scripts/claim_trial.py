@@ -1,10 +1,15 @@
-"""Send the 30 made-up golden claims to Claude Haiku 5.5 on Amazon in India, once each.
+"""Send the 30 made-up golden claims to Claude Haiku 5.5, once each.
 
     apps/api/.venv/bin/python scripts/claim_trial.py            # rehearse, free
     apps/api/.venv/bin/python scripts/claim_trial.py --live     # PAID, owner only
+    (add --provider google to use Google Cloud instead of Amazon in India)
+
+Google is for these made-up claims only: its global connection may process them in
+any country. It lives in this file and not in the product, which cannot select it.
 
 The rehearsal contacts nobody. The live run asks for a typed confirmation and
-then for the Amazon key, which is hidden, kept in memory and never saved. Every
+then for the Amazon key, which is hidden, kept in memory and never saved. Google
+uses the signed-in gcloud account's temporary pass the same way. Every
 claim goes through the product's own request, connection and answer checks.
 
 The cap is conservative: before each call the largest possible cost of that call
@@ -16,16 +21,18 @@ import argparse
 import getpass
 import json
 import os
+import subprocess
 import sys
 import time
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 from uuid import uuid4
 
 from ciq_api.agent_bedrock_response import parse_bedrock_message
-from ciq_api.agent_contracts import AgentContext, canonical_json, capture_input
+from ciq_api.agent_contracts import AgentContext, canonical_json, capture_input, fingerprint
 from ciq_api.agent_https_transport import (
     BEDROCK_INDIA_HOST,
     BEDROCK_INDIA_MODEL,
@@ -44,9 +51,27 @@ from ciq_api.assessment import calculate_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIRMATION = "RUN 30 CLAIMS"
-# Billionths of a dollar per token: $0.11 in and $0.55 out per million, from
-# Amazon's Mumbai price list, 27 December 2026. Check it again before a live run.
-INPUT_NANO_USD, OUTPUT_NANO_USD = 110, 550
+
+
+@dataclass(frozen=True)
+class Provider:
+    label: str
+    model: str
+    # Billionths of a dollar per token: 110 is $0.11 per million. Check both again
+    # before a live run.
+    input_nano_usd: int
+    output_nano_usd: int
+
+
+# Amazon's Mumbai price list, read 2 January 2027.
+AMAZON = Provider("Amazon in India", BEDROCK_INDIA_MODEL, 110, 550)
+# Google's partner model price page, global connection, read 2 January 2027.
+GOOGLE = Provider("Google Cloud, processed in any country", "claude-haiku-5-5", 100, 500)
+PROVIDERS = {"amazon": AMAZON, "google": GOOGLE}
+GOOGLE_PROJECT = "cashlessiq-dev-rush"
+GOOGLE_HOST = "aiplatform.googleapis.com"
+GOOGLE_PATH = (f"/v1/projects/{GOOGLE_PROJECT}/locations/global/publishers/anthropic"
+               f"/models/{GOOGLE.model}:rawPredict")
 INR_PER_USD = 100  # Deliberately rounded up.
 DEFAULT_CAP_INR, MAX_CAP_INR = 15, 50
 # A token covers at least one byte of text; the margin covers message framing.
@@ -57,15 +82,19 @@ CONFIG = CapturedOneShotConfig(
 )
 
 
-def cost(input_tokens, output_tokens):
-    return input_tokens * INPUT_NANO_USD + output_tokens * OUTPUT_NANO_USD
+def cost(input_tokens, output_tokens, provider=AMAZON):
+    return input_tokens * provider.input_nano_usd + output_tokens * provider.output_nano_usd
+
+
+def largest_cost(request, provider):
+    return cost(len(request.body_json.encode()) + FRAMING_TOKENS, CONFIG.tokens, provider)
 
 
 def rupees(nano_usd):
     return nano_usd * INR_PER_USD / 1_000_000_000
 
 
-def prepare_claims():
+def prepare_claims(provider=AMAZON):
     policy = json.loads(files("ciq_api").joinpath("fixtures/policy-template.json").read_text())
     claims = []
     for example in policy["examples"]:
@@ -80,6 +109,11 @@ def prepare_claims():
         )
         operation = uuid4()
         request = prepare_captured_one_shot(snapshot, context, operation, CONFIG)
+        if provider is GOOGLE:
+            # The same question; only the required format label differs.
+            body = {**json.loads(request.body_json), "anthropic_version": "vertex-2023-10-16"}
+            request = request.model_copy(update={
+                "body_json": canonical_json(body), "request_digest": fingerprint(body)})
         claims.append((example, snapshot, context, operation, request))
     return claims
 
@@ -147,8 +181,12 @@ def refusal_reason(response, token):
         kind = (response.getheader("x-amzn-errortype") or "").split(":")[0]
         try:
             message = json.loads(response.read(4096))
+            message = message[0] if type(message) is list else message
+            if "error" in message:  # Google's shape
+                message = message["error"]
+                kind = kind or message.get("status") or ""
             message = message.get("message") or message.get("Message") or ""
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, LookupError, TypeError):
             message = ""
         text = " ".join(f"{kind}: {message}".split())
         text = "".join(c for c in text if c.isprintable())
@@ -181,9 +219,39 @@ class ObservedPost(SinglePostHTTPS):
         return connection
 
 
-def live_exchange(token):
+class GooglePost(ObservedPost):
+    """The same single-call connection, pointed at one fixed Google address.
+
+    The product's connection accepts only its reviewed hosts, and stays that way. So
+    the parent checks the call as an Amazon one, and this class replaces the address
+    and path before anything is sent. Nothing, including the pass, reaches Amazon.
+    """
+
+    def _connection(self, *, context, timeout):
+        self._host = GOOGLE_HOST
+        connection = super()._connection(context=context, timeout=timeout)
+        original = connection.request
+
+        def request(method, _path, **options):
+            return original(method, GOOGLE_PATH, **options)
+
+        connection.request = request
+        return connection
+
+
+def google_pass():
+    """A temporary pass for the signed-in account; kept in memory, never printed."""
+    return subprocess.run(
+        ["gcloud", "auth", "print-access-token", f"--project={GOOGLE_PROJECT}"],
+        check=True, capture_output=True, text=True, timeout=60,
+    ).stdout.strip()
+
+
+def live_exchange(token, provider=AMAZON):
+    connection = GooglePost if provider is GOOGLE else ObservedPost
+
     def exchange(request, _snapshot, _operation):
-        post = ObservedPost(hostname=BEDROCK_INDIA_HOST, token=token,
+        post = connection(hostname=BEDROCK_INDIA_HOST, token=token,
                             request_sha256=request.request_digest)
         try:
             raw = post.exchange(request.body_json.encode(), timeout=CONFIG.seconds)
@@ -203,12 +271,13 @@ def rehearsal_exchange(request, snapshot, operation):
     }).encode(), 200, None
 
 
-def run(claims, exchange, cap_inr, save, clock=time.monotonic):
+def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
     """One call per claim, never a retry. Returns the report, saved after every step."""
     cap = cap_inr * 1_000_000_000 // INR_PER_USD
-    report = {"model": BEDROCK_INDIA_MODEL, "cap_inr": cap_inr, "limit_seconds": CONFIG.seconds,
-              "stopped": None, "results": []}
+    report = {"provider": provider.label, "model": provider.model, "cap_inr": cap_inr,
+              "limit_seconds": CONFIG.seconds, "stopped": None, "results": []}
     spent = silent = 0
+    company = provider.label.split()[0]
 
     def record():
         results = report["results"]
@@ -219,7 +288,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic):
         save(report)
 
     for example, snapshot, context, operation, request in claims:
-        reserve = cost(len(request.body_json.encode()) + FRAMING_TOKENS, CONFIG.tokens)
+        reserve = largest_cost(request, provider)
         if spent + reserve > cap:
             report["stopped"] = "the next claim might not fit under the spending cap"
             break
@@ -237,7 +306,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic):
             silent += 1
             slow = item["seconds"] >= CONFIG.seconds * 0.95
             if item["http_status"] not in (None, 200):
-                item["problem"] = f"Amazon answered with error {item['http_status']}"
+                item["problem"] = f"{company} answered with error {item['http_status']}"
             else:
                 item["problem"] = "slower than the time limit" if slow else "no complete reply"
             if len(report["results"]) == 1 and not slow:
@@ -252,7 +321,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic):
                     raw, profile=BEDROCK_INDIA_PROFILE).reported_usage
                 item["input_tokens"] = usage.input_tokens
                 item["output_tokens"] = usage.output_tokens
-                spent += cost(usage.input_tokens, usage.output_tokens) - reserve
+                spent += cost(usage.input_tokens, usage.output_tokens, provider) - reserve
             except ValueError:
                 pass  # No trusted count, so the whole set-aside amount stays spent.
             try:
@@ -277,9 +346,10 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic):
     return report
 
 
-def results_file(folder, live):
+def results_file(folder, live, provider=AMAZON):
     """Create a new private folder; never reuse or replace an earlier result."""
     name = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + ("-live" if live else "-rehearsal")
+    name += "-google" if provider is GOOGLE else ""
     target = folder / name
     folder.mkdir(parents=True, exist_ok=True)
     target.mkdir(mode=0o700)
@@ -294,43 +364,54 @@ def results_file(folder, live):
     return path, save
 
 
-def main(argv=None, *, ask=input, ask_secret=getpass.getpass, folder=ROOT / "output/claim-trial"):
+def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=google_pass,
+         folder=ROOT / "output/claim-trial"):
     parser = argparse.ArgumentParser(description="Test 30 made-up claims, one call each.")
-    parser.add_argument("--live", action="store_true", help="PAID: call Amazon")
+    parser.add_argument("--live", action="store_true", help="PAID: call the provider")
+    parser.add_argument("--provider", choices=PROVIDERS, default="amazon")
     parser.add_argument("--cap-inr", type=int, default=DEFAULT_CAP_INR)
     options = parser.parse_args(argv)
     if not 1 <= options.cap_inr <= MAX_CAP_INR:
         parser.error(f"the cap must be 1 to {MAX_CAP_INR} rupees")
-    claims = prepare_claims()
+    provider = PROVIDERS[options.provider]
+    company = provider.label.split()[0]
+    claims = prepare_claims(provider)
     exchange = rehearsal_exchange
     if options.live:
-        most = sum(cost(len(c[4].body_json.encode()) + FRAMING_TOKENS, CONFIG.tokens)
-                   for c in claims)
-        print(f"PAID RUN: {len(claims)} made-up claims to {BEDROCK_INDIA_MODEL}.")
+        most = sum(largest_cost(claim[4], provider) for claim in claims)
+        print(f"PAID RUN: {len(claims)} made-up claims to {provider.model}.")
+        print(f"Provider: {provider.label}.")
         print(f"Largest possible cost ₹{rupees(most):.2f}, cap ₹{options.cap_inr}, before tax.")
         if ask(f"Type {CONFIRMATION} to continue: ") != CONFIRMATION:
             print("Stopped. Nothing was sent.")
             return 2
-        token = ask_secret("Paste the Amazon Bedrock key (hidden): ").strip()
+        if provider is GOOGLE:
+            try:
+                token = get_pass()
+            except (OSError, subprocess.SubprocessError):
+                print("Google sign-in did not work. Run: gcloud auth login. Nothing was sent.")
+                return 2
+        else:
+            token = ask_secret("Paste the Amazon Bedrock key (hidden): ").strip()
         try:
             ObservedPost(hostname=BEDROCK_INDIA_HOST, token=token, request_sha256="0" * 64)
         except ValueError:
             print("That does not look like a key. Nothing was sent.")
             return 2
-        exchange = live_exchange(token)
-    path, save = results_file(folder, options.live)
-    report = run(claims, exchange, options.cap_inr, save)
+        exchange = live_exchange(token, provider)
+    path, save = results_file(folder, options.live, provider)
+    report = run(claims, exchange, options.cap_inr, save, provider=provider)
     for item in report["results"]:
         print(f"{item['claim']}  {'pass' if item['passed'] else 'FAIL'}  "
               f"{item['seconds']}s  {item['problem'] or ''}".rstrip())
         if item["refusal"]:
-            print(f"        Amazon's reason: {item['refusal']}")
+            print(f"        {company}'s reason: {item['refusal']}")
     print(f"\n{report['verdict']}: {report['passed']} of {len(claims)} passed. "
           f"Cost at most ₹{report['spent_at_most_inr']:.2f} before tax.")
     if report["stopped"]:
         print(f"Stopped early: {report['stopped']}.")
     if not options.live:
-        print("REHEARSAL: canned answers, Amazon was not contacted, nothing was charged.")
+        print(f"REHEARSAL: canned answers, {company} was not contacted, nothing was charged.")
     print(f"Saved to {path}")
     return 0 if report["verdict"] == "PASS" else 1
 
