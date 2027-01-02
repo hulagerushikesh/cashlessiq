@@ -108,14 +108,23 @@ CONFIG = CapturedOneShotConfig(
 # A claim still fails after CONFIG.seconds. Waiting longer only shows how late the
 # answer was and whether it was correct, instead of paying for a reply and losing it.
 WAIT_SECONDS = 20
+# Amazon prepares a new answer format on first use, which it says can take about 90
+# seconds, and keeps it for 24 hours. Its guide advises waiting at least 120 seconds.
+# One short call without a claim does this first, so no claim is failed for it.
+PREPARATION_SECONDS = 120
+PREPARATION_TOKENS = 256
+PREPARATION_TEXT = (
+    "This is a connection check with no claim. Use QUERY, null amounts, an empty clause "
+    "list, the code 00000000 and the explanation: Connection check only, no claim was sent."
+)
 
 
 def cost(input_tokens, output_tokens, provider=AMAZON):
     return input_tokens * provider.input_nano_usd + output_tokens * provider.output_nano_usd
 
 
-def largest_cost(request, provider):
-    return cost(len(request.body_json.encode()) + FRAMING_TOKENS, CONFIG.tokens, provider)
+def largest_cost(request, provider, tokens=CONFIG.tokens):
+    return cost(len(request.body_json.encode()) + FRAMING_TOKENS, tokens, provider)
 
 
 def rupees(nano_usd):
@@ -149,6 +158,16 @@ def prepare_claims(provider=AMAZON, claim_set="original"):
                 "body_json": canonical_json(body), "request_digest": fingerprint(body)})
         claims.append((example, snapshot, context, operation, request))
     return claims
+
+
+def preparation_request(claims):
+    """The same model, settings and answer format as every claim, without a claim."""
+    request = claims[0][4]
+    body = json.loads(request.body_json)
+    body |= {"max_tokens": PREPARATION_TOKENS,
+             "messages": [{"role": "user", "content": PREPARATION_TEXT}]}
+    return request.model_copy(update={
+        "body_json": canonical_json(body), "request_digest": fingerprint(body)})
 
 
 def expected_answer(snapshot, operation):
@@ -246,6 +265,12 @@ class ObservedPost(SinglePostHTTPS):
         return connection
 
 
+class PreparationPost(ObservedPost):
+    """The one call allowed to wait for Amazon to prepare the answer format."""
+
+    _max_seconds = PREPARATION_SECONDS
+
+
 class OtherPost(ObservedPost):
     """The same single-call connection, pointed at one provider's fixed address.
 
@@ -292,6 +317,18 @@ def live_exchange(token, provider=AMAZON):
     return exchange
 
 
+def live_preparation(token):
+    def prepare(request):
+        post = PreparationPost(hostname=BEDROCK_INDIA_HOST, token=token,
+                               request_sha256=request.request_digest)
+        try:
+            raw = post.exchange(request.body_json.encode(), timeout=PREPARATION_SECONDS)
+            return raw, post.status, None
+        except ValueError:
+            return None, post.status, post.reason
+    return prepare
+
+
 def rehearsal_exchange(request, snapshot, operation):
     """A correct canned reply. It says nothing about how a real model behaves."""
     text = canonical_json(expected_answer(snapshot, operation))
@@ -302,12 +339,15 @@ def rehearsal_exchange(request, snapshot, operation):
     }).encode(), 200, None
 
 
-def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
-    """One call per claim, never a retry. Returns the report, saved after every step."""
+def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON, prepare=None):
+    """One call per claim, never a retry. Returns the report, saved after every step.
+
+    With prepare, one call without a claim comes first. If it fails, no claim is sent.
+    """
     cap = cap_inr * 1_000_000_000 // INR_PER_USD
     report = {"provider": provider.label, "model": provider.model, "cap_inr": cap_inr,
               "limit_seconds": CONFIG.seconds, "wait_seconds": WAIT_SECONDS,
-              "stopped": None, "results": []}
+              "stopped": None, "preparation": None, "results": []}
     spent = silent = 0
     company = NAMES[provider]
 
@@ -319,6 +359,43 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
             report["passed"] == len(claims) and not report["stopped"]) else "FAIL"
         report["spent_at_most_inr"] = round(rupees(spent), 4)
         save(report)
+
+    if prepare:
+        request = preparation_request(claims)
+        reserve = largest_cost(request, provider, PREPARATION_TOKENS)
+        if spent + reserve > cap:
+            report["stopped"] = "the preparation call might not fit under the spending cap"
+            record()
+            return report
+        spent += reserve
+        item = report["preparation"] = {
+            "ready": False, "seconds": None, "http_status": None, "refusal": None, "reply": None}
+        record()
+        started = clock()
+        raw, item["http_status"], item["refusal"] = prepare(request)
+        item["seconds"] = round(clock() - started, 2)
+        if raw is not None:
+            item["reply"] = raw.decode("utf-8", "replace")
+            try:
+                usage = inspect_single_call_response(
+                    raw, profile=BEDROCK_INDIA_PROFILE).reported_usage
+                spent += cost(usage.input_tokens, usage.output_tokens, provider) - reserve
+                item["ready"] = True
+            except ValueError:
+                pass  # Not a reply from the expected model, so do not send claims.
+        if not item["ready"]:
+            if item["http_status"] not in (None, 200):
+                why = f"{company} answered with error {item['http_status']}"
+            elif raw is not None:
+                why = "its reply was not in the expected format"
+            elif item["seconds"] >= PREPARATION_SECONDS * 0.95:
+                why = f"{company} took longer than {PREPARATION_SECONDS} seconds"
+            else:
+                why = "there was no complete reply"
+            report["stopped"] = f"the preparation call failed because {why}; no claim was sent"
+            record()
+            return report
+        record()
 
     for example, snapshot, context, operation, request in claims:
         reserve = largest_cost(request, provider)
@@ -410,11 +487,19 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
     provider = PROVIDERS[options.provider]
     company = NAMES[provider]
     claims = prepare_claims(provider, options.claims)
-    exchange = rehearsal_exchange
+    exchange, prepare = rehearsal_exchange, None
+    if provider is AMAZON:
+        def prepare(request):
+            return rehearsal_exchange(request, claims[0][1], claims[0][3])
     if options.live:
         most = sum(largest_cost(claim[4], provider) for claim in claims)
+        if prepare:
+            most += largest_cost(preparation_request(claims), provider, PREPARATION_TOKENS)
         print(f"PAID RUN: {len(claims)} made-up claims ({options.claims} set) to {provider.model}.")
         print(f"Provider: {provider.label}.")
+        if prepare:
+            print("One short call without a claim comes first, to get the answer format ready. "
+                  f"It can take up to {PREPARATION_SECONDS} seconds.")
         print(f"Largest possible cost ₹{rupees(most):.2f}, cap ₹{options.cap_inr}, before tax.")
         if ask(f"Type {CONFIRMATION} to continue: ") != CONFIRMATION:
             print("Stopped. Nothing was sent.")
@@ -434,8 +519,15 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
             print("That does not look like a key. Nothing was sent.")
             return 2
         exchange = live_exchange(token, provider)
+        prepare = prepare and live_preparation(token)
     path, save = results_file(folder, options.live, provider, options.claims)
-    report = run(claims, exchange, options.cap_inr, save, provider=provider)
+    report = run(claims, exchange, options.cap_inr, save, provider=provider,
+                 prepare=prepare)
+    ready = report["preparation"]
+    if ready:
+        print(f"Preparation  {'ready' if ready['ready'] else 'FAIL'}  {ready['seconds']}s")
+        if ready["refusal"]:
+            print(f"        {company}'s reason: {ready['refusal']}")
     for item in report["results"]:
         print(f"{item['claim']}  {'pass' if item['passed'] else 'FAIL'}  "
               f"{item['seconds']}s  {item['problem'] or ''}".rstrip())

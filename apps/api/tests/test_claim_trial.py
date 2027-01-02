@@ -258,7 +258,9 @@ def test_live_run_uses_the_product_connection_and_never_saves_the_key(
     assert len(seen) == 1  # One refused call, no retry and no second claim.
     [path] = tmp_path.glob("*-live/results.json")
     assert KEY not in path.read_text() and KEY not in capsys.readouterr().out
-    result = json.loads(path.read_text())["results"][0]
+    saved = json.loads(path.read_text())
+    result = saved["preparation"]
+    assert saved["results"] == [] and "no claim was sent" in saved["stopped"]
     assert result["http_status"] == 403
     assert result["refusal"] == "AccessDeniedException: No access [31m for [key removed]"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -511,3 +513,84 @@ def test_answers_for_no_cover_and_unclear_eye_costs_are_accepted(
     report, _ = run(trial, claims, trial.rehearsal_exchange)
     assert report["verdict"] == "PASS"
     assert trial.expected_answer(claims[0][1], claims[0][3])["e_clause_ids"] == tuple(clauses)
+
+
+def canned_preparation(trial, claims, asked):
+    def prepare(request):
+        asked.append(request)
+        return trial.rehearsal_exchange(request, claims[0][1], claims[0][3])
+    return prepare
+
+
+def test_preparation_uses_the_same_answer_format_but_sends_no_claim(trial, claims):
+    request = trial.preparation_request(claims)
+    body = json.loads(request.body_json)
+    formats = {canonical_json(json.loads(c[4].body_json)["output_config"])
+               for name in ("original", "new") for c in trial.prepare_claims(claim_set=name)}
+    # Amazon prepares each different format separately, so every claim must share this one.
+    assert formats == {canonical_json(body["output_config"])}
+    assert body["messages"] == [{"role": "user", "content": trial.PREPARATION_TEXT}]
+    assert "GOL001" not in request.body_json
+    assert request.request_digest == hashlib.sha256(request.body_json.encode()).hexdigest()
+
+
+def test_slow_preparation_comes_first_and_fails_no_claim(trial, claims):
+    asked, sent = [], []
+
+    def exchange(request, snapshot, operation):
+        assert asked
+        sent.append(request)
+        return trial.rehearsal_exchange(request, snapshot, operation)
+
+    ticks = iter([0.0, 90.0] + [90.0] * 60)
+    report, saved = run(trial, claims, exchange, clock=lambda: next(ticks),
+                        prepare=canned_preparation(trial, claims, asked))
+    assert report["verdict"] == "PASS" and len(asked) == 1 and len(sent) == 30
+    assert report["preparation"]["ready"] and report["preparation"]["seconds"] == 90
+    # Its largest cost is saved before the call, and its real cost is counted after.
+    assert saved[0]["results"] == [] and saved[0]["spent_at_most_inr"] > 0
+    plain, _ = run(trial, claims, trial.rehearsal_exchange)
+    assert report["spent_at_most_inr"] > plain["spent_at_most_inr"]
+
+
+@pytest.mark.parametrize("reply,seconds,reason", [
+    ((None, 403, "No access"), 0.1, "error 403"),
+    ((None, None, None), 120.0, "longer than 120 seconds"),
+    ((None, None, None), 0.1, "no complete reply"),
+    ((b"garbled", 200, None), 0.1, "not in the expected format"),
+])
+def test_failed_preparation_sends_no_claim_and_keeps_its_largest_cost(
+    trial, claims, reply, seconds, reason,
+):
+    ticks = iter((0.0, seconds))
+    report, _ = run(trial, claims, lambda *_: pytest.fail("no claim may be sent"),
+                    clock=lambda: next(ticks), prepare=lambda _: reply)
+    assert report["verdict"] == "FAIL" and report["results"] == []
+    assert reason in report["stopped"] and report["spent_at_most_inr"] > 0
+
+
+def test_only_the_preparation_call_may_wait_two_minutes(trial, claims, monkeypatch):
+    waited = []
+    monkeypatch.setattr(trial.ObservedPost, "exchange",
+                        lambda self, _body, *, timeout: waited.append(
+                            (timeout, self._max_seconds)) or b"ok")
+    trial.live_preparation(KEY)(trial.preparation_request(claims))
+    trial.live_exchange(KEY)(claims[0][4], claims[0][1], claims[0][3])
+    assert waited == [(120, 120), (20, 20)]
+
+
+def test_only_amazon_gets_a_preparation_call(trial, tmp_path, capsys):
+    for name, prepared in (("amazon", True), ("google", False), ("anthropic", False)):
+        folder = tmp_path / name
+        assert trial.main(["--provider", name], folder=folder) == 0
+        assert ("Preparation  ready" in capsys.readouterr().out) is prepared
+        [path] = folder.glob("*/results.json")
+        assert bool(json.loads(path.read_text())["preparation"]) is prepared
+
+
+def test_confirmation_cost_includes_the_preparation_call(trial, claims, tmp_path, capsys):
+    trial.main(["--live"], ask=lambda _: "no", folder=tmp_path)
+    out = capsys.readouterr().out
+    most = sum(trial.largest_cost(c[4], trial.AMAZON) for c in claims) + trial.largest_cost(
+        trial.preparation_request(claims), trial.AMAZON, trial.PREPARATION_TOKENS)
+    assert f"₹{trial.rupees(most):.2f}" in out and "One short call without a claim" in out

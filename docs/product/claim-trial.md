@@ -1,7 +1,8 @@
 # The 30-claim AI test
 
-Written 27 December 2026. **Best result so far: 27 of 30, so the test has
-not passed** (Anthropic's own service, 2 January 2027; see below). On Amazon, two attempts that day each stopped at
+Written 27 December 2026, updated 2 January 2027. **Passed on Anthropic's own service, with made-up claims only:**
+30 of 30 on the original set and 30 of 30 on the new, varied set, both on 2 January 2027 (see below). **Amazon in
+India, the choice for real claims, has not answered a single claim yet.** On Amazon, two attempts that day each stopped at
 the first claim. Amazon's reason: `Error 002: Access to Bedrock models is not allowed for this account`.
 This is a block on the account, not on the key or the request, and only Amazon can lift it. The owner needs an
 Amazon support case. Do not run the test again until Haiku answers in the Mumbai console. Each run needs the
@@ -20,17 +21,29 @@ claim, and an explanation of up to 60 words. The program fills in the line items
 records. It never corrects what Haiku wrote; a wrong answer fails.
 
 The provider is asked to enforce the answer's form, so Haiku should not be able to add a field or leave out a quote
-mark. The provider prepares that form on first use, which may make the first claim slow. Amazon says this can take
-about 90 seconds and is then kept for 24 hours, so a first Amazon run may fail on time alone.
+mark. Amazon prepares that form on first use. Its
+[guide](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html), read 2 January 2027, says this
+can take about 90 seconds, is kept for 24 hours from first use, and needs a wait of at least 120 seconds.
+
+**On Amazon, one short call without a claim therefore comes first.** It uses the same model, settings and answer form,
+and may take up to 120 seconds. Its time is shown but is not part of the pass mark. If it fails, no claim is sent and
+it is not tried again. Every claim uses one shared form, so one call is enough. Google and Anthropic do not get this
+call: Anthropic's own service was quick enough without it.
+
+This has only been rehearsed with canned answers. Amazon does not promise that the next answer is fast, or say
+whether it keeps preparing the form after a caller gives up. **The product itself does not do this yet:** before any
+real use it needs its own preparation at least once a day, or the first claim of the day could miss its limit and go
+to a person without an AI explanation.
 
 The program waits up to 20 seconds, but an answer after 8 seconds still fails. The extra wait shows how late it was
-and whether it was correct. The whole run takes at most about 10 minutes.
+and whether it was correct. The whole run takes at most about 12 minutes.
 
 ## What it can cost
 
 | | Amount, before tax |
 | --- | ---: |
-| Largest possible cost for all 30 claims | ₹5.91 |
+| Largest possible cost, original set with the preparation call | ₹5.95 |
+| Largest possible cost, new set with the preparation call | ₹6.01 |
 | Default spending cap | ₹15 |
 | Highest cap the program accepts | ₹50 |
 
@@ -39,7 +52,7 @@ Before each claim the program sets aside the most that claim could cost, and sto
 If a call fails, it counts the full amount. The cap covers this one run only. It is our own count, not Amazon's
 bill.
 
-It never repeats a claim. It stops if the first call fails outright, or if three calls in a row give no
+It never repeats a claim. It stops if the preparation call or the first claim's call fails outright, or if three calls in a row give no
 usable reply.
 
 ## Rehearse it, free
