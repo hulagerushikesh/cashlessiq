@@ -847,8 +847,9 @@ before the attempt is issued or sent, and before a reply is used. Amazon and Cor
 
 [`agent_anthropic_pass.py`](../../apps/api/src/ciq_api/agent_anthropic_pass.py) asks Google, from inside the server,
 for a signed statement of which server this is, and exchanges it with Anthropic for a short pass. The protected
-handoff calls it, but **nothing gives the handoff an Anthropic approval, no built release contains this, and it has
-only met canned replies.** Neither Google nor Anthropic has been contacted.
+handoff calls it, and release `anthropic-pass` contains it, but **nothing gives the handoff an Anthropic approval, the
+release is not installed on any server, and it has only met canned replies.** Neither Google nor Anthropic has been
+contacted.
 
 - **One exact server.** The statement must name the reviewed Google identity, project and server, and be addressed to
   Anthropic. Otherwise nothing is sent to Anthropic. Anthropic checks Google's signature; this step does not.
@@ -875,5 +876,20 @@ How the [protected handoff](agent-installed-launcher.md#short-lived-source-and-r
 Fetching can take up to 7 seconds. The database passwords in the same input last 45 to 120 seconds and keep running
 down meanwhile, so issue them for close to 120.
 
+**Rehearsed online on 2 January 2027.** The two installed programs ran together on a temporary Linux machine, with
+made-up claims and canned Google and Anthropic replies:
+
+- **The whole path worked:** one pass was fetched before the handoff opened, one claim was sent, and its answer was
+  saved for a person to review. Afterwards the same claim could not be sent again, even from a restored database.
+- **Six wrong starts sent no claim:** a pasted key, an unapproved workspace, another server, a refusal by Anthropic,
+  a pass that ends too soon and a pass with wider permission.
+- **Two lost confirmations were handled safely,** one before and one after the answer, with no second send.
+- **It found a real fault.** [The first rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/53334439224) failed because the
+  database step refused any answer that reports token counts, and Claude always reports them. Every Claude answer would
+  have been paid for and then lost. It now accepts Claude's two counts, still refuses them for Cortex, and
+  [the second rehearsal](https://github.com/hulagerushikesh/cashlessiq/actions/runs/53335553524) passed.
+
+This does not show that Google or Anthropic accept this server, or how long a real answer takes.
+
 Still to do before a live test: the owner's setup in the Claude Console; putting the identifiers it gives into an
-approval; installing the network rule; and building a release with this step.
+approval; and installing the network rule and this release on the server.
