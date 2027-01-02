@@ -75,7 +75,8 @@ def test_ready_only_after_success_and_only_for_a_day(folder):
     assert not prep.format_ready(folder, START)
     assert attempt(folder, amazon, START) == "prepared" and len(amazon.calls) == 1
     assert prep.format_ready(folder, START) and prep.format_ready(folder, START + 23.9 * HOUR)
-    assert not prep.format_ready(folder, START + prep.READY_SECONDS)
+    # Written out, so a wrong setting in the program cannot also change the test.
+    assert not prep.format_ready(folder, START + 24 * HOUR - 30)
     assert not prep.format_ready(folder, START - 1)  # A clock set back is doubtful.
     path = folder / prep.STATE_FILE
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -87,7 +88,7 @@ def test_renewal_waits_until_the_old_format_has_surely_expired(folder):
     for later in (1, 12 * HOUR, 24 * HOUR, 24 * HOUR + prep.PREPARATION_SECONDS):
         assert attempt(folder, amazon, START + later) == "not_due"
     assert len(amazon.calls) == 1
-    again = START + prep.RENEW_SECONDS
+    again = START + 24 * HOUR + 180
     assert attempt(folder, amazon, again) == "prepared" and len(amazon.calls) == 2
     assert prep.format_ready(folder, again + HOUR)
 
