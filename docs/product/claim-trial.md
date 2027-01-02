@@ -208,6 +208,43 @@ One run each cannot show that either version is better.
   example, as do GOL007 to GOL011. The run therefore shows repeat answers to 11 questions, not 30 separate ones.
 - **The instructions were tuned on these same claims,** so new claims could do worse.
 
+## The new, varied set
+
+[30 new made-up claims](../../tests/fixtures/claim-trial/new-claims.json) cover 30 different situations and use all
+ten policy clauses. They include small and large sums insured, intensive care, waits that end on the day or one day
+later, two waits at once, cover that runs out partway, and a note asking Haiku to ignore the rules. Haiku has not
+seen any of them, and its instructions were not changed for them. Keep it that way: once the instructions are tuned
+on this set, it stops being a fair test.
+
+The expected answers were worked out by hand, and our rules agree with all 30. They were chosen to avoid the gaps
+listed below.
+
+Rehearse it, free:
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --provider anthropic --claims new
+```
+
+The paid run, which needs approval first, costs at most ₹5.41 before tax:
+
+```bash
+apps/api/.venv/bin/python scripts/claim_trial.py --live --provider anthropic --claims new
+```
+
+### Gaps found in our own rules while writing it
+
+Each was confirmed by running the rules on 2 January 2027. None is fixed yet, and Haiku cannot correct them, because it
+only explains the rules' result.
+
+| Situation | What our rules do | What the policy says |
+|---|---|---|
+| Note says "no history of trauma or accident", day 29 | Treat it as an accident and approve | Only real accidents skip the wait |
+| Eye-power correction of 9 dioptres | Refer it as excluded | The exclusion is for under 7.5 dioptres |
+| Newly issued policy, but covered without a break for years | Refer it for the first-30-days wait | That wait does not apply after 12 months of continuous cover |
+| Cataract surgery on both eyes | Apply one limit to the whole bill | The limit is per eye |
+| Separate diagnostics line with an over-limit room | Leave it unreduced | Everything except medicines shrinks in proportion |
+| No cover left | "Approve with deductions" for ₹0 | Nothing is payable; a person should see this clearly |
+
 ## Reading the result
 
 Each run gets its own private folder under `output/claim-trial/`, which is never uploaded. The file holds

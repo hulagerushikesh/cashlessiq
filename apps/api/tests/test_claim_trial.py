@@ -10,6 +10,7 @@ import pytest
 
 from ciq_api import agent_https_transport as transport
 from ciq_api.agent_contracts import canonical_json
+from ciq_api.assessment import calculate_rules
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts/claim_trial.py"
 KEY = "DUMMY-private-key"
@@ -63,6 +64,44 @@ def test_all_thirty_correct_answers_pass_and_cost_is_the_reported_use(trial, cla
     # The first save happens before the first call, already counting its full cost.
     assert saved[0]["results"][0]["problem"] == "started, no result saved"
     assert saved[0]["spent_at_most_inr"] > saved[1]["spent_at_most_inr"] > 0
+
+
+def test_new_claims_are_thirty_different_situations_with_agreed_answers(trial, claims):
+    prepared = trial.prepare_claims(claim_set="new")
+    situations = set()
+    for example, snapshot, *_ in prepared:
+        facts, policy = snapshot.snapshots()
+        result = calculate_rules(example["name"], facts,
+                                 {key: policy[key] for key in ("product_id", "version", "rules")})
+        # The fixture's answers were worked out by hand, apart from the program.
+        assert (result["outcome"], result["payable_inr"], set(result["clause_ids"])) == (
+            example["expected_outcome"], example["expected_payable_inr"],
+            set(example["expected_clause_ids"])), example["name"]
+        situations.add(canonical_json({**facts, "member_reference": "", "clinical_note": ""}))
+    assert len(situations) == len(prepared) == 30
+    originals = {canonical_json({**c[0]["facts"], "member_reference": "", "clinical_note": ""})
+                 for c in claims}
+    assert len(originals) == 11 and not originals & situations
+    cited = {clause for c in prepared for clause in c[0]["expected_clause_ids"]}
+    assert cited == {clause["clause_id"] for clause in policy["clauses"]}
+    for provider in trial.PROVIDERS.values():
+        worst = sum(trial.largest_cost(c[4], provider)
+                    for c in trial.prepare_claims(provider, "new"))
+        assert trial.rupees(worst) <= trial.DEFAULT_CAP_INR
+
+
+def test_hand_worked_answers_and_reasons_never_reach_the_model(trial):
+    for example, _, _, _, request in trial.prepare_claims(claim_set="new"):
+        for hidden in ("covers", "working"):
+            assert example[hidden] not in request.body_json
+        assert "expected_" not in request.body_json
+
+
+def test_new_claims_rehearsal_is_saved_apart_from_the_original_set(trial, tmp_path, capsys):
+    assert trial.main(["--claims", "new"], folder=tmp_path) == 0
+    assert "30 of 30" in capsys.readouterr().out
+    [path] = tmp_path.glob("*-rehearsal-new/results.json")
+    assert json.loads(path.read_text())["claim_set"] == "new"
 
 
 def test_worst_case_for_all_claims_fits_the_default_cap(trial, claims):

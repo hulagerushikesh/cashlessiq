@@ -53,6 +53,8 @@ from ciq_api.assessment import calculate_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIRMATION = "RUN 30 CLAIMS"
+# The original set repeats 11 situations; the new set has 30 different ones.
+NEW_CLAIMS = ROOT / "tests/fixtures/claim-trial/new-claims.json"
 
 
 @dataclass(frozen=True)
@@ -120,10 +122,12 @@ def rupees(nano_usd):
     return nano_usd * INR_PER_USD / 1_000_000_000
 
 
-def prepare_claims(provider=AMAZON):
+def prepare_claims(provider=AMAZON, claim_set="original"):
     policy = json.loads(files("ciq_api").joinpath("fixtures/policy-template.json").read_text())
+    examples = (policy["examples"] if claim_set == "original"
+                else json.loads(NEW_CLAIMS.read_text())["claims"])
     claims = []
-    for example in policy["examples"]:
+    for example in examples:
         snapshot = capture_input(
             tenant_id=uuid4(), request_id="REQ-" + example["name"], policy_id=uuid4(),
             input_revision=1, review_version=1, correlation_id=uuid4(),
@@ -374,10 +378,11 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
     return report
 
 
-def results_file(folder, live, provider=AMAZON):
+def results_file(folder, live, provider=AMAZON, claim_set="original"):
     """Create a new private folder; never reuse or replace an earlier result."""
     name = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + ("-live" if live else "-rehearsal")
     name += "" if provider is AMAZON else "-" + NAMES[provider].lower()
+    name += "" if claim_set == "original" else "-" + claim_set
     target = folder / name
     folder.mkdir(parents=True, exist_ok=True)
     target.mkdir(mode=0o700)
@@ -386,7 +391,7 @@ def results_file(folder, live, provider=AMAZON):
     def save(report):
         temporary = target / "results.tmp"
         with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
-            json.dump({"live": live, **report}, out, indent=1)
+            json.dump({"live": live, "claim_set": claim_set, **report}, out, indent=1)
         temporary.replace(path)
 
     return path, save
@@ -397,17 +402,18 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
     parser = argparse.ArgumentParser(description="Test 30 made-up claims, one call each.")
     parser.add_argument("--live", action="store_true", help="PAID: call the provider")
     parser.add_argument("--provider", choices=PROVIDERS, default="amazon")
+    parser.add_argument("--claims", choices=("original", "new"), default="original")
     parser.add_argument("--cap-inr", type=int, default=DEFAULT_CAP_INR)
     options = parser.parse_args(argv)
     if not 1 <= options.cap_inr <= MAX_CAP_INR:
         parser.error(f"the cap must be 1 to {MAX_CAP_INR} rupees")
     provider = PROVIDERS[options.provider]
     company = NAMES[provider]
-    claims = prepare_claims(provider)
+    claims = prepare_claims(provider, options.claims)
     exchange = rehearsal_exchange
     if options.live:
         most = sum(largest_cost(claim[4], provider) for claim in claims)
-        print(f"PAID RUN: {len(claims)} made-up claims to {provider.model}.")
+        print(f"PAID RUN: {len(claims)} made-up claims ({options.claims} set) to {provider.model}.")
         print(f"Provider: {provider.label}.")
         print(f"Largest possible cost ₹{rupees(most):.2f}, cap ₹{options.cap_inr}, before tax.")
         if ask(f"Type {CONFIRMATION} to continue: ") != CONFIRMATION:
@@ -428,7 +434,7 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
             print("That does not look like a key. Nothing was sent.")
             return 2
         exchange = live_exchange(token, provider)
-    path, save = results_file(folder, options.live, provider)
+    path, save = results_file(folder, options.live, provider, options.claims)
     report = run(claims, exchange, options.cap_inr, save, provider=provider)
     for item in report["results"]:
         print(f"{item['claim']}  {'pass' if item['passed'] else 'FAIL'}  "

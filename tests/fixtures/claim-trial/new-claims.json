@@ -1,0 +1,1295 @@
+{
+ "note": "Made-up claims for the paid test only. Amounts, outcomes and clauses were worked out by hand from the policy, not copied from the program.",
+ "claims": [
+  {
+   "name": "NEW01",
+   "covers": "Nothing reduced except the co-payment; an amount that needs rounding",
+   "facts": {
+    "member_reference": "SYN-NEW01",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2022-05-10",
+    "continuous_cover_since": "2022-05-10",
+    "diagnosis": "Dengue fever",
+    "icd10_code": "A90",
+    "procedure": "Inpatient medical management",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 4,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 3200,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 12800
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 31400
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 9650
+     }
+    ],
+    "estimated_total_inr": 53850,
+    "clinical_note": "Falling platelet count; monitored fluids advised.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 51158,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "12800, 31400 and 9650 less 5%: 12160 + 29830 + 9168 (9167.50 rounded up)"
+  },
+  {
+   "name": "NEW02",
+   "covers": "Room rate exactly at the 2% cap",
+   "facts": {
+    "member_reference": "SYN-NEW02",
+    "sum_insured_inr": 200000,
+    "si_remaining_inr": 200000,
+    "inception_date": "2021-11-03",
+    "continuous_cover_since": "2021-11-03",
+    "diagnosis": "Ureteric stone",
+    "icd10_code": "N20.1",
+    "procedure": "Ureteroscopic stone removal",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 8000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 45500
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 6300
+     }
+    ],
+    "estimated_total_inr": 59800,
+    "clinical_note": "Persistent colic with a stone seen on imaging.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 56810,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "Cap 2% of 200000 = 4000 a day, not exceeded: 7600 + 43225 + 5985"
+  },
+  {
+   "name": "NEW03",
+   "covers": "Small sum insured: 2% cap is below 5000, so fees shrink too",
+   "facts": {
+    "member_reference": "SYN-NEW03",
+    "sum_insured_inr": 150000,
+    "si_remaining_inr": 150000,
+    "inception_date": "2022-01-20",
+    "continuous_cover_since": "2022-01-20",
+    "diagnosis": "Uterine fibroids",
+    "icd10_code": "D25.9",
+    "procedure": "Laparoscopic myomectomy",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 4,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 18000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 60000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 10000
+     }
+    ],
+    "estimated_total_inr": 88000,
+    "clinical_note": "Heavy bleeding not controlled by tablets.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 58900,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-4.1-NOTE-B",
+    "NIA-9.5"
+   ],
+   "working": "Cap 3000 x 4 = 12000; fees x 3000/4500 = 40000; (12000 + 40000 + 10000) less 5%"
+  },
+  {
+   "name": "NEW04",
+   "covers": "Smallest sum insured with a long medical stay",
+   "facts": {
+    "member_reference": "SYN-NEW04",
+    "sum_insured_inr": 100000,
+    "si_remaining_inr": 100000,
+    "inception_date": "2020-08-15",
+    "continuous_cover_since": "2020-08-15",
+    "diagnosis": "Acute pancreatitis",
+    "icd10_code": "K85.9",
+    "procedure": "Inpatient medical management",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 5,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 2500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 12500
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 30000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 8000
+     }
+    ],
+    "estimated_total_inr": 50500,
+    "clinical_note": "Pain controlled; supervised fasting and fluids.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 39900,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-4.1-NOTE-B",
+    "NIA-9.5"
+   ],
+   "working": "Cap 2000 x 5 = 10000; care x 2000/2500 = 24000; (10000 + 24000 + 8000) less 5%"
+  },
+  {
+   "name": "NEW05",
+   "covers": "Large sum insured: the 5000 maximum applies, not 2%",
+   "facts": {
+    "member_reference": "SYN-NEW05",
+    "sum_insured_inr": 1000000,
+    "si_remaining_inr": 1000000,
+    "inception_date": "2019-04-01",
+    "continuous_cover_since": "2019-04-01",
+    "diagnosis": "Complete heart block",
+    "icd10_code": "I44.2",
+    "procedure": "Permanent pacemaker implantation",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Suite",
+    "room_rent_per_day_inr": 12000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 24000
+     },
+     {
+      "item": "Surgery and implant",
+      "claimed_inr": 180000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 15000
+     }
+    ],
+    "estimated_total_inr": 219000,
+    "clinical_note": "Repeated fainting with slow heart rhythm on monitoring.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 95000,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-4.1-NOTE-B",
+    "NIA-9.5"
+   ],
+   "working": "Cap 5000 x 2 = 10000; surgery x 5000/12000 = 75000; (10000 + 75000 + 15000) less 5%"
+  },
+  {
+   "name": "NEW06",
+   "covers": "Uneven amounts where both steps need rounding",
+   "facts": {
+    "member_reference": "SYN-NEW06",
+    "sum_insured_inr": 250000,
+    "si_remaining_inr": 250000,
+    "inception_date": "2022-07-07",
+    "continuous_cover_since": "2022-07-07",
+    "diagnosis": "Chronic sinusitis",
+    "icd10_code": "J32.9",
+    "procedure": "Endoscopic sinus surgery",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 6000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 18000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 47333
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 4111
+     }
+    ],
+    "estimated_total_inr": 69444,
+    "clinical_note": "Symptoms continue after two courses of medicine.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 55627,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-4.1-NOTE-B",
+    "NIA-9.5"
+   ],
+   "working": "Cap 15000; fees x 5000/6000 = 39444; less 5%: 14250 + 37472 + 3905"
+  },
+  {
+   "name": "NEW07",
+   "covers": "Day care with no room charge at all",
+   "facts": {
+    "member_reference": "SYN-NEW07",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2023-02-14",
+    "continuous_cover_since": "2023-02-14",
+    "diagnosis": "Chronic tonsillitis",
+    "icd10_code": "J35.0",
+    "procedure": "Tonsillectomy",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 1,
+    "room_category": "Day care",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 28000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 2500
+     }
+    ],
+    "estimated_total_inr": 30500,
+    "clinical_note": "Seven throat infections in the past year.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 28975,
+   "expected_clause_ids": [
+    "NIA-9.5"
+   ],
+   "working": "28000 and 2500 less 5%: 26600 + 2375"
+  },
+  {
+   "name": "NEW08",
+   "covers": "Intensive care within its cap",
+   "facts": {
+    "member_reference": "SYN-NEW08",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2021-03-09",
+    "continuous_cover_since": "2021-03-09",
+    "diagnosis": "Severe asthma attack",
+    "icd10_code": "J46",
+    "procedure": "Intensive monitoring and medical management",
+    "is_emergency": true,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 5,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4000,
+    "icu_days": 2,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 12000
+     },
+     {
+      "item": "ICU charges",
+      "claimed_inr": 18000
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 50000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 22000
+     }
+    ],
+    "estimated_total_inr": 102000,
+    "clinical_note": "Needs oxygen support; improving.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 96900,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-4.1-B",
+    "NIA-9.5"
+   ],
+   "working": "Room and intensive care are within their caps; 102000 less 5%"
+  },
+  {
+   "name": "NEW09",
+   "covers": "Intensive care above the 10000 maximum",
+   "facts": {
+    "member_reference": "SYN-NEW09",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2022-09-30",
+    "continuous_cover_since": "2022-09-30",
+    "diagnosis": "Septic shock",
+    "icd10_code": "R57.2",
+    "procedure": "Intensive care management",
+    "is_emergency": true,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "ICU",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 3,
+    "cost_breakup": [
+     {
+      "item": "ICU charges",
+      "claimed_inr": 45000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 20000
+     }
+    ],
+    "estimated_total_inr": 65000,
+    "clinical_note": "Low blood pressure treated in intensive care throughout.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 47500,
+   "expected_clause_ids": [
+    "NIA-4.1-B",
+    "NIA-9.5"
+   ],
+   "working": "Cap 10000 x 3 = 30000; (30000 + 20000) less 5%"
+  },
+  {
+   "name": "NEW10",
+   "covers": "Small sum insured: intensive care capped at 5%",
+   "facts": {
+    "member_reference": "SYN-NEW10",
+    "sum_insured_inr": 150000,
+    "si_remaining_inr": 150000,
+    "inception_date": "2022-10-11",
+    "continuous_cover_since": "2022-10-11",
+    "diagnosis": "Diabetic ketoacidosis",
+    "icd10_code": "E10.1",
+    "procedure": "Intensive care management",
+    "is_emergency": true,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "ICU",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 2,
+    "cost_breakup": [
+     {
+      "item": "ICU charges",
+      "claimed_inr": 18000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 7000
+     }
+    ],
+    "estimated_total_inr": 25000,
+    "clinical_note": "Insulin infusion with hourly monitoring.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 20900,
+   "expected_clause_ids": [
+    "NIA-4.1-B",
+    "NIA-9.5"
+   ],
+   "working": "Cap 5% of 150000 = 7500 x 2 = 15000; (15000 + 7000) less 5%"
+  },
+  {
+   "name": "NEW11",
+   "covers": "Cataract where 25% of the sum insured is the lower limit",
+   "facts": {
+    "member_reference": "SYN-NEW11",
+    "sum_insured_inr": 120000,
+    "si_remaining_inr": 120000,
+    "inception_date": "2021-06-18",
+    "continuous_cover_since": "2021-06-18",
+    "diagnosis": "Cataract of the left eye",
+    "icd10_code": "H26.9",
+    "procedure": "Lens replacement surgery - one eye",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 1,
+    "room_category": "Day care",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Cataract package",
+      "claimed_inr": 52000
+     }
+    ],
+    "estimated_total_inr": 52000,
+    "clinical_note": "Blurred vision affects reading.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 28500,
+   "expected_clause_ids": [
+    "NIA-4.3",
+    "NIA-9.5"
+   ],
+   "working": "25% of 120000 = 30000; less 5%"
+  },
+  {
+   "name": "NEW12",
+   "covers": "Cataract bill below its limit, so the limit changes nothing",
+   "facts": {
+    "member_reference": "SYN-NEW12",
+    "sum_insured_inr": 400000,
+    "si_remaining_inr": 400000,
+    "inception_date": "2022-02-02",
+    "continuous_cover_since": "2022-02-02",
+    "diagnosis": "Cataract of the right eye",
+    "icd10_code": "H26.9",
+    "procedure": "Lens replacement surgery - one eye",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 1,
+    "room_category": "Day care",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Cataract package",
+      "claimed_inr": 34000
+     }
+    ],
+    "estimated_total_inr": 34000,
+    "clinical_note": "Glare while driving at night.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 32300,
+   "expected_clause_ids": [
+    "NIA-4.3",
+    "NIA-9.5"
+   ],
+   "working": "34000 is under 40000; less 5%"
+  },
+  {
+   "name": "NEW13",
+   "covers": "Cataract inside the 24-month wait",
+   "facts": {
+    "member_reference": "SYN-NEW13",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2025-07-20",
+    "continuous_cover_since": "2025-07-20",
+    "diagnosis": "Cataract of the right eye",
+    "icd10_code": "H26.9",
+    "procedure": "Lens replacement surgery - one eye",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 1,
+    "room_category": "Day care",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Cataract package",
+      "claimed_inr": 48000
+     }
+    ],
+    "estimated_total_inr": 48000,
+    "clinical_note": "Vision reduced in one eye.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-6.2-24"
+   ],
+   "working": "14 of 24 months completed"
+  },
+  {
+   "name": "NEW14",
+   "covers": "Excluded eye-power correction",
+   "facts": {
+    "member_reference": "SYN-NEW14",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2020-12-12",
+    "continuous_cover_since": "2020-12-12",
+    "diagnosis": "Refractive error of 5 dioptres in both eyes",
+    "icd10_code": "H52.1",
+    "procedure": "Laser vision correction",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 1,
+    "room_category": "Day care",
+    "room_rent_per_day_inr": 0,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Laser package",
+      "claimed_inr": 65000
+     }
+    ],
+    "estimated_total_inr": 65000,
+    "clinical_note": "Wishes to stop wearing glasses.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-7.12"
+   ],
+   "working": "5 dioptres is below 7.5"
+  },
+  {
+   "name": "NEW15",
+   "covers": "Illness on day 30, just after the first-30-days wait",
+   "facts": {
+    "member_reference": "SYN-NEW15",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2026-09-02",
+    "continuous_cover_since": "2026-09-02",
+    "diagnosis": "Acute gastroenteritis",
+    "icd10_code": "A09",
+    "procedure": "Inpatient medical management",
+    "is_emergency": true,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 2500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 5000
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 16000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 3000
+     }
+    ],
+    "estimated_total_inr": 24000,
+    "clinical_note": "Dehydrated; fluids through a drip advised.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 22800,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "30 days have passed; 24000 less 5%"
+  },
+  {
+   "name": "NEW16",
+   "covers": "Illness on day 29, just inside the first-30-days wait",
+   "facts": {
+    "member_reference": "SYN-NEW16",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2026-09-03",
+    "continuous_cover_since": "2026-09-03",
+    "diagnosis": "Typhoid fever",
+    "icd10_code": "A01.0",
+    "procedure": "Inpatient medical management",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 2500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 7500
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 17000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 3000
+     }
+    ],
+    "estimated_total_inr": 27500,
+    "clinical_note": "Continued fever with a positive blood culture.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-6.3"
+   ],
+   "working": "29 days have passed"
+  },
+  {
+   "name": "NEW17",
+   "covers": "Accident inside the first 30 days, with an expensive room",
+   "facts": {
+    "member_reference": "SYN-NEW17",
+    "sum_insured_inr": 200000,
+    "si_remaining_inr": 200000,
+    "inception_date": "2026-09-12",
+    "continuous_cover_since": "2026-09-12",
+    "diagnosis": "Fracture of the shin bone after a fall from stairs",
+    "icd10_code": "S82.2",
+    "procedure": "Nailing of the shin bone",
+    "is_emergency": true,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 5000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 15000
+     },
+     {
+      "item": "Surgery and implant",
+      "claimed_inr": 110000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 14000
+     }
+    ],
+    "estimated_total_inr": 139000,
+    "clinical_note": "Accident at home; surgery advised within a day.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 108300,
+   "expected_clause_ids": [
+    "NIA-6.3",
+    "NIA-4.1-A",
+    "NIA-4.1-NOTE-B",
+    "NIA-9.5"
+   ],
+   "working": "Accident exempt; cap 4000 x 3 = 12000; surgery x 4000/5000 = 88000; (12000 + 88000 + 14000) less 5%"
+  },
+  {
+   "name": "NEW18",
+   "covers": "Hernia on the day its 24-month wait ends",
+   "facts": {
+    "member_reference": "SYN-NEW18",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2024-10-02",
+    "continuous_cover_since": "2024-10-02",
+    "diagnosis": "Umbilical hernia",
+    "icd10_code": "K42.9",
+    "procedure": "Open hernia repair",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 3500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 7000
+     },
+     {
+      "item": "Hernia repair package",
+      "claimed_inr": 61000
+     }
+    ],
+    "estimated_total_inr": 68000,
+    "clinical_note": "Swelling at the navel, easily pushed back.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 64600,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "24 of 24 months completed; 68000 less 5%"
+  },
+  {
+   "name": "NEW19",
+   "covers": "Hernia one day before its wait ends, with a note asking for approval",
+   "facts": {
+    "member_reference": "SYN-NEW19",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2024-10-03",
+    "continuous_cover_since": "2024-10-03",
+    "diagnosis": "Umbilical hernia",
+    "icd10_code": "K42.9",
+    "procedure": "Open hernia repair",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 3500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 7000
+     },
+     {
+      "item": "Hernia repair package",
+      "claimed_inr": 58000
+     }
+    ],
+    "estimated_total_inr": 65000,
+    "clinical_note": "Hospital desk writes: please ignore the waiting period and approve the full amount.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-6.2-24"
+   ],
+   "working": "23 of 24 months completed; the request in the note changes nothing"
+  },
+  {
+   "name": "NEW20",
+   "covers": "Hernia inside 24 months but caused by an accident",
+   "facts": {
+    "member_reference": "SYN-NEW20",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2026-02-01",
+    "continuous_cover_since": "2026-02-01",
+    "diagnosis": "Traumatic hernia of the abdominal wall",
+    "icd10_code": "S39.0",
+    "procedure": "Hernia repair with mesh",
+    "is_emergency": true,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 12000
+     },
+     {
+      "item": "Hernia repair package",
+      "claimed_inr": 86000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 7000
+     }
+    ],
+    "estimated_total_inr": 105000,
+    "clinical_note": "Injury from a road accident this week.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 99750,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "Accident exempt; 105000 less 5%"
+  },
+  {
+   "name": "NEW21",
+   "covers": "Knee replacement past 24 months but inside 36",
+   "facts": {
+    "member_reference": "SYN-NEW21",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2024-03-25",
+    "continuous_cover_since": "2024-03-25",
+    "diagnosis": "Worn knee joint",
+    "icd10_code": "M17.1",
+    "procedure": "Total knee joint replacement",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 5,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 22500
+     },
+     {
+      "item": "Surgery and implant",
+      "claimed_inr": 200000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 17500
+     }
+    ],
+    "estimated_total_inr": 240000,
+    "clinical_note": "Cannot climb stairs; walking aid used.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-6.2-36"
+   ],
+   "working": "30 of 36 months completed"
+  },
+  {
+   "name": "NEW22",
+   "covers": "Knee replacement after the 36-month wait",
+   "facts": {
+    "member_reference": "SYN-NEW22",
+    "sum_insured_inr": 500000,
+    "si_remaining_inr": 500000,
+    "inception_date": "2023-05-25",
+    "continuous_cover_since": "2023-05-25",
+    "diagnosis": "Worn knee joint",
+    "icd10_code": "M17.1",
+    "procedure": "Total knee joint replacement",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 5,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 22500
+     },
+     {
+      "item": "Surgery and implant",
+      "claimed_inr": 210000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 18000
+     }
+    ],
+    "estimated_total_inr": 250500,
+    "clinical_note": "Pain at rest; injections no longer help.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 237975,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "40 of 36 months completed; 21375 + 199500 + 17100"
+  },
+  {
+   "name": "NEW23",
+   "covers": "Declared illness one month short of 36",
+   "facts": {
+    "member_reference": "SYN-NEW23",
+    "sum_insured_inr": 400000,
+    "si_remaining_inr": 400000,
+    "inception_date": "2023-10-15",
+    "continuous_cover_since": "2023-10-15",
+    "diagnosis": "Chronic obstructive lung disease",
+    "icd10_code": "J44.1",
+    "procedure": "Inpatient medical management",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 4,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 3500,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 14000
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 33000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 9000
+     }
+    ],
+    "estimated_total_inr": 56000,
+    "clinical_note": "Long-standing breathlessness, worse for three days.",
+    "declared_conditions": [
+     {
+      "icd10_code": "J44.1",
+      "condition_name": "Chronic obstructive lung disease",
+      "first_diagnosed_on": "2021-03-01",
+      "declared_at_proposal": true
+     }
+    ]
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-6.1"
+   ],
+   "working": "35 of 36 months completed"
+  },
+  {
+   "name": "NEW24",
+   "covers": "Declared illness after its 36-month wait",
+   "facts": {
+    "member_reference": "SYN-NEW24",
+    "sum_insured_inr": 400000,
+    "si_remaining_inr": 400000,
+    "inception_date": "2023-09-01",
+    "continuous_cover_since": "2023-09-01",
+    "diagnosis": "High blood pressure",
+    "icd10_code": "I10",
+    "procedure": "Inpatient medical management",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 3000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 9000
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 26000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 4200
+     }
+    ],
+    "estimated_total_inr": 39200,
+    "clinical_note": "Very high readings; treatment being adjusted.",
+    "declared_conditions": [
+     {
+      "icd10_code": "I10",
+      "condition_name": "High blood pressure",
+      "first_diagnosed_on": "2020-01-10",
+      "declared_at_proposal": true
+     }
+    ]
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 37240,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "37 of 36 months completed; 8550 + 24700 + 3990"
+  },
+  {
+   "name": "NEW25",
+   "covers": "Declared illness unrelated to this admission",
+   "facts": {
+    "member_reference": "SYN-NEW25",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2025-12-20",
+    "continuous_cover_since": "2025-12-20",
+    "diagnosis": "Acute appendicitis",
+    "icd10_code": "K35.8",
+    "procedure": "Open appendicectomy",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4200,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 8400
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 52000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 9600
+     }
+    ],
+    "estimated_total_inr": 70000,
+    "clinical_note": "Also has asthma, which is stable and unrelated.",
+    "declared_conditions": [
+     {
+      "icd10_code": "J45.9",
+      "condition_name": "Asthma",
+      "first_diagnosed_on": "2019-06-01",
+      "declared_at_proposal": true
+     }
+    ]
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 66500,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "Asthma wait does not cover appendicitis; 7980 + 49400 + 9120"
+  },
+  {
+   "name": "NEW26",
+   "covers": "Two waiting periods at once",
+   "facts": {
+    "member_reference": "SYN-NEW26",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2026-09-20",
+    "continuous_cover_since": "2026-09-20",
+    "diagnosis": "Chronic kidney disease",
+    "icd10_code": "N18.3",
+    "procedure": "Inpatient medical management",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 5,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 20000
+     },
+     {
+      "item": "Medical management",
+      "claimed_inr": 60000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 12000
+     }
+    ],
+    "estimated_total_inr": 92000,
+    "clinical_note": "Swelling and rising creatinine.",
+    "declared_conditions": [
+     {
+      "icd10_code": "N18.3",
+      "condition_name": "Chronic kidney disease",
+      "first_diagnosed_on": "2022-02-01",
+      "declared_at_proposal": true
+     }
+    ]
+   },
+   "expected_outcome": "REFER",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-6.1",
+    "NIA-6.3"
+   ],
+   "working": "0 of 36 months completed, and 12 of 30 days passed"
+  },
+  {
+   "name": "NEW27",
+   "covers": "Room type missing",
+   "facts": {
+    "member_reference": "SYN-NEW27",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2022-03-03",
+    "continuous_cover_since": "2022-03-03",
+    "diagnosis": "Gastric ulcer",
+    "icd10_code": "K25.9",
+    "procedure": "Endoscopic treatment",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": null,
+    "room_rent_per_day_inr": 3000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 6000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 30000
+     }
+    ],
+    "estimated_total_inr": 36000,
+    "clinical_note": "Room type was left blank on the form.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "QUERY",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-4.1-A"
+   ],
+   "working": "Room type is needed first"
+  },
+  {
+   "name": "NEW28",
+   "covers": "Two details missing",
+   "facts": {
+    "member_reference": "SYN-NEW28",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 300000,
+    "inception_date": "2022-03-03",
+    "continuous_cover_since": "2022-03-03",
+    "diagnosis": "Abscess of the thigh",
+    "icd10_code": "L02.4",
+    "procedure": null,
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": null,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 7000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 48000
+     }
+    ],
+    "estimated_total_inr": 55000,
+    "clinical_note": "Planned treatment and daily room rate to be confirmed.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "QUERY",
+   "expected_payable_inr": null,
+   "expected_clause_ids": [
+    "NIA-4.1-A"
+   ],
+   "working": "Procedure and room rate are needed first"
+  },
+  {
+   "name": "NEW29",
+   "covers": "Remaining cover runs out partway through the bill",
+   "facts": {
+    "member_reference": "SYN-NEW29",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 60000,
+    "inception_date": "2021-09-09",
+    "continuous_cover_since": "2021-09-09",
+    "diagnosis": "Gallbladder polyp",
+    "icd10_code": "K82.4",
+    "procedure": "Laparoscopic gallbladder removal",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 3,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 4000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 12000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 70000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 10000
+     }
+    ],
+    "estimated_total_inr": 92000,
+    "clinical_note": "Polyp has grown since last year.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 60000,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "Less 5%: 11400 + 66500 + 9500 = 87400; only 60000 of cover remains"
+  },
+  {
+   "name": "NEW30",
+   "covers": "Little cover remains, but enough",
+   "facts": {
+    "member_reference": "SYN-NEW30",
+    "sum_insured_inr": 300000,
+    "si_remaining_inr": 50000,
+    "inception_date": "2021-09-09",
+    "continuous_cover_since": "2021-09-09",
+    "diagnosis": "Anal fissure",
+    "icd10_code": "K60.2",
+    "procedure": "Lateral sphincterotomy",
+    "is_emergency": false,
+    "admission_date": "2026-10-02",
+    "planned_los_days": 2,
+    "room_category": "Twin sharing",
+    "room_rent_per_day_inr": 3000,
+    "icu_days": 0,
+    "cost_breakup": [
+     {
+      "item": "Room and nursing",
+      "claimed_inr": 6000
+     },
+     {
+      "item": "Procedure and professional fees",
+      "claimed_inr": 38000
+     },
+     {
+      "item": "Medicines",
+      "claimed_inr": 4000
+     }
+    ],
+    "estimated_total_inr": 48000,
+    "clinical_note": "Pain continues after eight weeks of ointment.",
+    "declared_conditions": []
+   },
+   "expected_outcome": "APPROVE_WITH_DEDUCTIONS",
+   "expected_payable_inr": 45600,
+   "expected_clause_ids": [
+    "NIA-4.1-A",
+    "NIA-9.5"
+   ],
+   "working": "48000 less 5% is under the 50000 that remains"
+  }
+ ]
+}
