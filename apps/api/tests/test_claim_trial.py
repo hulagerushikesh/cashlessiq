@@ -10,6 +10,7 @@ import pytest
 
 from ciq_api import agent_https_transport as transport
 from ciq_api.agent_contracts import canonical_json
+from ciq_api.agent_format_preparation import PREPARATION_TEXT
 from ciq_api.assessment import calculate_rules
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts/claim_trial.py"
@@ -523,13 +524,13 @@ def canned_preparation(trial, claims, asked):
 
 
 def test_preparation_uses_the_same_answer_format_but_sends_no_claim(trial, claims):
-    request = trial.preparation_request(claims)
+    request = trial.preparation_request()
     body = json.loads(request.body_json)
     formats = {canonical_json(json.loads(c[4].body_json)["output_config"])
                for name in ("original", "new") for c in trial.prepare_claims(claim_set=name)}
     # Amazon prepares each different format separately, so every claim must share this one.
     assert formats == {canonical_json(body["output_config"])}
-    assert body["messages"] == [{"role": "user", "content": trial.PREPARATION_TEXT}]
+    assert body["messages"] == [{"role": "user", "content": PREPARATION_TEXT}]
     assert "GOL001" not in request.body_json
     assert request.request_digest == hashlib.sha256(request.body_json.encode()).hexdigest()
 
@@ -574,7 +575,7 @@ def test_only_the_preparation_call_may_wait_two_minutes(trial, claims, monkeypat
     monkeypatch.setattr(trial.ObservedPost, "exchange",
                         lambda self, _body, *, timeout: waited.append(
                             (timeout, self._max_seconds)) or b"ok")
-    trial.live_preparation(KEY)(trial.preparation_request(claims))
+    trial.live_preparation(KEY)(trial.preparation_request())
     trial.live_exchange(KEY)(claims[0][4], claims[0][1], claims[0][3])
     assert waited == [(120, 120), (20, 20)]
 
@@ -592,5 +593,5 @@ def test_confirmation_cost_includes_the_preparation_call(trial, claims, tmp_path
     trial.main(["--live"], ask=lambda _: "no", folder=tmp_path)
     out = capsys.readouterr().out
     most = sum(trial.largest_cost(c[4], trial.AMAZON) for c in claims) + trial.largest_cost(
-        trial.preparation_request(claims), trial.AMAZON, trial.PREPARATION_TOKENS)
+        trial.preparation_request(), trial.AMAZON, trial.PREPARATION_TOKENS)
     assert f"₹{trial.rupees(most):.2f}" in out and "One short call without a claim" in out

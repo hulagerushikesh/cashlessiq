@@ -35,6 +35,11 @@ from uuid import uuid4
 from ciq_api.agent_bedrock_response import parse_bedrock_message
 from ciq_api.agent_brief_answer import reply_code
 from ciq_api.agent_contracts import AgentContext, canonical_json, capture_input, fingerprint
+from ciq_api.agent_format_preparation import (
+    PREPARATION_SECONDS,
+    PREPARATION_TOKENS,
+    preparation_request,
+)
 from ciq_api.agent_https_transport import (
     BEDROCK_INDIA_HOST,
     BEDROCK_INDIA_MODEL,
@@ -108,15 +113,6 @@ CONFIG = CapturedOneShotConfig(
 # A claim still fails after CONFIG.seconds. Waiting longer only shows how late the
 # answer was and whether it was correct, instead of paying for a reply and losing it.
 WAIT_SECONDS = 20
-# Amazon prepares a new answer format on first use, which it says can take about 90
-# seconds, and keeps it for 24 hours. Its guide advises waiting at least 120 seconds.
-# One short call without a claim does this first, so no claim is failed for it.
-PREPARATION_SECONDS = 120
-PREPARATION_TOKENS = 256
-PREPARATION_TEXT = (
-    "This is a connection check with no claim. Use QUERY, null amounts, an empty clause "
-    "list, the code 00000000 and the explanation: Connection check only, no claim was sent."
-)
 
 
 def cost(input_tokens, output_tokens, provider=AMAZON):
@@ -158,16 +154,6 @@ def prepare_claims(provider=AMAZON, claim_set="original"):
                 "body_json": canonical_json(body), "request_digest": fingerprint(body)})
         claims.append((example, snapshot, context, operation, request))
     return claims
-
-
-def preparation_request(claims):
-    """The same model, settings and answer format as every claim, without a claim."""
-    request = claims[0][4]
-    body = json.loads(request.body_json)
-    body |= {"max_tokens": PREPARATION_TOKENS,
-             "messages": [{"role": "user", "content": PREPARATION_TEXT}]}
-    return request.model_copy(update={
-        "body_json": canonical_json(body), "request_digest": fingerprint(body)})
 
 
 def expected_answer(snapshot, operation):
@@ -361,7 +347,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON, 
         save(report)
 
     if prepare:
-        request = preparation_request(claims)
+        request = preparation_request()
         reserve = largest_cost(request, provider, PREPARATION_TOKENS)
         if spent + reserve > cap:
             report["stopped"] = "the preparation call might not fit under the spending cap"
@@ -494,7 +480,7 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
     if options.live:
         most = sum(largest_cost(claim[4], provider) for claim in claims)
         if prepare:
-            most += largest_cost(preparation_request(claims), provider, PREPARATION_TOKENS)
+            most += largest_cost(preparation_request(), provider, PREPARATION_TOKENS)
         print(f"PAID RUN: {len(claims)} made-up claims ({options.claims} set) to {provider.model}.")
         print(f"Provider: {provider.label}.")
         if prepare:

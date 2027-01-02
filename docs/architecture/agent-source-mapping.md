@@ -792,3 +792,27 @@ The [source isolation proposal](../product/p2-isolation-proposal.md),
 [integration sequence](product-agent-integration.md) and
 [inactive ledger](agent-run-ledger.md) remain applicable. No source or live
 execution gate closes merely because this mapping has been written down.
+
+### Daily preparation of the Amazon answer format — 2 January 2027
+
+Amazon's [guide](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html) says an enforced answer
+format can take about 90 seconds to prepare on first use, and is kept for 24 hours from that first use. A claim has 8
+seconds. [`agent_format_preparation.py`](../../apps/api/src/ciq_api/agent_format_preparation.py) therefore makes one
+short call, without a claim, that may wait 120 seconds.
+
+- **Ready check:** `format_ready` is true only after a successful call, for just under 24 hours. Any doubt (no record,
+  a damaged record, a clock set back, a changed model or format) means not ready. A claim must then go to a person
+  without calling Amazon.
+- **Renewal:** calling early does not extend the 24 hours, so the next call waits until three minutes after they
+  end. About four minutes a day are therefore not ready, plus the time the call takes and the wait for the next
+  scheduled check. The time of day moves later by the same amount each day.
+- **Limits:** at most three calls in any 24 hours, at least an hour apart after a failure. Each attempt is saved
+  before it is sent, so a crash cannot cause repeated calls. Two runs at once make one call.
+- **Cost:** at most ₹0.05 a call before tax, so about ₹1.50 a month, or ₹4.50 if every attempt were used.
+- **Long wait:** only this exact request may wait 120 seconds. Every other call keeps its 10-second limit.
+
+**It is switched off.** No service, timer or screen calls it, and no claim path reads `format_ready` yet, because no
+installed service selects the Amazon profile. Before use it needs the unblocked Amazon account, an approved way to
+hold the key, approval of the daily cost, a schedule that runs it every few minutes, and the ready check in front of
+each claim. It has only been tested with canned replies. If something else on the same Amazon account used this
+format first, the 24 hours may end earlier than recorded; that claim would miss its limit and go to a person.

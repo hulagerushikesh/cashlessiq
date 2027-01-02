@@ -113,7 +113,8 @@ def _provider_settings(config):
     if config.profile == BEDROCK_INDIA_PROFILE:
         # The provider enforces the answer's shape. Amazon may take about 90 seconds to
         # prepare this schema on first use and then keeps it for 24 hours, so a call
-        # without recent use can miss its time limit and fail closed. There is no time
+        # without recent use can miss its time limit and fail closed. The inactive
+        # agent_format_preparation makes that first use ahead of claims. There is no time
         # budget field, so the limit is pinned here and enforced locally.
         return BEDROCK_INDIA_ENDPOINT, {
             "anthropic_version": "bedrock-2023-05-31",

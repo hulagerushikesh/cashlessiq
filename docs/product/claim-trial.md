@@ -31,9 +31,9 @@ it is not tried again. Every claim uses one shared form, so one call is enough. 
 call: Anthropic's own service was quick enough without it.
 
 This has only been rehearsed with canned answers. Amazon does not promise that the next answer is fast, or say
-whether it keeps preparing the form after a caller gives up. **The product itself does not do this yet:** before any
-real use it needs its own preparation at least once a day, or the first claim of the day could miss its limit and go
-to a person without an AI explanation.
+whether it keeps preparing the form after a caller gives up. The product now has its own
+[daily preparation](../architecture/agent-source-mapping.md#daily-preparation-of-the-amazon-answer-format--2-january-2027),
+which is switched off like the agent itself.
 
 The program waits up to 20 seconds, but an answer after 8 seconds still fails. The extra wait shows how late it was
 and whether it was correct. The whole run takes at most about 12 minutes.
