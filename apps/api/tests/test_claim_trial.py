@@ -1,5 +1,6 @@
 """The paid claim test, rehearsed entirely with canned replies and dummy keys."""
 
+import hashlib
 import importlib.util
 import json
 import stat
@@ -84,15 +85,14 @@ def test_cap_stops_before_a_call_that_might_not_fit(trial, claims):
 
 
 @pytest.mark.parametrize("change,reason", [
-    (lambda e, a: a.update(claimed_inr=1), "changed an amount or line"),
+    (lambda e, a: a.update(claimed_inr=1), "changed an amount"),
     (lambda e, a: a.update(outcome="DENY"), "changed the outcome"),
-    (lambda e, a: a["citations"].append({"kind": "clause", "source_id": "MADE-UP",
-                                         "source_digest": "0" * 64}),
+    (lambda e, a: a["clause_ids"].append("MADE-UP"),
      "cited a wrong or made-up clause"),
-    (lambda e, a: a["citations"].pop(), "missed a clause"),
-    (lambda e, a: a["binding"].update(input_digest="0" * 64),
-     "miscopied an ID, fingerprint or other field"),
-    (lambda e, a: a.pop("lines"), "answer was not the required JSON"),
+    (lambda e, a: a["clause_ids"].pop(), "missed a clause"),
+    (lambda e, a: a.update(reply_code="0" * 8), "miscopied the reply code"),
+    (lambda e, a: a.pop("clause_ids"), "answer was not the required JSON"),
+    (lambda e, a: a.update(decision="DENY"), "answer was not the required JSON"),
     (lambda e, a: e.update(stop_reason="refusal", content=[]), "model declined"),
     (lambda e, a: e.update(stop_reason="max_tokens"), "answer was cut off"),
     (lambda e, a: e.update(model="claude-haiku-4-5"), "reply was not in the expected format"),
@@ -114,11 +114,36 @@ def test_one_failure_out_of_thirty_fails_the_whole_test(trial, claims):
     assert report["passed"] == 29 and report["verdict"] == "FAIL" and not report["stopped"]
 
 
-def test_correct_but_late_answer_fails(trial, claims):
+@pytest.mark.parametrize("change,correct,reason", [
+    (lambda e, a: None, 1, "correct, but slower than the time limit"),
+    (lambda e, a: a.update(payable_inr=1), 0, "changed an amount"),
+])
+def test_late_answer_always_fails_but_its_correctness_is_kept(
+    trial, claims, change, correct, reason,
+):
     ticks = iter((0.0, 8.5))
-    report, _ = run(trial, claims[:1], trial.rehearsal_exchange, clock=lambda: next(ticks))
-    assert report["results"][0]["problem"] == "slower than the time limit"
+    report, _ = run(trial, claims[:1], altered(trial, change), clock=lambda: next(ticks))
+    assert report["results"][0]["problem"] == reason
+    assert report["correct"] == correct and report["passed"] == 0
     assert report["verdict"] == "FAIL"
+
+
+def test_live_call_waits_longer_than_the_limit_only_to_measure(trial, claims, monkeypatch):
+    waited = []
+    monkeypatch.setattr(trial.ObservedPost, "exchange",
+                        lambda _self, _body, *, timeout: waited.append(timeout) or b"late")
+    trial.live_exchange(KEY)(claims[0][4], claims[0][1], claims[0][3])
+    assert waited == [trial.WAIT_SECONDS] and trial.WAIT_SECONDS > trial.CONFIG.seconds == 8
+
+
+def test_the_product_itself_still_refuses_to_wait_that_long(trial, other):
+    body = b"{}"
+    post = transport.SinglePostHTTPS(
+        hostname=transport.BEDROCK_INDIA_HOST, token=KEY,
+        request_sha256=hashlib.sha256(body).hexdigest())
+    with pytest.raises(ValueError):
+        post.exchange(body, timeout=trial.WAIT_SECONDS)
+    assert not other.made
 
 
 @pytest.mark.parametrize("status,seconds,calls,reason", [

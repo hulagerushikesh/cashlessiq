@@ -352,6 +352,24 @@ harness. No provider was contacted, and actual headers, model name in the reply,
 latency and answer quality remain unverified. The Linux installed journeys still
 exercise the Cortex format only, and no release or service selects this profile.
 
+### Short answer for Amazon Bedrock — 2 January 2027
+
+`bedrock-india-brief-v2` replaces the profile above. In the first paid test of made-up
+claims, three replies missed the 8-second limit. The full candidate mostly repeats
+identifiers, digests, lines and references that the server already holds.
+
+The model now returns only the outcome, two amounts, clause IDs, an explanation and an
+eight-character reply code. The code replaces echoing the binding and run ID, so a reply
+to another claim or attempt is still refused.
+[`agent_brief_answer.py`](../../apps/api/src/ciq_api/agent_brief_answer.py) checks those
+fields against the deterministic rules, adds the server's own fields, then applies the
+unchanged full validation. It never corrects a wrong field. Payable lines now come from
+the rules, so the model's copying of lines is no longer tested.
+
+Thinking is off for this profile, because the rules have already done the working. Any
+effect on explanation quality or speed is unmeasured. The Cortex format is unchanged, and
+still no release or service selects this profile.
+
 ## Captured profile through original fake custody — 27 November
 
 [`agent_captured_exchange.py`](../../apps/api/src/ciq_api/agent_captured_exchange.py)

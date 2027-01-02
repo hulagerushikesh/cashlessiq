@@ -7,6 +7,7 @@ import time
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from threading import Thread
+from typing import get_args
 from uuid import uuid4
 
 import pytest
@@ -20,10 +21,11 @@ from test_agent_single_call_custody import (  # noqa: F401
 )
 
 from ciq_api import agent_https_transport as transport
+from ciq_api.agent_brief_answer import BriefAnswer, complete_brief_answer, reply_code
 from ciq_api.agent_contracts import AgentContractError, canonical_json
 from ciq_api.agent_one_shot import (
     BEDROCK_INDIA_PROFILE,
-    SYSTEM_INSTRUCTIONS,
+    BRIEF_INSTRUCTIONS,
     CapturedOneShotConfig,
     prepare_captured_one_shot,
     profile_matches_host,
@@ -34,6 +36,7 @@ from ciq_api.agent_single_call_response import (
     decode_single_call_final,
     inspect_single_call_response,
 )
+from ciq_api.contracts import Outcome
 
 HOST = "bedrock-runtime.ap-south-1.amazonaws.com"
 MODEL = "in.anthropic.claude-haiku-5-5"
@@ -43,11 +46,20 @@ CONFIG = CapturedOneShotConfig(
 )
 
 
+def brief(snapshot, operation):
+    full = candidate(snapshot, operation)
+    return {
+        "reply_code": reply_code(snapshot.binding, operation),
+        **{key: full[key] for key in ("outcome", "claimed_inr", "payable_inr", "explanation")},
+        "clause_ids": [c["source_id"] for c in full["citations"] if c["kind"] == "clause"],
+    }
+
+
 def message(snapshot, operation, **changes):
     return {
         "id": "msg_bdrk_synthetic", "type": "message", "role": "assistant",
         "model": "claude-haiku-5-5", "stop_reason": "end_turn", "stop_sequence": None,
-        "content": [{"type": "text", "text": canonical_json(candidate(snapshot, operation))}],
+        "content": [{"type": "text", "text": canonical_json(brief(snapshot, operation))}],
         "usage": {"input_tokens": 4000, "output_tokens": 1500, "cache_read_input_tokens": 0},
     } | changes
 
@@ -75,7 +87,9 @@ def test_every_golden_claim_has_a_complete_request_and_accepts_only_its_own_answ
     assert set(sent) == {"anthropic_version", "max_tokens", "system", "thinking",
                          "output_config", "messages"}
     assert sent["anthropic_version"] == "bedrock-2023-05-31" and sent["max_tokens"] == 4096
-    assert sent["system"].startswith(SYSTEM_INSTRUCTIONS)
+    assert sent["system"].startswith(BRIEF_INSTRUCTIONS)
+    assert canonical_json(BriefAnswer.model_json_schema()) in sent["system"]
+    assert sent["thinking"] == {"type": "disabled"}
     assert len(sent["messages"]) == 1 and sent["messages"][0]["role"] == "user"
     # Both providers receive exactly the same clinical observations.
     cortex = prepare_captured_one_shot(
@@ -85,9 +99,14 @@ def test_every_golden_claim_has_a_complete_request_and_accepts_only_its_own_answ
     ours, theirs = (json.loads(json.loads(item.body_json)["messages"][0]["content"][0]["text"])
                     for item in (request, cortex))
     assert ours.pop("profile") == BEDROCK_INDIA_PROFILE and theirs.pop("profile")
+    # Only the identifiers differ: Amazon gets a short code, not the full set.
+    assert ours.pop("reply_code") == reply_code(snapshot.binding, operation)
+    assert theirs.pop("binding") and theirs.pop("operation_id")
     assert ours == theirs
     raw = encoded(message(snapshot, operation))
     final = decode(snapshot, operation, raw)
+    # The completed answer is exactly the full one the other provider must write out.
+    assert final.candidate.model_dump(mode="json") == candidate(snapshot, operation)
     assert final.candidate.payable_inr == POLICY["examples"][index]["expected_payable_inr"]
     assert final.observation.provider_run_id == "msg_bdrk_synthetic"
     assert final.observation.reported_usage.input_tokens == 4000
@@ -153,22 +172,34 @@ def test_thinking_is_ignored_and_never_searched_for_an_answer():
             decode(snapshot, operation, encoded(message(snapshot, operation, content=content)))
 
 
-@pytest.mark.parametrize("change", ["money", "citation", "invented-clause", "extra", "prose"])
+@pytest.mark.parametrize("change", [
+    "payable", "claimed", "text-money", "outcome", "other-outcome", "missing-clause",
+    "repeated-clause", "invented-clause", "other-claim", "other-operation", "long-form",
+    "duplicate-key", "empty-explanation", "no-explanation", "extra", "prose",
+])
 def test_altered_answers_are_refused(change):
     snapshot, operation = capture(), uuid4()
     value = message(snapshot, operation)
     answer = json.loads(value["content"][0]["text"])
-    if change == "money":
-        answer["payable_inr"] = 1
-    elif change == "citation":
-        answer["citations"][0]["source_digest"] = "0" * 64
-    elif change == "invented-clause":
-        answer["citations"].append({"kind": "clause", "source_id": "MADE-UP",
-                                    "source_digest": "0" * 64})
-    elif change == "extra":
-        answer["decision"] = "DENY"
-    text = canonical_json(answer)
-    value["content"][0]["text"] = "Here is the JSON: " + text if change == "prose" else text
+    clauses = answer["clause_ids"]
+    answer |= {
+        "payable": {"payable_inr": 1}, "claimed": {"claimed_inr": 1},
+        "text-money": {"payable_inr": str(answer["payable_inr"])}, "outcome": {"outcome": "DENY"},
+        "other-outcome": {"outcome": next(
+            o for o in get_args(Outcome) if o != answer["outcome"])},
+        "missing-clause": {"clause_ids": clauses[1:]},
+        "repeated-clause": {"clause_ids": [*clauses, clauses[0]]},
+        "invented-clause": {"clause_ids": [*clauses, "MADE-UP"]},
+        "other-claim": {"reply_code": reply_code(capture().binding, operation)},
+        "other-operation": {"reply_code": reply_code(snapshot.binding, uuid4())},
+        "empty-explanation": {"explanation": ""}, "extra": {"decision": "DENY"},
+    }.get(change, {})
+    if change == "no-explanation":
+        del answer["explanation"]
+    text = canonical_json(candidate(snapshot, operation) if change == "long-form" else answer)
+    value["content"][0]["text"] = {
+        "prose": "Here is the JSON: " + text, "duplicate-key": '{"outcome":"DENY",' + text[1:],
+    }.get(change, text)
     with pytest.raises(AgentContractError, match=f"^{ERROR}$"):
         decode(snapshot, operation, encoded(value))
 
@@ -371,3 +402,15 @@ def test_one_providers_request_can_never_be_sent_to_the_other(assembly):  # noqa
         pin=moved, receipt=agent_single_call_peer.SingleCallReceiptClient(moved),
         provider=agent_provider_peer.ReviewedProviderPeerClient(digest)))
     assert not s.state["calls"]
+
+
+def test_short_answer_is_refused_once_access_or_the_claim_changes():
+    snapshot, operation = capture(), uuid4()
+    raw = canonical_json(brief(snapshot, operation)).encode()
+    assert complete_brief_answer(snapshot, context(snapshot), operation, raw)
+    for current in (context(snapshot, clinical_authorized=False), context(capture())):
+        with pytest.raises(AgentContractError):
+            complete_brief_answer(snapshot, current, operation, raw)
+    for bad in (raw + b" " * 128_000, raw.decode(), b"[]", b"[" * 100_000):
+        with pytest.raises(AgentContractError, match=r"^invalid_agent_response$"):
+            complete_brief_answer(snapshot, context(snapshot), operation, bad)

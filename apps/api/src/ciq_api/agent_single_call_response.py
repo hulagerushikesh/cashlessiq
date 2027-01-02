@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import Field
 
 from ciq_api.agent_bedrock_response import parse_bedrock_message
+from ciq_api.agent_brief_answer import complete_brief_answer
 from ciq_api.agent_contracts import (
     AgentCandidate,
     AgentContext,
@@ -100,7 +101,8 @@ def decode_single_call_final(
         _, _, texts = _envelope(raw, profile)
         if texts is None or len(texts) != 1:
             raise ValueError(ERROR)
-        candidate = validate_candidate(snapshot, current, operation_id, texts[0].encode("utf-8"))
+        check = complete_brief_answer if profile == BEDROCK_INDIA_PROFILE else validate_candidate
+        candidate = check(snapshot, current, operation_id, texts[0].encode("utf-8"))
         return SingleCallFinal(observation=observation, candidate=candidate)
     except Exception:
         raise AgentContractError(ERROR) from None

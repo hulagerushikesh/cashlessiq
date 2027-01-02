@@ -105,6 +105,8 @@ class SinglePostHTTPS:
         self._used = False
         self._lock = threading.Lock()
 
+    _max_seconds = MAX_SOCKET_SECONDS
+
     def _connection(self, *, context, timeout):
         return HTTPSConnection(self._host, port=443, timeout=timeout, context=context)
 
@@ -125,7 +127,7 @@ class SinglePostHTTPS:
             _require(hashlib.sha256(body).hexdigest() == self._request_sha256)
             _require(
                 type(timeout) in (int, float) and math.isfinite(timeout)
-                and 0 < timeout <= MAX_SOCKET_SECONDS,
+                and 0 < timeout <= self._max_seconds,
             )
             end = time.monotonic() + timeout
 

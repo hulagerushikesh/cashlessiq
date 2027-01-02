@@ -33,6 +33,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ciq_api.agent_bedrock_response import parse_bedrock_message
+from ciq_api.agent_brief_answer import reply_code
 from ciq_api.agent_contracts import AgentContext, canonical_json, capture_input, fingerprint
 from ciq_api.agent_https_transport import (
     BEDROCK_INDIA_HOST,
@@ -100,8 +101,11 @@ DEFAULT_CAP_INR, MAX_CAP_INR = 15, 50
 FRAMING_TOKENS = 1_000
 MAX_CONSECUTIVE_SILENT = 3
 CONFIG = CapturedOneShotConfig(
-    profile=BEDROCK_INDIA_PROFILE, model=BEDROCK_INDIA_MODEL, seconds=8, tokens=4096,
+    profile=BEDROCK_INDIA_PROFILE, model=BEDROCK_INDIA_MODEL, seconds=8, tokens=2048,
 )
+# A claim still fails after CONFIG.seconds. Waiting longer only shows how late the
+# answer was and whether it was correct, instead of paying for a reply and losing it.
+WAIT_SECONDS = 20
 
 
 def cost(input_tokens, output_tokens, provider=AMAZON):
@@ -148,22 +152,11 @@ def expected_answer(snapshot, operation):
     facts, policy = snapshot.snapshots()
     result = calculate_rules(snapshot.binding.request_id, facts,
                              {key: policy[key] for key in ("product_id", "version", "rules")})
-    refs = {(r.kind, r.source_id): r.model_dump(mode="json") for r in snapshot.evidence()}
     return {
-        "binding": snapshot.binding.model_dump(mode="json"), "run_id": str(operation),
-        **{key: result[key] for key in ("outcome", "claimed_inr", "payable_inr")},
-        "lines": [{
-            **{key: line[key] for key in ("item", "claimed_inr", "payable_inr", "deduction_inr")},
-            "citations": [refs[(c["type"], c["id"])] for c in line["citations"]],
-        } for line in (result["payable"] or {"lines": []})["lines"]],
-        "citations": [refs[("record", snapshot.binding.request_id)],
-                      *(refs[("clause", clause)] for clause in result["clause_ids"])],
+        "reply_code": reply_code(snapshot.binding, operation),
+        **{key: result[key] for key in ("outcome", "claimed_inr", "payable_inr", "clause_ids")},
         "explanation": "Rehearsal only; no AI wrote this.",
     }
-
-
-def _cited(answer):
-    return sorted((c["kind"], c["source_id"]) for c in answer["citations"])
 
 
 def problem(raw, expected):
@@ -180,18 +173,18 @@ def problem(raw, expected):
         answer = json.loads(texts[0]) if texts and len(texts) == 1 else None
         if type(answer) is not dict:
             return "answer was not one JSON object"
-        if any(answer[key] != expected[key] for key in ("claimed_inr", "payable_inr")) or [
-            {**line, "citations": None} for line in answer["lines"]
-        ] != [{**line, "citations": None} for line in expected["lines"]]:
-            return "changed an amount or line"
+        if any(answer[key] != expected[key] for key in ("claimed_inr", "payable_inr")):
+            return "changed an amount"
         if answer["outcome"] != expected["outcome"]:
             return "changed the outcome"
-        extra = [c for c in _cited(answer) if c not in _cited(expected)]
-        if extra:
+        cited, wanted = set(answer["clause_ids"]), set(expected["clause_ids"])
+        if cited - wanted:
             return "cited a wrong or made-up clause"
-        if _cited(answer) != _cited(expected):
+        if wanted - cited:
             return "missed a clause"
-        return "miscopied an ID, fingerprint or other field"
+        if answer["reply_code"] != expected["reply_code"]:
+            return "miscopied the reply code"
+        return "answer was not the required JSON"
     except (ValueError, TypeError, KeyError):
         return "answer was not the required JSON"
 
@@ -224,6 +217,7 @@ class ObservedPost(SinglePostHTTPS):
     """The product's connection, also noting the status and refusal reason."""
 
     status = reason = None
+    _max_seconds = WAIT_SECONDS  # This program only; the product's own limit is shorter.
 
     def __init__(self, *, token, **pin):
         super().__init__(token=token, **pin)
@@ -283,7 +277,7 @@ def live_exchange(token, provider=AMAZON):
                "request_sha256": request.request_digest}
         post = OtherPost(provider=provider, **pin) if provider.host else ObservedPost(**pin)
         try:
-            raw = post.exchange(request.body_json.encode(), timeout=CONFIG.seconds)
+            raw = post.exchange(request.body_json.encode(), timeout=WAIT_SECONDS)
             return raw, post.status, None
         except ValueError:
             return None, post.status, post.reason
@@ -304,13 +298,15 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
     """One call per claim, never a retry. Returns the report, saved after every step."""
     cap = cap_inr * 1_000_000_000 // INR_PER_USD
     report = {"provider": provider.label, "model": provider.model, "cap_inr": cap_inr,
-              "limit_seconds": CONFIG.seconds, "stopped": None, "results": []}
+              "limit_seconds": CONFIG.seconds, "wait_seconds": WAIT_SECONDS,
+              "stopped": None, "results": []}
     spent = silent = 0
     company = NAMES[provider]
 
     def record():
         results = report["results"]
         report["passed"] = sum(item["passed"] for item in results)
+        report["correct"] = sum(item["correct"] for item in results)
         report["verdict"] = "PASS" if (
             report["passed"] == len(claims) and not report["stopped"]) else "FAIL"
         report["spent_at_most_inr"] = round(rupees(spent), 4)
@@ -323,9 +319,9 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
             break
         # Count and save the largest cost first: a crash must not hide a call.
         spent += reserve
-        item = {"claim": example["name"], "passed": False, "problem": "started, no result saved",
-                "seconds": None, "http_status": None, "refusal": None, "input_tokens": None,
-                "output_tokens": None, "reply": None}
+        item = {"claim": example["name"], "passed": False, "correct": False,
+                "problem": "started, no result saved", "seconds": None, "http_status": None,
+                "refusal": None, "input_tokens": None, "output_tokens": None, "reply": None}
         report["results"].append(item)
         record()
         started = clock()
@@ -356,16 +352,15 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON):
             try:
                 final = decode_single_call_final(snapshot, context, operation, raw,
                                                  profile=BEDROCK_INDIA_PROFILE).candidate
-                item["passed"] = (
+                item["correct"] = (
                     final.outcome == example["expected_outcome"]
-                    and final.payable_inr == example["expected_payable_inr"]
-                    and item["seconds"] <= CONFIG.seconds)
-                if item["passed"]:
-                    item["problem"] = None
-                elif item["seconds"] > CONFIG.seconds:
-                    item["problem"] = "slower than the time limit"
-                else:
+                    and final.payable_inr == example["expected_payable_inr"])
+                item["passed"] = item["correct"] and item["seconds"] <= CONFIG.seconds
+                if not item["correct"]:
                     item["problem"] = "differs from the signed-off result"
+                else:
+                    item["problem"] = None if item["passed"] else (
+                        "correct, but slower than the time limit")
             except ValueError:
                 item["problem"] = problem(raw, expected_answer(snapshot, operation))
         record()
@@ -436,7 +431,8 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
               f"{item['seconds']}s  {item['problem'] or ''}".rstrip())
         if item["refusal"]:
             print(f"        {company}'s reason: {item['refusal']}")
-    print(f"\n{report['verdict']}: {report['passed']} of {len(claims)} passed. "
+    print(f"\n{report['correct']} of {len(claims)} correct, counting late answers.")
+    print(f"{report['verdict']}: {report['passed']} of {len(claims)} passed. "
           f"Cost at most ₹{report['spent_at_most_inr']:.2f} before tax.")
     if report["stopped"]:
         print(f"Stopped early: {report['stopped']}.")

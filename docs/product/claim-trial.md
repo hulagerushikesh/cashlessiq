@@ -11,14 +11,21 @@ owner's approval. Prices and Amazon's rules were read on this date; check them a
 The program sends each of the 30 made-up claims to Claude Haiku 5.5 on Amazon in India, once. It uses
 the product's own request, connection and answer checks. No real patient data is involved.
 
-**It passes only if all 30 answers:** copy every amount and the outcome exactly, cite every expected
-clause, invent none, and arrive within 8 seconds. Anything less means the agent stays off.
+**It passes only if all 30 answers:** copy the claimed and payable amounts and the outcome exactly, cite every
+expected clause, invent none, and arrive within 8 seconds. Anything less means the agent stays off.
+
+Haiku writes a short answer: the outcome, the two amounts, the clauses, a short code that ties the answer to its
+claim, and an explanation of up to 60 words. The program fills in the line items, IDs and fingerprints from its own
+records. It never corrects what Haiku wrote; a wrong answer fails.
+
+The program waits up to 20 seconds, but an answer after 8 seconds still fails. The extra wait shows how late it was
+and whether it was correct. The whole run takes at most about 10 minutes.
 
 ## What it can cost
 
 | | Amount, before tax |
 | --- | ---: |
-| Largest possible cost for all 30 claims | ₹10.71 |
+| Largest possible cost for all 30 claims | ₹5.96 |
 | Default spending cap | ₹15 |
 | Highest cap the program accepts | ₹50 |
 
@@ -68,7 +75,7 @@ claims. The Google option exists only in this test program, and the product stil
 
 The questions and checks are the same as for Amazon. A Google result is a fair guide to accuracy, but not to
 Amazon's speed. At [Google's listed price](https://cloud.google.com/model-garden/partner-models/pricing), read on
-2 January 2027, all 30 claims cost at most ₹9.73 before tax.
+2 January 2027, all 30 claims cost at most ₹5.42 before tax.
 
 **First attempt, 2 January 2027:** Google refused the first claim with error 429, and the run stopped itself. The
 project's limit for Haiku is zero requests a minute on the global, US and Europe connections. The owner must ask
@@ -107,7 +114,7 @@ Anthropic, which makes Haiku, also sells it directly. It may process a claim in 
 for real claims. The questions and checks are the same, and the result says nothing about Amazon's speed.
 
 At [Anthropic's listed price](https://platform.claude.com/docs/en/about-claude/pricing), read on 2 January 2027, all
-30 claims cost at most ₹9.73 before tax.
+30 claims cost at most ₹5.41 before tax.
 
 Rehearse it, free:
 
@@ -138,8 +145,11 @@ longer than 8 seconds an answer takes, because a late reply is dropped.
 
 A correct answer is long. By Anthropic's free token counter, the canned answers to the first three claims are about
 1,200 tokens each. Everything except the short explanation repeats figures, IDs and fingerprints that the program
-already holds. The model may also think before it answers. Writing less is the first thing to try; that it brings the
-answer under 8 seconds is not yet shown.
+already holds. The model may also think before it answers. Writing less is the first thing to try.
+
+**Changed the same day, free and not yet tried on the real model:** the short answer described at the top is about
+180 to 225 tokens on a sample of six claims, by the same counter. Haiku's thinking step is also switched off. Whether
+this brings an answer under 8 seconds is not yet shown.
 
 ## Reading the result
 
