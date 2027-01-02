@@ -8,6 +8,9 @@ This is a block on the account, not on the key or the request, and only Amazon c
 Amazon support case. Do not run the test again until Haiku answers in the Mumbai console. Each run needs the
 owner's approval. Prices and Amazon's rules were read on this date; check them again on the day.
 
+**Working choice, 2 January 2027:** the owner chose to keep using Anthropic's own service until Amazon replies, then
+switch to Amazon in India. Anthropic's service may process data in any country, so it stays limited to made-up claims.
+
 ## What it does
 
 The program sends each of the 30 made-up claims to Claude Haiku 5.5 on Amazon in India, once. It uses
