@@ -70,6 +70,13 @@ The questions and checks are the same as for Amazon. A Google result is a fair g
 Amazon's speed. At [Google's listed price](https://cloud.google.com/model-garden/partner-models/pricing), read on
 2 January 2027, all 30 claims cost at most ₹9.73 before tax.
 
+**First attempt, 2 January 2027:** Google refused the first claim with error 429, and the run stopped itself. The
+project's limit for Haiku is zero requests a minute on the global, US and Europe connections. The owner must ask
+Google for a higher limit. Do not run the test again until Google approves it.
+
+All 30 claims would fit within these limits even if they ran inside one minute: **30 requests**, **400,000 input
+tokens** and **150,000 output tokens** a minute, global connection only.
+
 Rehearse it, free:
 
 ```bash
