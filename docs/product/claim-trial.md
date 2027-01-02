@@ -167,13 +167,27 @@ already holds. The model may also think before it answers. Writing less is the f
   reasons, which may have misled the model. GOL019 wrongly says the room limit reduced the charge; only the co-payment
   did. Several others describe the room limit confusingly.
 
-**Changed the same day, free and not yet tried on the real model:**
+**Changed the same day, before the third run:**
 
 - The provider now enforces the answer's form, as described at the top. Our own checks are unchanged and still refuse
   a badly formed answer; none is repaired.
 - The rules now say when remaining cover limits a payment, with the working. Amounts, outcomes and clauses are the same.
 - Haiku is told to take every cause and figure from the rules' working, and to blame a limit only if it lowered the
   amount. The test still cannot check this, so the explanations must be read again.
+
+**Third run, 2 January 2027: 26 of 30 passed, so the test failed.** It cost at most ₹1.14 before tax.
+
+- **Form and speed:** all 30 answers had the right form and arrived in 1.2 to 2.2 seconds.
+- **New failures:** GOL003 and GOL020 had the right figures but no clauses, and only the word "placeholder" as the
+  explanation. GOL011 and GOL021 left the claimed amount empty. All four were refused.
+- **Likely cause, not proven:** our program sorts the fields alphabetically before sending them, and an enforced form
+  makes the model answer in that order. It had to give the claimed amount, clauses and explanation before the outcome.
+  In the second run it chose the order itself: code, outcome, amounts, clauses, then explanation.
+- **Explanations:** GOL029 is now right. GOL001, GOL002 and GOL004 still say the room charge was capped, although
+  the cap did not lower it. GOL006 and GOL019 are confusing on the same point.
+
+One run each cannot show that either version is better. The next change to try is sending the fields in a sensible
+order. This version is not merged.
 
 ## Reading the result
 
