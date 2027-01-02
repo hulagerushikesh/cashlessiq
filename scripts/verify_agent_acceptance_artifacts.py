@@ -117,12 +117,12 @@ FAST_START_FIX = ReleasePins(
     "6628dd5c89b50b1a35cef35cb306a2c70cc280c7afe1a450e2aa40837fa13dc6",
 )
 ANTHROPIC_PASS = ReleasePins(
-    "8a888743a66659b5fdbbf0c4fbd405fb71acec60",
-    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/53333484155",
-    "ed4d93c078cdc45b2e774b0ae2548f1d026d04023ea5a9a1fe89b6c73bfadfb0",
-    "649b120ccaf76ac7d78654386f6260dc3f4ef83cffa6c8770ef6fbac42b79c9f",
+    "f655670cb9593564fb992bad6869af69d7d96e2a",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/53335251512",
+    "34a6b82f5c343539562f827751d03db13cc8d5c450fb77ed7bc87da293690644",
+    "f54c3ebf8c69a71b32ffcb2fe6bd752634d6fb39308e3d5e5629f68496887ab8",
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
-    "185c17d5293f9c9e66ee3bfe7f039b9bdc105de9e6bf3c52dd47eab883b0a615",
+    "8b823c5056a32b372f31655ba75fff81d06648928cd3810e404cb020757628e5",
 )
 RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
             "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX,
