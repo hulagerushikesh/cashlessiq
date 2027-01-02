@@ -1,8 +1,10 @@
 # The 30-claim AI test
 
-Written 27 December 2026. **No claim has been answered yet.** The first live attempt, on 2 January 2027, stopped
-at its first claim: Amazon refused the call with error 400. The program did not show Amazon's reason then; it
-does now. Each run needs the owner's approval. Prices and Amazon's rules were read on this date; check them again on the day.
+Written 27 December 2026. **No claim has been answered yet.** Two live attempts on 2 January 2027 each
+stopped at the first claim. Amazon's reason: `Error 002: Access to Bedrock models is not allowed for this account`.
+This is a block on the account, not on the key or the request, and only Amazon can lift it. The owner needs an
+Amazon support case. Do not run the test again until Haiku answers in the Mumbai console. Each run needs the
+owner's approval. Prices and Amazon's rules were read on this date; check them again on the day.
 
 ## What it does
 
