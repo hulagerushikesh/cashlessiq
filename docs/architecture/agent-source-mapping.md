@@ -836,7 +836,9 @@ before the attempt is issued or sent, and before a reply is used. Amazon and Cor
   database step from before this change does not return the mark and is refused.
 - **Earlier claims stay unmarked.** Nothing recorded the statement for them, so they are refused.
 - **The mark is the submitter's statement.** It does not detect real patient data typed into a claim.
-- **Key:** the connection sends a temporary sign-in pass, as the live tests did. An ordinary Anthropic API key needs a
-  different header and is not supported.
+- **Key:** the connection sends a temporary sign-in pass, as the live tests did. Anthropic's documentation says an
+  ordinary API key may be sent the same way; that has not been tried. (An earlier version of this note wrongly said a
+  key needs a different header.) Where the access should come from is set out in
+  [the options](../product/anthropic-key-options.md).
 - **Evidence:** the live runs that passed 30 of 30 sent the same request, except that its format label read
   `bedrock-india-brief-v2`. The claim test now uses this profile, tested with canned replies only.
