@@ -827,7 +827,7 @@ Anthropic may process data in any country, so a claim must be marked as made up.
 false unless a caller sets it, and the profile is refused without it at three points: before a request is prepared,
 before the attempt is issued or sent, and before a reply is used. Amazon and Cortex ignore the mark.
 
-**It is switched off.** No release, service or setting selects this profile, and there is no key source.
+**It is switched off.** No release, service or setting selects this profile, and nothing supplies it with a pass.
 
 - **The mark is saved with each version of a claim's facts** in `synthetic_input` (database version
   `0006_synthetic_input`), which allows adding a row but not changing or deleting one. Submitting a claim and correcting
@@ -839,6 +839,27 @@ before the attempt is issued or sent, and before a reply is used. Amazon and Cor
 - **Key:** the connection sends a temporary sign-in pass, as the live tests did. Anthropic's documentation says an
   ordinary API key may be sent the same way; that has not been tried. (An earlier version of this note wrongly said a
   key needs a different header.) Where the access should come from is set out in
-  [the options](../product/anthropic-key-options.md).
+  [the options](../product/anthropic-key-options.md); the owner chose to store no key.
 - **Evidence:** the live runs that passed 30 of 30 sent the same request, except that its format label read
   `bedrock-india-brief-v2`. The claim test now uses this profile, tested with canned replies only.
+
+### A 10-minute Anthropic pass with no stored key — 2 January 2027
+
+[`agent_anthropic_pass.py`](../../apps/api/src/ciq_api/agent_anthropic_pass.py) asks Google, from inside the server,
+for a signed statement of which server this is, and exchanges it with Anthropic for a short pass. **No service calls
+it, and it has only met canned replies.** Neither Google nor Anthropic has been contacted.
+
+- **One exact server.** The statement must name the reviewed Google identity, project and server, and be addressed to
+  Anthropic. Otherwise nothing is sent to Anthropic. Anthropic checks Google's signature; this step does not.
+- **A narrow pass.** It must last between 1 and 10 minutes and carry only `workspace:inference`. Anything longer or
+  wider is refused, because it means the rule at Anthropic is not the reviewed one.
+- **No second try.** Google gets 2 seconds and Anthropic 5. Any failure ends with one plain refusal, and the claim goes
+  to a person. Nothing is stored or logged, and error text from either side is dropped.
+- **Root on Linux only.** That stops accidental use, not another program asking Google directly. For that,
+  [`metadata-guard.nft`](../../deploy/agent-controller/metadata-guard.nft) refuses containers and ordinary accounts at
+  the server's network layer. CI loads it in private test networks and checks who gets through. It is not installed on
+  any server, and it does not stop a container that runs as root on the server's own network.
+
+Still to do before a live test: the owner's setup in the Claude Console; recording the identifiers it gives; calling
+this step just before the protected handoff, so the pass becomes `provider_token`; and installing the network rule.
+The handoff allows 2 seconds per message, so the pass must be ready before the handoff starts.

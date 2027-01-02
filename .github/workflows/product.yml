@@ -263,6 +263,10 @@ jobs:
         run: |
           uv sync --project apps/api --frozen
           uv run --project apps/api python scripts/test_agent_transport_isolation.py
+      - name: Only server root can reach the identity address, in private test networks
+        run: |
+          command -v nft || { sudo apt-get update -q; sudo apt-get install -y -q nftables; }
+          sudo -n env GITHUB_ACTIONS=true CIQ_METADATA_GUARD_TEST=1 /usr/bin/python3 scripts/test_metadata_guard.py
   agent-receipt-peer:
     runs-on: ubuntu-latest
     timeout-minutes: 9

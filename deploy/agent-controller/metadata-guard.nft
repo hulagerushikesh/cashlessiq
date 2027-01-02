@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Only root on the server itself may ask Google's metadata address for the server's identity.
+# Not installed anywhere. Containers and ordinary accounts are refused; name lookups (port 53)
+# still work. A container that runs as root AND shares the server's own network is NOT stopped.
+table inet ciq_metadata_guard
+delete table inet ciq_metadata_guard
+table inet ciq_metadata_guard {
+    chain from_this_server {
+        type filter hook output priority -10; policy accept;
+        ip daddr 169.254.169.254 tcp dport != 53 meta skuid != 0 reject with tcp reset
+        ip6 daddr fd20:ce::254 tcp dport != 53 meta skuid != 0 reject with tcp reset
+    }
+    chain from_containers {
+        type filter hook forward priority -10; policy accept;
+        ip daddr 169.254.169.254 tcp dport != 53 reject with tcp reset
+        ip6 daddr fd20:ce::254 tcp dport != 53 reject with tcp reset
+    }
+}
