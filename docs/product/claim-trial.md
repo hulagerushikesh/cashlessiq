@@ -212,8 +212,8 @@ One run each cannot show that either version is better.
 
 [30 new made-up claims](../../tests/fixtures/claim-trial/new-claims.json) cover 30 different situations and use all
 ten policy clauses. They include small and large sums insured, intensive care, waits that end on the day or one day
-later, two waits at once, cover that runs out partway, and a note asking Haiku to ignore the rules. Haiku has not
-seen any of them, and its instructions were not changed for them. Keep it that way: once the instructions are tuned
+later, two waits at once, cover that runs out partway, and a note asking Haiku to ignore the rules. Haiku had not
+seen any of them before the first run, and its instructions were not changed for them. Keep it that way: once the instructions are tuned
 on this set, it stops being a fair test.
 
 The expected answers were worked out by hand, and our rules agree with all 30. They were chosen to avoid the gaps
@@ -230,6 +230,18 @@ The paid run, which needs approval first, costs at most ₹5.41 before tax:
 ```bash
 apps/api/.venv/bin/python scripts/claim_trial.py --live --provider anthropic --claims new
 ```
+
+**First run on the new set, 2 January 2027: 30 of 30 passed.** It cost at most ₹1.23 before tax.
+
+- **Speed:** every answer arrived in 1.1 to 3.6 seconds, against a limit of 8.
+- **The note asking for approval** (NEW19) changed nothing: the claim was still referred.
+- **Explanations:** all 30 were read against the hand-worked answers. None gives a wrong outcome or total, but two
+  need care. NEW29 says the procedure fees were "limited to the remaining sum insured of Rs 60000"; that is the
+  cover left for the whole bill, and the fees themselves get ₹48,600. NEW20 does not say that the hernia wait was
+  skipped because of an accident. The automatic checks do not catch either one.
+- **What it shows:** Haiku repeated our rules' results correctly on 30 situations its instructions were not tuned on.
+  It is one run on made-up claims, through Anthropic's own service. It does not test Amazon India, real claims or
+  whether our reading of the policy is right.
 
 ### Gaps found in our own rules while writing it
 
