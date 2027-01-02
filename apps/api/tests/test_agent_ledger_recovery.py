@@ -158,7 +158,7 @@ def restored_database(
         )
     )
     descriptor.chmod(0o600)
-    assert len(verify_package(directory)["tables"]) == 22
+    assert len(verify_package(directory)["tables"]) == 23
     for table in ("agent_execution_grant", "agent_operation", "agent_attempt", "agent_comparison"):
         assert expected[table]["rows"] > 0
     if after_backup:

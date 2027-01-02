@@ -142,7 +142,7 @@ def product_digest(s):
                 {"schema": s.product},
             )
         )
-        assert len(tables) == 22
+        assert len(tables) == 23
         for table in tables:
             digest.update(table.encode())
             raw = db.connection.driver_connection

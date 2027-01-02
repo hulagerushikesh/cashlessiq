@@ -1,4 +1,4 @@
-"""Encrypted 22-table restore followed by actual restricted fake commands.
+"""Encrypted 23-table restore followed by actual restricted fake commands.
 
 Only explicitly opted-in disposable public Linux CI. Owners prepare source data,
 restore into a new database, install reviewed packages/bindings and assert rows.
@@ -173,7 +173,7 @@ def rebound(s, *, enabled=True):
                 ),
                 {"schema": schema},
             )
-            == 22
+            == 23
         )  # Exact normal backup inventory, including Alembic version.
     assert s.ledger is None
     # Source-owner reservation adds its own correlation ID. Restage the exact
