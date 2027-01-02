@@ -36,7 +36,8 @@ RULES = (
         "RULE_PROP",
         "PROPORTIONATE_DEDUCTION",
         '{"applies_to":["procedure and professional fees","surgery and implant",'
-        '"hernia repair package","debridement and medical care","medical management"],'
+        '"hernia repair package","debridement and medical care","medical management",'
+        '"all other expenses"],'
         '"exempt_items":["medicines"]}',
         "NIA-4.1-NOTE-B",
     ),

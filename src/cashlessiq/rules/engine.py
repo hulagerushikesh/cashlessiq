@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .models import CaseResult, MemberCondition, Outcome, Policy, PreAuthFacts, Rule
-from .payable import compute_payable
+from .payable import compute_payable, unclear_eye_costs
 from .waiting_periods import check_waiting_periods
 
 REQUIRED_FIELDS = (
@@ -60,6 +60,32 @@ def evaluate_case(
             queries=(),
             refer_reasons=tuple(check.reason for check in applicable),
             clause_ids=tuple(dict.fromkeys(check.clause_id for check in applicable)),
+        )
+
+    if si_remaining_inr <= 0:
+        # Nothing can be paid, but a person decides that, not the calculation.
+        room_rule = next((rule for rule in rules if rule.rule_type == "ROOM_RENT_CAP"), None)
+        return CaseResult(
+            request_id=facts.request_id,
+            outcome=Outcome.REFER,
+            payable=None,
+            checks=checks,
+            queries=(),
+            refer_reasons=("No sum insured remains for this policy year.",),
+            clause_ids=() if room_rule is None else (room_rule.clause_id,),
+        )
+
+    eye_rule = unclear_eye_costs(
+        policy, facts, tuple(rule for rule in rules if rule.product_id == policy.product_id))
+    if eye_rule is not None:
+        return CaseResult(
+            request_id=facts.request_id,
+            outcome=Outcome.QUERY,
+            payable=None,
+            checks=checks,
+            queries=("Please provide the cost for each eye separately.",),
+            refer_reasons=(),
+            clause_ids=(eye_rule.clause_id,),
         )
 
     payable = compute_payable(policy, facts, rules, si_remaining_inr)

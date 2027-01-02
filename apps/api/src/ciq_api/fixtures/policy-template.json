@@ -97,7 +97,8 @@
           "surgery and implant",
           "hernia repair package",
           "debridement and medical care",
-          "medical management"
+          "medical management",
+          "all other expenses"
         ],
         "exempt_items": [
           "medicines"

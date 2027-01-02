@@ -217,7 +217,7 @@ seen any of them, and its instructions were not changed for them. Keep it that w
 on this set, it stops being a fair test.
 
 The expected answers were worked out by hand, and our rules agree with all 30. They were chosen to avoid the gaps
-listed below.
+described below, so they do not test those fixes; separate tests do.
 
 Rehearse it, free:
 
@@ -233,17 +233,9 @@ apps/api/.venv/bin/python scripts/claim_trial.py --live --provider anthropic --c
 
 ### Gaps found in our own rules while writing it
 
-Each was confirmed by running the rules on 2 January 2027. None is fixed yet, and Haiku cannot correct them, because it
-only explains the rules' result.
-
-| Situation | What our rules do | What the policy says |
-|---|---|---|
-| Note says "no history of trauma or accident", day 29 | Treat it as an accident and approve | Only real accidents skip the wait |
-| Eye-power correction of 9 dioptres | Refer it as excluded | The exclusion is for under 7.5 dioptres |
-| Newly issued policy, but covered without a break for years | Refer it for the first-30-days wait | That wait does not apply after 12 months of continuous cover |
-| Cataract surgery on both eyes | Apply one limit to the whole bill | The limit is per eye |
-| Separate diagnostics line with an over-limit room | Leave it unreduced | Everything except medicines shrinks in proportion |
-| No cover left | "Approve with deductions" for ₹0 | Nothing is payable; a person should see this clearly |
+Six situations where our rules disagreed with the policy wording were found and fixed on 2 January 2027. The old
+30 claims and these 30 new ones give the same outcome, amounts and clauses as before. See
+[the rule review](../policy-rule-review.md#six-gaps-fixed-2-january-2027).
 
 ## Reading the result
 

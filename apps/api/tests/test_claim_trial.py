@@ -490,3 +490,24 @@ def test_the_product_itself_still_refuses_anthropic():
     with pytest.raises(ValueError):
         transport.SinglePostHTTPS(hostname="api.anthropic.com", token=ANTHROPIC_KEY,
                                   request_sha256="0" * 64)
+
+
+@pytest.mark.parametrize("number,changes,outcome,clauses", [
+    (1, {"si_remaining_inr": 0}, "REFER", ["NIA-4.1-A"]),
+    (12, {"procedure": "Lens replacement surgery - both eyes", "estimated_total_inr": 90_000,
+          "cost_breakup": [{"item": "Cataract package", "claimed_inr": 90_000}]},
+     "QUERY", ["NIA-4.3"]),
+])
+def test_answers_for_no_cover_and_unclear_eye_costs_are_accepted(
+    trial, tmp_path, monkeypatch, number, changes, outcome, clauses,
+):
+    example = json.loads(trial.NEW_CLAIMS.read_text())["claims"][number - 1]
+    example["facts"] |= changes
+    example |= {"expected_outcome": outcome, "expected_payable_inr": None}
+    path = tmp_path / "claims.json"
+    path.write_text(json.dumps({"claims": [example]}))
+    monkeypatch.setattr(trial, "NEW_CLAIMS", path)
+    claims = trial.prepare_claims(claim_set="new")
+    report, _ = run(trial, claims, trial.rehearsal_exchange)
+    assert report["verdict"] == "PASS"
+    assert trial.expected_answer(claims[0][1], claims[0][3])["e_clause_ids"] == tuple(clauses)

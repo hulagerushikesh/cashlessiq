@@ -15,6 +15,9 @@ from .models import (
     Rule,
 )
 
+# A policy rule may list expense categories, or use this to mean every other charge.
+ALL_OTHER_EXPENSES = "all other expenses"
+
 
 @dataclass(slots=True)
 class _LineState:
@@ -98,7 +101,10 @@ def _apply_proportion(
     exempt = tuple(_normal(str(item)) for item in rule.params.get("exempt_items", ()))
     for state in states:
         item = _normal(state.item)
-        if not any(token in item for token in applies_to) or any(token in item for token in exempt):
+        listed = any(token in item for token in applies_to) or (
+            ALL_OTHER_EXPENSES in applies_to and "room" not in item and "icu" not in item
+        )
+        if not listed or any(token in item for token in exempt):
             continue
         previous = state.payable
         state.payable = _ratio(state.payable, eligible, actual)
@@ -110,32 +116,76 @@ def _apply_proportion(
         )
 
 
-def _apply_sublimit(
-    states: list[_LineState], policy: Policy, facts: PreAuthFacts, rule: Rule | None
-) -> None:
-    if rule is None:
-        return
-    procedure = _normal(str(rule.params["procedure"]))
-    case_text = _normal(" ".join((facts.diagnosis or "", facts.procedure or "")))
-    if procedure not in case_text:
-        return
-    cap = min(
+def _eyes(text: str | None) -> set[str]:
+    words = _normal(text or "")
+    if re.search(r"\b(?:both eyes|two eyes|each eye|bilateral)\b", words):
+        return {"left", "right"}
+    if re.search(r"\b(?:one|single) eye\b|\bunilateral\b", words):
+        return {"one"}
+    return set(re.findall(r"\b(left|right)\b", words)) if "eye" in words else set()
+
+
+def _sublimit(policy: Policy, facts: PreAuthFacts, rule: Rule | None) -> int | None:
+    """The limit for this procedure, or None when the case is about something else."""
+    if rule is None or _normal(str(rule.params["procedure"])) not in _normal(
+        " ".join((facts.diagnosis or "", facts.procedure or ""))
+    ):
+        return None
+    return min(
         _percentage(policy.sum_insured_inr, int(rule.params["pct_of_si"])),
         int(rule.params["max_inr"]),
     )
-    candidates = [state for state in states if procedure in _normal(state.item)]
-    if not candidates and len(states) == 1:
-        candidates = states
-    remaining = cap
-    for state in candidates:
+
+
+def _both_eyes(facts: PreAuthFacts) -> bool:
+    """The bill's own wording comes first, then the procedure, then the diagnosis."""
+    billed = set().union(*(_eyes(item.item) for item in facts.cost_breakup))
+    if {"left", "right"} <= billed:
+        return True
+    return {"left", "right"} <= (_eyes(facts.procedure) or _eyes(facts.diagnosis))
+
+
+def _split_by_eye(items: list[str]) -> bool:
+    return all(_eyes(item) in ({"left"}, {"right"}) for item in items)
+
+
+def unclear_eye_costs(
+    policy: Policy, facts: PreAuthFacts, rules: tuple[Rule, ...]
+) -> Rule | None:
+    """The per-eye limit that cannot be applied until each eye's cost is known."""
+    rule = _rule(rules, "PROCEDURE_SUBLIMIT")
+    cap = _sublimit(policy, facts, rule)
+    if (
+        cap is None
+        or sum(item.claimed_inr for item in facts.cost_breakup) <= cap
+        or not _both_eyes(facts)
+        or _split_by_eye([item.item for item in facts.cost_breakup])
+    ):
+        return None
+    return rule
+
+
+def _apply_sublimit(
+    states: list[_LineState], policy: Policy, facts: PreAuthFacts, rule: Rule | None
+) -> None:
+    cap = _sublimit(policy, facts, rule)
+    if rule is None or cap is None:
+        return
+    procedure = _normal(str(rule.params["procedure"]))
+    # The limit covers the whole treatment, however the bill is itemised.
+    per_eye = _both_eyes(facts) and _split_by_eye([state.item for state in states])
+    left: dict[str, int] = {}
+    for state in states:
+        eye = min(_eyes(state.item)) if per_eye else "all"
+        remaining = left.get(eye, cap)
         previous = state.payable
         state.payable = min(state.payable, remaining)
-        remaining -= state.payable
+        left[eye] = remaining - state.payable
         _cite(
             state,
             rule,
             f"{procedure.title()} is subject to a procedure sub-limit.",
-            f"min({previous}, {cap}) = {state.payable}",
+            f"min({previous}, {remaining}) = {state.payable}",
         )
 
 
