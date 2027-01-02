@@ -258,14 +258,14 @@ class CannedAmazon:
     test_agent_https_transport.
     """
 
-    def __init__(self, monkeypatch, reply, *, delay=0.0):
+    def __init__(self, monkeypatch, reply, *, delay=0.0, host=HOST):
         self.reply, self.delay, self.requests = reply, delay, []
         self.client, self.server = socket.socketpair()
         self.server.settimeout(3)
         owner = self
 
         def connect(connection):
-            assert (connection.host, connection._address, connection.port) == (HOST, "1.1.1.1", 443)
+            assert (connection.host, connection._address, connection.port) == (host, "1.1.1.1", 443)
             connection.sock = owner.client
 
         monkeypatch.setattr(transport._PinnedConnection, "connect", connect)

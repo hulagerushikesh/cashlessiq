@@ -22,7 +22,7 @@ from ciq_api.agent_contracts import (
     ImmutableContract,
     validate_candidate,
 )
-from ciq_api.agent_one_shot import BEDROCK_INDIA_PROFILE, CORTEX_PROFILE
+from ciq_api.agent_one_shot import BRIEF_PROFILES, CORTEX_PROFILE, require_permitted_claim
 from ciq_api.agent_provider_response import _parse_response
 from ciq_api.agent_single_call_journal import ReportedTokenUsage
 from ciq_api.agent_snapshot_tools import select_captured_snapshot
@@ -44,7 +44,7 @@ class SingleCallFinal(ImmutableContract):
 def _envelope(raw, profile):
     """Return (run ID, reported usage, final texts); texts is None if not a final answer."""
     unknown = ReportedTokenUsage(input_tokens=None, output_tokens=None)
-    if profile == BEDROCK_INDIA_PROFILE:
+    if profile in BRIEF_PROFILES:  # The same message shape from both.
         message = parse_bedrock_message(raw)
         return message.id, ReportedTokenUsage(
             input_tokens=message.usage.input_tokens, output_tokens=message.usage.output_tokens,
@@ -67,7 +67,7 @@ def inspect_single_call_response(
     Malformed/failed envelopes have no trusted accounting projection. A valid
     envelope with an invalid clinical answer can still be recorded as observed.
     No reviewed mapping exists for Cortex's variable usage objects: both counts
-    remain UNKNOWN, including reports that contain numeric zero. Amazon's two
+    remain UNKNOWN, including reports that contain numeric zero. Claude's two
     documented counts are retained as reported. Neither is a billed cost.
     A refusal or cut-off answer is still observed, because it may be charged.
     """
@@ -97,11 +97,12 @@ def decode_single_call_final(
         snapshot = select_captured_snapshot(snapshot, current)
         if type(operation_id) is not UUID:
             raise ValueError(ERROR)
+        require_permitted_claim(profile, current)
         observation = inspect_single_call_response(raw, profile=profile)
         _, _, texts = _envelope(raw, profile)
         if texts is None or len(texts) != 1:
             raise ValueError(ERROR)
-        check = complete_brief_answer if profile == BEDROCK_INDIA_PROFILE else validate_candidate
+        check = complete_brief_answer if profile in BRIEF_PROFILES else validate_candidate
         candidate = check(snapshot, current, operation_id, texts[0].encode("utf-8"))
         return SingleCallFinal(observation=observation, candidate=candidate)
     except Exception:

@@ -223,6 +223,9 @@ class AgentContext(ImmutableContract):
     policy_approved: StrictBool
     clinical_authorized: StrictBool
     review_open: StrictBool
+    # True only when the server knows this claim is made up. Saved claims do not keep
+    # that mark yet, so callers that read them must leave it False.
+    synthetic_data: StrictBool = False
 
 
 def require_current(snapshot: AgentInput, current: AgentContext) -> None:

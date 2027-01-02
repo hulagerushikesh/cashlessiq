@@ -5,7 +5,8 @@
     (add --provider anthropic or --provider google to use them, not Amazon in India)
 
 Anthropic and Google are for these made-up claims only: they may process them in any
-country. They live in this file and not in the product, which cannot select them.
+country. The product refuses to prepare an Anthropic request for a claim not marked as
+made up. Google lives only in this file; the product cannot select it.
 
 The rehearsal contacts nobody. The live run asks for a typed confirmation and
 then for the Amazon key, which is hidden, kept in memory and never saved. Google and
@@ -41,11 +42,14 @@ from ciq_api.agent_format_preparation import (
     preparation_request,
 )
 from ciq_api.agent_https_transport import (
+    ANTHROPIC_HOST,
+    ANTHROPIC_MODEL,
     BEDROCK_INDIA_HOST,
     BEDROCK_INDIA_MODEL,
     SinglePostHTTPS,
 )
 from ciq_api.agent_one_shot import (
+    ANTHROPIC_PROFILE,
     BEDROCK_INDIA_PROFILE,
     CapturedOneShotConfig,
     prepare_captured_one_shot,
@@ -70,6 +74,9 @@ class Provider:
     # before a live run.
     input_nano_usd: int
     output_nano_usd: int
+    profile: str = BEDROCK_INDIA_PROFILE
+    # The reviewed address the call is checked against.
+    hostname: str = BEDROCK_INDIA_HOST
     # A fixed address outside the product's reviewed ones; None is the product's own.
     host: str | None = None
     path: str | None = None
@@ -93,9 +100,8 @@ GOOGLE = Provider(
 )
 # Anthropic's price page, prompts up to 100,000 tokens, read 2 January 2027.
 ANTHROPIC = Provider(
-    "Anthropic's own service, processed in any country", "claude-haiku-5-5", 100, 500,
-    host="api.anthropic.com", path="/v1/messages",
-    headers=(("anthropic-version", "2023-06-01"),),
+    "Anthropic's own service, processed in any country", ANTHROPIC_MODEL, 100, 500,
+    profile=ANTHROPIC_PROFILE, hostname=ANTHROPIC_HOST,
     pass_command=("ant", "auth", "print-credentials", "--access-token"),
     sign_in="ant auth login",
 )
@@ -141,15 +147,19 @@ def prepare_claims(provider=AMAZON, claim_set="original"):
         context = AgentContext(
             binding=snapshot.binding, tenant_active=True, policy_approved=True,
             clinical_authorized=True, review_open=True,
+            synthetic_data=True,  # Both sets are made up.
         )
         operation = uuid4()
-        request = prepare_captured_one_shot(snapshot, context, operation, CONFIG)
-        if provider is not AMAZON:
+        config = CONFIG if provider.profile == CONFIG.profile else CapturedOneShotConfig(
+            profile=provider.profile, model=provider.model,
+            seconds=CONFIG.seconds, tokens=CONFIG.tokens,
+        )
+        request = prepare_captured_one_shot(snapshot, context, operation, config)
+        if provider is GOOGLE:
             # The same question; only where the format and model are named differs.
             body = json.loads(request.body_json)
             del body["anthropic_version"]
-            body |= ({"anthropic_version": "vertex-2023-10-16"} if provider is GOOGLE
-                     else {"model": provider.model})
+            body["anthropic_version"] = "vertex-2023-10-16"
             request = request.model_copy(update={
                 "body_json": canonical_json(body), "request_digest": fingerprint(body)})
         claims.append((example, snapshot, context, operation, request))
@@ -292,7 +302,7 @@ def signed_in_pass(provider):
 
 def live_exchange(token, provider=AMAZON):
     def exchange(request, _snapshot, _operation):
-        pin = {"hostname": BEDROCK_INDIA_HOST, "token": token,
+        pin = {"hostname": provider.hostname, "token": token,
                "request_sha256": request.request_digest}
         post = OtherPost(provider=provider, **pin) if provider.host else ObservedPost(**pin)
         try:
@@ -364,7 +374,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON, 
             item["reply"] = raw.decode("utf-8", "replace")
             try:
                 usage = inspect_single_call_response(
-                    raw, profile=BEDROCK_INDIA_PROFILE).reported_usage
+                    raw, profile=provider.profile).reported_usage
                 spent += cost(usage.input_tokens, usage.output_tokens, provider) - reserve
                 item["ready"] = True
             except ValueError:
@@ -414,7 +424,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON, 
             item["reply"] = raw.decode("utf-8", "replace")
             try:
                 usage = inspect_single_call_response(
-                    raw, profile=BEDROCK_INDIA_PROFILE).reported_usage
+                    raw, profile=provider.profile).reported_usage
                 item["input_tokens"] = usage.input_tokens
                 item["output_tokens"] = usage.output_tokens
                 spent += cost(usage.input_tokens, usage.output_tokens, provider) - reserve
@@ -422,7 +432,7 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic, provider=AMAZON, 
                 pass  # No trusted count, so the whole set-aside amount stays spent.
             try:
                 final = decode_single_call_final(snapshot, context, operation, raw,
-                                                 profile=BEDROCK_INDIA_PROFILE).candidate
+                                                 profile=provider.profile).candidate
                 item["correct"] = (
                     final.outcome == example["expected_outcome"]
                     and final.payable_inr == example["expected_payable_inr"])
@@ -500,7 +510,7 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in
         else:
             token = ask_secret(f"Paste the {company} key (hidden): ").strip()
         try:
-            ObservedPost(hostname=BEDROCK_INDIA_HOST, token=token, request_sha256="0" * 64)
+            ObservedPost(hostname=provider.hostname, token=token, request_sha256="0" * 64)
         except ValueError:
             print("That does not look like a key. Nothing was sent.")
             return 2

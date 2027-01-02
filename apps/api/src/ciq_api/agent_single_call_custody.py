@@ -19,6 +19,7 @@ from ciq_api.agent_one_shot import (
     CapturedOneShotConfig,
     prepare_captured_one_shot,
     profile_matches_host,
+    require_permitted_claim,
 )
 from ciq_api.agent_provider_peer import ReviewedProviderPeerClient
 from ciq_api.agent_single_call_journal import ReviewedCallPin
@@ -124,6 +125,7 @@ class PreparedSingleCallCustody:
                          and math.isfinite(monotonic_deadline))
                 self._end = min(self._end, monotonic_deadline)
             select_captured_snapshot(self._snapshot, current)
+            require_permitted_claim(self._profile, current)
             _require(self._remaining() > self._pin.provider_seconds + 2
                      + _AFTER_PROVIDER_SECONDS)
             # Never dispatch on a status read, an unacknowledged issue, or a

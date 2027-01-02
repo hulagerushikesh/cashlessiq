@@ -10,6 +10,9 @@ owner's approval. Prices and Amazon's rules were read on this date; check them a
 
 **Working choice, 2 January 2027:** the owner chose to keep using Anthropic's own service until Amazon replies, then
 switch to Amazon in India. Anthropic's service may process data in any country, so it stays limited to made-up claims.
+The product now has its own
+[Anthropic connection](../architecture/agent-source-mapping.md#anthropics-own-service-made-up-claims-only--2-january-2027),
+which is switched off and refuses any claim not marked as made up. This test uses it.
 
 ## What it does
 
@@ -131,7 +134,7 @@ key to create or paste.
 ## Using Anthropic's own service
 
 Anthropic, which makes Haiku, also sells it directly. It may process a claim in any country, so this too is for
-**these made-up claims only**. The product still refuses Anthropic's address, and Amazon in India remains the choice
+**these made-up claims only**. The product refuses Anthropic for any claim not marked as made up, and Amazon in India remains the choice
 for real claims. The questions and checks are the same, and the result says nothing about Amazon's speed.
 
 At [Anthropic's listed price](https://platform.claude.com/docs/en/about-claude/pricing), read on 2 January 2027, all

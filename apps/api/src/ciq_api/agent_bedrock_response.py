@@ -1,4 +1,4 @@
-"""Inactive decoder for one complete Claude message from Amazon Bedrock; no I/O.
+"""Inactive decoder for one complete Claude message from Amazon or Anthropic; no I/O.
 
 Parsing does not authenticate a transport, authorize work or validate clinical
 text. Message replies carry optional fields that vary by model and may grow, so

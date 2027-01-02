@@ -816,3 +816,23 @@ installed service selects the Amazon profile. Before use it needs the unblocked 
 hold the key, approval of the daily cost, a schedule that runs it every few minutes, and the ready check in front of
 each claim. It has only been tested with canned replies. If something else on the same Amazon account used this
 format first, the 24 hours may end earlier than recorded; that claim would miss its limit and go to a person.
+
+### Anthropic's own service, made-up claims only — 2 January 2027
+
+The owner chose to work with Anthropic's own service until Amazon unblocks the account. `anthropic-synthetic-brief-v1`
+uses the same instructions, answer format, limits and reply checks as the Amazon profile. Only the fixed address
+(`api.anthropic.com`), the model name's place and one version header differ.
+
+Anthropic may process data in any country, so a claim must be marked as made up. `AgentContext.synthetic_data` is
+false unless a caller sets it, and the profile is refused without it at three points: before a request is prepared,
+before the attempt is issued or sent, and before a reply is used. Amazon and Cortex ignore the mark.
+
+**It is switched off.** No release, service or setting selects this profile, and there is no key source.
+
+- **The mark is not saved with a claim.** Submission requires it, but the stored claim does not keep it. The product's
+  database path therefore leaves it false, so Anthropic is refused there. Saving the mark with each claim, and carrying
+  it through the protected database step, must come before any use of this profile on a saved claim.
+- **Key:** the connection sends a temporary sign-in pass, as the live tests did. An ordinary Anthropic API key needs a
+  different header and is not supported.
+- **Evidence:** the live runs that passed 30 of 30 sent the same request, except that its format label read
+  `bedrock-india-brief-v2`. The claim test now uses this profile, tested with canned replies only.

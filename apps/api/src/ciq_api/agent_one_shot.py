@@ -23,6 +23,9 @@ from ciq_api.agent_contracts import (
     canonical_json,
 )
 from ciq_api.agent_https_transport import (
+    ANTHROPIC_ENDPOINT,
+    ANTHROPIC_HOST,
+    ANTHROPIC_MODEL,
     BEDROCK_INDIA_ENDPOINT,
     BEDROCK_INDIA_HOST,
     BEDROCK_INDIA_MODEL,
@@ -41,7 +44,15 @@ MAX_ONE_SHOT_REQUEST_BYTES = 256_000
 ERROR = "captured_one_shot_unavailable"
 CORTEX_PROFILE = "captured-one-shot-v1"
 BEDROCK_INDIA_PROFILE = "bedrock-india-brief-v2"
-Profile = Literal["captured-one-shot-v1", "bedrock-india-brief-v2"]
+ANTHROPIC_PROFILE = "anthropic-synthetic-brief-v1"
+Profile = Literal[
+    "captured-one-shot-v1", "bedrock-india-brief-v2", "anthropic-synthetic-brief-v1",
+]
+# Both ask Claude for the same short answer; each has one fixed host and model.
+BRIEF_PROFILES = {
+    BEDROCK_INDIA_PROFILE: (BEDROCK_INDIA_HOST, BEDROCK_INDIA_MODEL),
+    ANTHROPIC_PROFILE: (ANTHROPIC_HOST, ANTHROPIC_MODEL),
+}
 
 SYSTEM_INSTRUCTIONS = (
     "Produce an advisory comparison for an authorized human reviewer. "
@@ -88,8 +99,8 @@ class CapturedOneShotConfig(ImmutableContract):
 
     @model_validator(mode="after")
     def reviewed_model(self):
-        # The Amazon path fixes the model, so a different name would be a lie.
-        if self.profile == BEDROCK_INDIA_PROFILE and self.model != BEDROCK_INDIA_MODEL:
+        # These providers have one reviewed model each.
+        if self.profile in BRIEF_PROFILES and self.model != BRIEF_PROFILES[self.profile][1]:
             raise ValueError(ERROR)
         return self
 
@@ -105,19 +116,34 @@ class CapturedOneShotRequest(ImmutableContract):
 
 def profile_matches_host(profile: str, hostname: str) -> bool:
     """One request format per reviewed host; never send one provider's body to another."""
-    return (profile == BEDROCK_INDIA_PROFILE) == (hostname == BEDROCK_INDIA_HOST)
+    if profile in BRIEF_PROFILES:
+        return hostname == BRIEF_PROFILES[profile][0]
+    return hostname not in {host for host, _ in BRIEF_PROFILES.values()}
+
+
+def require_permitted_claim(profile: str, current: AgentContext) -> None:
+    """Anthropic's own service gets made-up claims only; anything unmarked is refused."""
+    if profile == ANTHROPIC_PROFILE and current.synthetic_data is not True:
+        raise ValueError(ERROR)
 
 
 def _provider_settings(config):
     """Return the fixed path, nonclinical body settings and unsent pinned settings."""
-    if config.profile == BEDROCK_INDIA_PROFILE:
+    if config.profile in BRIEF_PROFILES:
         # The provider enforces the answer's shape. Amazon may take about 90 seconds to
         # prepare this schema on first use and then keeps it for 24 hours, so a call
         # without recent use can miss its time limit and fail closed. The inactive
         # agent_format_preparation makes that first use ahead of claims. There is no time
         # budget field, so the limit is pinned here and enforced locally.
-        return BEDROCK_INDIA_ENDPOINT, {
-            "anthropic_version": "bedrock-2023-05-31",
+        # Amazon names the model in the path and its format in the body; Anthropic
+        # names the model in the body and its format in a header.
+        endpoint, named = (
+            BEDROCK_INDIA_ENDPOINT, {"anthropic_version": "bedrock-2023-05-31"},
+        ) if config.profile == BEDROCK_INDIA_PROFILE else (
+            ANTHROPIC_ENDPOINT, {"model": config.model},
+        )
+        return endpoint, {
+            **named,
             "max_tokens": config.tokens,
             "system": BRIEF_INSTRUCTIONS,
             # The rules already did the working; thinking would only spend the time limit.
@@ -158,6 +184,7 @@ def prepare_captured_one_shot(
         config = CapturedOneShotConfig.model_validate(
             config.model_dump(mode="python", warnings=False),
         )
+        require_permitted_claim(config.profile, current)
         if config.model.lower() == "auto":
             raise ValueError(ERROR)
         case = read_captured_case(snapshot, current)
@@ -173,7 +200,7 @@ def prepare_captured_one_shot(
         endpoint, settings, unsent = _provider_settings(config)
         identity = {
             "reply_code": reply_code(snapshot.binding, operation_id),
-        } if config.profile == BEDROCK_INDIA_PROFILE else {
+        } if config.profile in BRIEF_PROFILES else {
             "operation_id": str(operation_id), "binding": snapshot.binding.model_dump(mode="json"),
         }
         payload = {"profile": config.profile, **identity, "observations": observations}

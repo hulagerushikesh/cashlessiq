@@ -24,6 +24,11 @@ ENDPOINT = "/api/v2/cortex/agent:run"
 BEDROCK_INDIA_HOST = "bedrock-runtime.ap-south-1.amazonaws.com"
 BEDROCK_INDIA_MODEL = "in.anthropic.claude-haiku-5-5"
 BEDROCK_INDIA_ENDPOINT = f"/model/{BEDROCK_INDIA_MODEL}/invoke"
+# Anthropic's own service may process data in any country, so it is for made-up claims
+# only. agent_one_shot refuses any other claim before a request for it can exist.
+ANTHROPIC_HOST = "api.anthropic.com"
+ANTHROPIC_MODEL = "claude-haiku-5-5"
+ANTHROPIC_ENDPOINT = "/v1/messages"
 MAX_REQUEST_BYTES = 256_000
 MAX_RESPONSE_BYTES = 384_000
 MAX_SOCKET_SECONDS = 10
@@ -44,6 +49,8 @@ def _route(hostname):
     """Fixed path and provider headers, chosen only by the exact reviewed host."""
     if hostname == BEDROCK_INDIA_HOST:
         return BEDROCK_INDIA_ENDPOINT, {}
+    if hostname == ANTHROPIC_HOST:
+        return ANTHROPIC_ENDPOINT, {"anthropic-version": "2023-06-01"}
     return ENDPOINT, {"X-Snowflake-Authorization-Token-Type": "PROGRAMMATIC_ACCESS_TOKEN"}
 
 
@@ -96,7 +103,8 @@ class SinglePostHTTPS:
 
     def __init__(self, *, hostname: str, token: str, request_sha256: str):
         _require(type(hostname) is str and len(hostname) <= 253
-                 and (hostname == BEDROCK_INDIA_HOST or _HOST.fullmatch(hostname)))
+                 and (hostname in (BEDROCK_INDIA_HOST, ANTHROPIC_HOST)
+                      or _HOST.fullmatch(hostname)))
         _require(type(token) is str and 1 <= len(token) <= 8192 and _TOKEN.fullmatch(token))
         _require(type(request_sha256) is str and _DIGEST.fullmatch(request_sha256))
         self._host = hostname

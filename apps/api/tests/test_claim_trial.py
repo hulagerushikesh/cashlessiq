@@ -422,7 +422,13 @@ def test_anthropic_asks_the_same_question_in_its_own_format(trial, claims):
     original = trial.prepare_captured_one_shot(snapshot, context, operation, trial.CONFIG)
     body, amazon = json.loads(request.body_json), json.loads(original.body_json)
     assert body.pop("model") == "claude-haiku-5-5" and "anthropic_version" not in body
-    assert amazon.pop("anthropic_version") == "bedrock-2023-05-31" and body == amazon
+    assert amazon.pop("anthropic_version") == "bedrock-2023-05-31"
+    # The product's own request now, so its label inside the message differs too.
+    asked, amazon_asked = (json.loads(b.pop("messages")[0]["content"][0]["text"])
+                           for b in (body, amazon))
+    assert asked.pop("profile") == "anthropic-synthetic-brief-v1"
+    assert amazon_asked.pop("profile") == "bedrock-india-brief-v2"
+    assert body == amazon and asked == amazon_asked
     worst = sum(trial.largest_cost(c[4], trial.ANTHROPIC) for c in prepared)
     assert worst < sum(trial.largest_cost(c[4], trial.AMAZON) for c in claims)
     assert trial.rupees(worst) < 10
@@ -487,12 +493,6 @@ def test_pass_comes_from_the_chosen_sign_in_and_is_not_printed(
     monkeypatch.setattr(trial.subprocess, "run", fake)
     assert trial.signed_in_pass(getattr(trial, name)) == ANTHROPIC_KEY
     assert capsys.readouterr() == ("", "")
-
-
-def test_the_product_itself_still_refuses_anthropic():
-    with pytest.raises(ValueError):
-        transport.SinglePostHTTPS(hostname="api.anthropic.com", token=ANTHROPIC_KEY,
-                                  request_sha256="0" * 64)
 
 
 @pytest.mark.parametrize("number,changes,outcome,clauses", [
