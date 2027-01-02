@@ -367,7 +367,12 @@ unchanged full validation. It never corrects a wrong field. Payable lines now co
 the rules, so the model's copying of lines is no longer tested.
 
 Thinking is off for this profile, because the rules have already done the working. Any
-effect on explanation quality or speed is unmeasured. The Cortex format is unchanged, and
+effect on explanation quality is unmeasured. Later the same day the provider-enforced
+`BRIEF_SCHEMA` was added after three live replies were malformed. It fixes the shape only;
+`BriefAnswer` still judges every reply. Amazon may take about 90 seconds to prepare the
+schema on first use, then keeps it for 24 hours, so a call without recent use can miss the
+time limit and fail closed. That needs an answer before this profile is ever activated.
+The Cortex format is unchanged, and
 still no release or service selects this profile.
 
 ## Captured profile through original fake custody — 27 November

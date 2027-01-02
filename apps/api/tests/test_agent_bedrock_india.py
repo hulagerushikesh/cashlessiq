@@ -21,7 +21,12 @@ from test_agent_single_call_custody import (  # noqa: F401
 )
 
 from ciq_api import agent_https_transport as transport
-from ciq_api.agent_brief_answer import BriefAnswer, complete_brief_answer, reply_code
+from ciq_api.agent_brief_answer import (
+    BRIEF_SCHEMA,
+    BriefAnswer,
+    complete_brief_answer,
+    reply_code,
+)
 from ciq_api.agent_contracts import AgentContractError, canonical_json
 from ciq_api.agent_one_shot import (
     BEDROCK_INDIA_PROFILE,
@@ -87,8 +92,10 @@ def test_every_golden_claim_has_a_complete_request_and_accepts_only_its_own_answ
     assert set(sent) == {"anthropic_version", "max_tokens", "system", "thinking",
                          "output_config", "messages"}
     assert sent["anthropic_version"] == "bedrock-2023-05-31" and sent["max_tokens"] == 4096
-    assert sent["system"].startswith(BRIEF_INSTRUCTIONS)
-    assert canonical_json(BriefAnswer.model_json_schema()) in sent["system"]
+    assert sent["system"] == BRIEF_INSTRUCTIONS
+    # The same schema for every claim, so a provider prepares it only once.
+    assert sent["output_config"] == {
+        "effort": "low", "format": {"type": "json_schema", "schema": BRIEF_SCHEMA}}
     assert sent["thinking"] == {"type": "disabled"}
     assert len(sent["messages"]) == 1 and sent["messages"][0]["role"] == "user"
     # Both providers receive exactly the same clinical observations.
@@ -414,3 +421,35 @@ def test_short_answer_is_refused_once_access_or_the_claim_changes():
     for bad in (raw + b" " * 128_000, raw.decode(), b"[]", b"[" * 100_000):
         with pytest.raises(AgentContractError, match=r"^invalid_agent_response$"):
             complete_brief_answer(snapshot, context(snapshot), operation, bad)
+
+
+def test_enforced_shape_names_exactly_the_fields_the_server_checks():
+    ours = BriefAnswer.model_json_schema()
+    assert list(BRIEF_SCHEMA["properties"]) == list(ours["properties"]) == BRIEF_SCHEMA["required"]
+    assert BRIEF_SCHEMA["properties"]["outcome"]["enum"] == ours["properties"]["outcome"]["enum"]
+    assert BRIEF_SCHEMA["additionalProperties"] is ours["additionalProperties"] is False
+    # Constraints the provider rejects must not creep in; the server checks them instead.
+    text = canonical_json(BRIEF_SCHEMA)
+    assert not any(word in text for word in ("maxItems", "minimum", "maximum", "$ref", "title"))
+
+
+@pytest.mark.parametrize("text", [
+    '","}\n</br>', '","reviewer_note":null}', '.}',
+])
+def test_malformed_endings_seen_from_the_real_model_are_refused_not_repaired(text):
+    snapshot, operation = capture(), uuid4()
+    answer = brief(snapshot, operation)
+    del answer["explanation"]
+    good = canonical_json(answer)
+    raw = good[:-1] + ',"explanation":"Why' + text
+    with pytest.raises(AgentContractError, match=f"^{ERROR}$"):
+        decode(snapshot, operation, encoded(message(
+            snapshot, operation, content=[{"type": "text", "text": raw}])))
+
+
+def test_remaining_cover_limit_is_stated_to_the_model():
+    index = next(i for i, e in enumerate(POLICY["examples"]) if e["name"] == "GOL029")
+    snapshot = capture(index)
+    body = prepare_captured_one_shot(snapshot, context(snapshot), uuid4(), CONFIG).body_json
+    assert "Limited to the remaining sum insured." in body
+    assert "min(95000, 45000 remaining) = 45000" in body

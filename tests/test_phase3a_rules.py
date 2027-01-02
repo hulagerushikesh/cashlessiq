@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -220,3 +220,17 @@ def test_whole_month_calculation_handles_month_end() -> None:
 
     assert completed_months(date(2026, 1, 31), date(2026, 2, 28)) == 0
     assert completed_months(date(2026, 1, 31), date(2026, 3, 31)) == 2
+
+
+@pytest.mark.parametrize(("remaining", "amounts", "limited"), [
+    (95_000, [57_000, 38_000], []), (70_000, [57_000, 13_000], [1]),
+    (50_000, [50_000, 0], [0, 1]), (0, [0, 0], [0, 1]), (-5, [0, 0], [0, 1]),
+])
+def test_remaining_cover_limit_is_stated_only_on_lines_it_reduced(remaining, amounts, limited):
+    policy, facts, _ = _inputs(next(c for c in _cases() if c["request_id"] == "GOL029"))
+    facts = replace(facts, cost_breakup=(CostItem("A", 60_000), CostItem("B", 40_000)))
+    lines = compute_payable(policy, facts, _rules(), si_remaining_inr=remaining).lines
+    assert [line.payable_inr for line in lines] == amounts
+    assert [i for i, line in enumerate(lines)
+            if line.reason.endswith("Limited to the remaining sum insured.")] == limited
+    assert [i for i, line in enumerate(lines) if "remaining) =" in line.calc] == limited

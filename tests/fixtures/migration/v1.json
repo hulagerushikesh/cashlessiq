@@ -2470,8 +2470,8 @@
             "claimed_inr": 100000,
             "payable_inr": 45000,
             "deduction_inr": 55000,
-            "reason": "Mandatory 5% co-payment applied.",
-            "calc": "100000 x 95% = 95000",
+            "reason": "Mandatory 5% co-payment applied. Limited to the remaining sum insured.",
+            "calc": "100000 x 95% = 95000; min(95000, 45000 remaining) = 45000",
             "citations": [
               {
                 "type": "clause",

@@ -11,7 +11,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from ciq_api.agent_brief_answer import BriefAnswer, reply_code
+from ciq_api.agent_brief_answer import BRIEF_SCHEMA, reply_code
 from ciq_api.agent_contracts import (
     AgentBinding,
     AgentCandidate,
@@ -69,7 +69,8 @@ BRIEF_INSTRUCTIONS = (
     "Copy the supplied reply_code. Use the deterministic assessment's outcome, claimed_inr, "
     "payable_inr and clause_ids exactly, preserving null and integer money. "
     "In the explanation, say in at most 60 plain words why the clauses lead to that outcome, "
-    "without inventing facts. "
+    "without inventing facts. Take every cause and figure from the assessment's reasons and "
+    "calculations. Say a limit reduced an amount only if its calculation shows a lower result. "
     "The explanation is unverified and requires human review. Return one JSON object only, "
     "without prose outside it, Markdown fences, tool requests or additional fields."
 )
@@ -107,23 +108,25 @@ def profile_matches_host(profile: str, hostname: str) -> bool:
 
 def _provider_settings(config):
     """Return the fixed path, nonclinical body settings and unsent pinned settings."""
-    # Prompted JSON schema only, not provider-enforced structured output.
-    brief = config.profile == BEDROCK_INDIA_PROFILE
-    response = "Return exactly this JSON schema: " + canonical_json(
-        (BriefAnswer if brief else AgentCandidate).model_json_schema(),
-    )
-    if brief:
-        # Provider-enforced schemas stay off: Amazon may take about 90 seconds to
-        # compile a new one, far beyond the reviewed call limit. There is no time
-        # budget field either, so the limit is pinned here and enforced locally.
+    if config.profile == BEDROCK_INDIA_PROFILE:
+        # The provider enforces the answer's shape. Amazon may take about 90 seconds to
+        # prepare this schema on first use and then keeps it for 24 hours, so a call
+        # without recent use can miss its time limit and fail closed. There is no time
+        # budget field, so the limit is pinned here and enforced locally.
         return BEDROCK_INDIA_ENDPOINT, {
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": config.tokens,
-            "system": BRIEF_INSTRUCTIONS + "\n\n" + response,
+            "system": BRIEF_INSTRUCTIONS,
             # The rules already did the working; thinking would only spend the time limit.
             "thinking": {"type": "disabled"},
-            "output_config": {"effort": "low"},
+            "output_config": {
+                "effort": "low", "format": {"type": "json_schema", "schema": BRIEF_SCHEMA},
+            },
         }, {"seconds": config.seconds}
+    # Prompted JSON schema only, not provider-enforced structured output.
+    response = "Return exactly this JSON schema: " + canonical_json(
+        AgentCandidate.model_json_schema(),
+    )
     return ENDPOINT_PATH, {
         "models": {"orchestration": config.model},
         "instructions": {"system": SYSTEM_INSTRUCTIONS, "response": response},

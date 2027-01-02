@@ -19,6 +19,10 @@ Haiku writes a short answer: the outcome, the two amounts, the clauses, a short 
 claim, and an explanation of up to 60 words. The program fills in the line items, IDs and fingerprints from its own
 records. It never corrects what Haiku wrote; a wrong answer fails.
 
+The provider is asked to enforce the answer's form, so Haiku should not be able to add a field or leave out a quote
+mark. The provider prepares that form on first use, which may make the first claim slow. Amazon says this can take
+about 90 seconds and is then kept for 24 hours, so a first Amazon run may fail on time alone.
+
 The program waits up to 20 seconds, but an answer after 8 seconds still fails. The extra wait shows how late it was
 and whether it was correct. The whole run takes at most about 10 minutes.
 
@@ -26,7 +30,7 @@ and whether it was correct. The whole run takes at most about 10 minutes.
 
 | | Amount, before tax |
 | --- | ---: |
-| Largest possible cost for all 30 claims | ₹5.96 |
+| Largest possible cost for all 30 claims | ₹5.86 |
 | Default spending cap | ₹15 |
 | Highest cap the program accepts | ₹50 |
 
@@ -76,7 +80,7 @@ claims. The Google option exists only in this test program, and the product stil
 
 The questions and checks are the same as for Amazon. A Google result is a fair guide to accuracy, but not to
 Amazon's speed. At [Google's listed price](https://cloud.google.com/model-garden/partner-models/pricing), read on
-2 January 2027, all 30 claims cost at most ₹5.42 before tax.
+2 January 2027, all 30 claims cost at most ₹5.33 before tax.
 
 **First attempt, 2 January 2027:** Google refused the first claim with error 429, and the run stopped itself. The
 project's limit for Haiku is zero requests a minute on the global, US and Europe connections. The owner must ask
@@ -115,7 +119,7 @@ Anthropic, which makes Haiku, also sells it directly. It may process a claim in 
 for real claims. The questions and checks are the same, and the result says nothing about Amazon's speed.
 
 At [Anthropic's listed price](https://platform.claude.com/docs/en/about-claude/pricing), read on 2 January 2027, all
-30 claims cost at most ₹5.41 before tax.
+30 claims cost at most ₹5.32 before tax.
 
 Rehearse it, free:
 
@@ -162,6 +166,14 @@ already holds. The model may also think before it answers. Writing less is the f
   The real reason is that only ₹45,000 of cover remained. Our own rules result does not state that limit in its
   reasons, which may have misled the model. GOL019 wrongly says the room limit reduced the charge; only the co-payment
   did. Several others describe the room limit confusingly.
+
+**Changed the same day, free and not yet tried on the real model:**
+
+- The provider now enforces the answer's form, as described at the top. Our own checks are unchanged and still refuse
+  a badly formed answer; none is repaired.
+- The rules now say when remaining cover limits a payment, with the working. Amounts, outcomes and clauses are the same.
+- Haiku is told to take every cause and figure from the rules' working, and to blame a limit only if it lowered the
+  amount. The test still cannot check this, so the explanations must be read again.
 
 ## Reading the result
 

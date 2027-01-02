@@ -139,7 +139,12 @@ def _apply_sublimit(
 def _apply_si_limit(states: list[_LineState], si_remaining_inr: int) -> None:
     remaining = max(si_remaining_inr, 0)
     for state in states:
-        state.payable = min(state.payable, remaining)
+        previous = state.payable
+        state.payable = min(previous, remaining)
+        if state.payable < previous:
+            # No clause is cited: this limit comes from the member's record.
+            state.reasons.append("Limited to the remaining sum insured.")
+            state.calculations.append(f"min({previous}, {remaining} remaining) = {state.payable}")
         remaining -= state.payable
 
 

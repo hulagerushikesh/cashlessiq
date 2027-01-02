@@ -8,7 +8,7 @@ wrong figure, clause or reply code is refused, never corrected.
 """
 
 import json
-from typing import Annotated
+from typing import Annotated, get_args
 from uuid import UUID
 
 from pydantic import Field
@@ -40,6 +40,25 @@ class BriefAnswer(ImmutableContract):
     clause_ids: tuple[Label, ...] = Field(max_length=40)
     # Unverified explanation, restricted to the clinical boundary and human review.
     explanation: str = Field(min_length=1, max_length=4000, repr=False)
+
+
+# What the provider enforces. It fixes the shape only, and cannot express amounts'
+# ranges or list lengths, so BriefAnswer still judges every reply. Keep it identical
+# for every claim: a provider prepares each new schema once, and that can be slow.
+BRIEF_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "reply_code": {"type": "string"},
+        "outcome": {"type": "string", "enum": list(get_args(Outcome))},
+        "claimed_inr": {"type": ["integer", "null"]},
+        "payable_inr": {"type": ["integer", "null"]},
+        "clause_ids": {"type": "array", "items": {"type": "string"}},
+        "explanation": {"type": "string"},
+    },
+    "required": ["reply_code", "outcome", "claimed_inr", "payable_inr", "clause_ids",
+                 "explanation"],
+    "additionalProperties": False,
+}
 
 
 def reply_code(binding: AgentBinding, operation_id: UUID) -> str:
