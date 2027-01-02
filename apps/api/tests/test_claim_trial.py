@@ -85,13 +85,15 @@ def test_cap_stops_before_a_call_that_might_not_fit(trial, claims):
 
 
 @pytest.mark.parametrize("change,reason", [
-    (lambda e, a: a.update(claimed_inr=1), "changed an amount"),
-    (lambda e, a: a.update(outcome="DENY"), "changed the outcome"),
-    (lambda e, a: a["clause_ids"].append("MADE-UP"),
+    (lambda e, a: a.update(c_claimed_inr=1), "changed an amount"),
+    (lambda e, a: a.update(b_outcome="DENY"), "changed the outcome"),
+    (lambda e, a: a["e_clause_ids"].append("MADE-UP"),
      "cited a wrong or made-up clause"),
-    (lambda e, a: a["clause_ids"].pop(), "missed a clause"),
-    (lambda e, a: a.update(reply_code="0" * 8), "miscopied the reply code"),
-    (lambda e, a: a.pop("clause_ids"), "answer was not the required JSON"),
+    (lambda e, a: a["e_clause_ids"].pop(), "missed a clause"),
+    (lambda e, a: a.update(c_claimed_inr=None), "left an amount empty"),
+    (lambda e, a: a.update(f_explanation="placeholder"), "answer was not the required JSON"),
+    (lambda e, a: a.update(a_reply_code="0" * 8), "miscopied the reply code"),
+    (lambda e, a: a.pop("e_clause_ids"), "answer was not the required JSON"),
     (lambda e, a: a.update(decision="DENY"), "answer was not the required JSON"),
     (lambda e, a: e.update(stop_reason="refusal", content=[]), "model declined"),
     (lambda e, a: e.update(stop_reason="max_tokens"), "answer was cut off"),
@@ -106,7 +108,7 @@ def test_each_wrong_answer_fails_with_a_plain_reason(trial, claims, change, reas
 def test_one_failure_out_of_thirty_fails_the_whole_test(trial, claims):
     def exchange(request, snapshot, operation):
         if snapshot is claims[4][1]:
-            return altered(trial, lambda e, a: a.update(payable_inr=1))(
+            return altered(trial, lambda e, a: a.update(d_payable_inr=1))(
                 request, snapshot, operation)
         return trial.rehearsal_exchange(request, snapshot, operation)
 
@@ -116,7 +118,7 @@ def test_one_failure_out_of_thirty_fails_the_whole_test(trial, claims):
 
 @pytest.mark.parametrize("change,correct,reason", [
     (lambda e, a: None, 1, "correct, but slower than the time limit"),
-    (lambda e, a: a.update(payable_inr=1), 0, "changed an amount"),
+    (lambda e, a: a.update(d_payable_inr=1), 0, "changed an amount"),
 ])
 def test_late_answer_always_fails_but_its_correctness_is_kept(
     trial, claims, change, correct, reason,

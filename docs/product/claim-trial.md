@@ -30,7 +30,7 @@ and whether it was correct. The whole run takes at most about 10 minutes.
 
 | | Amount, before tax |
 | --- | ---: |
-| Largest possible cost for all 30 claims | ₹5.86 |
+| Largest possible cost for all 30 claims | ₹5.91 |
 | Default spending cap | ₹15 |
 | Highest cap the program accepts | ₹50 |
 
@@ -80,7 +80,7 @@ claims. The Google option exists only in this test program, and the product stil
 
 The questions and checks are the same as for Amazon. A Google result is a fair guide to accuracy, but not to
 Amazon's speed. At [Google's listed price](https://cloud.google.com/model-garden/partner-models/pricing), read on
-2 January 2027, all 30 claims cost at most ₹5.33 before tax.
+2 January 2027, all 30 claims cost at most ₹5.38 before tax.
 
 **First attempt, 2 January 2027:** Google refused the first claim with error 429, and the run stopped itself. The
 project's limit for Haiku is zero requests a minute on the global, US and Europe connections. The owner must ask
@@ -119,7 +119,7 @@ Anthropic, which makes Haiku, also sells it directly. It may process a claim in 
 for real claims. The questions and checks are the same, and the result says nothing about Amazon's speed.
 
 At [Anthropic's listed price](https://platform.claude.com/docs/en/about-claude/pricing), read on 2 January 2027, all
-30 claims cost at most ₹5.32 before tax.
+30 claims cost at most ₹5.37 before tax.
 
 Rehearse it, free:
 
@@ -186,8 +186,16 @@ already holds. The model may also think before it answers. Writing less is the f
 - **Explanations:** GOL029 is now right. GOL001, GOL002 and GOL004 still say the room charge was capped, although
   the cap did not lower it. GOL006 and GOL019 are confusing on the same point.
 
-One run each cannot show that either version is better. The next change to try is sending the fields in a sensible
-order. This version is not merged.
+One run each cannot show that either version is better.
+
+**Changed the same day, free and not yet tried on the real model:**
+
+- Haiku now answers in this order: code, outcome, claimed amount, payable amount, clauses, then explanation. The field
+  names start with letters a to f, so sorting them keeps that order.
+- It is told to use an empty amount only where the rules have none, and never to write a placeholder.
+- An explanation under 30 characters is refused, so a lone "placeholder" fails even if everything else is right.
+- The rules now say either that the room charge was reduced to the daily cap, or that it is within the cap and so not
+  reduced by it. Before, they said only that it was "checked". Amounts, outcomes and clauses are the same.
 
 ## Reading the result
 

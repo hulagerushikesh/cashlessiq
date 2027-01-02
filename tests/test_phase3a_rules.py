@@ -234,3 +234,18 @@ def test_remaining_cover_limit_is_stated_only_on_lines_it_reduced(remaining, amo
     assert [i for i, line in enumerate(lines)
             if line.reason.endswith("Limited to the remaining sum insured.")] == limited
     assert [i for i, line in enumerate(lines) if "remaining) =" in line.calc] == limited
+
+
+@pytest.mark.parametrize(("claimed", "payable", "reason"), [
+    (14_999, 14_999, "within"), (15_000, 15_000, "within"), (15_001, 15_000, "reduced"),
+])
+def test_room_cap_says_whether_it_reduced_the_charge(claimed, payable, reason):
+    policy, facts, _ = _inputs(next(c for c in _cases() if c["request_id"] == "GOL001"))
+    facts = replace(facts, cost_breakup=(CostItem("Room and nursing", claimed),))
+    rules = tuple(rule for rule in _rules() if rule.rule_type == "ROOM_RENT_CAP")
+    line = compute_payable(policy, facts, rules, si_remaining_inr=500_000).lines[0]
+    assert line.payable_inr == payable
+    assert line.reason == {
+        "within": "Room charge is within the daily policy cap, so not reduced by it.",
+        "reduced": "Room charge reduced to the daily policy cap.",
+    }[reason]

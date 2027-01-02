@@ -372,6 +372,10 @@ effect on explanation quality is unmeasured. Later the same day the provider-enf
 `BriefAnswer` still judges every reply. Amazon may take about 90 seconds to prepare the
 schema on first use, then keeps it for 24 hours, so a call without recent use can miss the
 time limit and fail closed. That needs an answer before this profile is ever activated.
+An enforced answer follows the schema's property order, and canonical JSON sorts names, so
+the wire names run from `a_reply_code` and `b_outcome` to `f_explanation`. Keep that order:
+with plain names the third live run explained each outcome before giving it, and four
+answers were incomplete. The link between the two is likely, not proven.
 The Cortex format is unchanged, and
 still no release or service selects this profile.
 

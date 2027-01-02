@@ -153,9 +153,10 @@ def expected_answer(snapshot, operation):
     result = calculate_rules(snapshot.binding.request_id, facts,
                              {key: policy[key] for key in ("product_id", "version", "rules")})
     return {
-        "reply_code": reply_code(snapshot.binding, operation),
-        **{key: result[key] for key in ("outcome", "claimed_inr", "payable_inr", "clause_ids")},
-        "explanation": "Rehearsal only; no AI wrote this.",
+        "a_reply_code": reply_code(snapshot.binding, operation),
+        "b_outcome": result["outcome"], "c_claimed_inr": result["claimed_inr"],
+        "d_payable_inr": result["payable_inr"], "e_clause_ids": result["clause_ids"],
+        "f_explanation": "Rehearsal only; no AI wrote this.",
     }
 
 
@@ -173,16 +174,19 @@ def problem(raw, expected):
         answer = json.loads(texts[0]) if texts and len(texts) == 1 else None
         if type(answer) is not dict:
             return "answer was not one JSON object"
-        if any(answer[key] != expected[key] for key in ("claimed_inr", "payable_inr")):
+        amounts = ("c_claimed_inr", "d_payable_inr")
+        if any(answer[key] is None and expected[key] is not None for key in amounts):
+            return "left an amount empty"
+        if any(answer[key] != expected[key] for key in amounts):
             return "changed an amount"
-        if answer["outcome"] != expected["outcome"]:
+        if answer["b_outcome"] != expected["b_outcome"]:
             return "changed the outcome"
-        cited, wanted = set(answer["clause_ids"]), set(expected["clause_ids"])
+        cited, wanted = set(answer["e_clause_ids"]), set(expected["e_clause_ids"])
         if cited - wanted:
             return "cited a wrong or made-up clause"
         if wanted - cited:
             return "missed a clause"
-        if answer["reply_code"] != expected["reply_code"]:
+        if answer["a_reply_code"] != expected["a_reply_code"]:
             return "miscopied the reply code"
         return "answer was not the required JSON"
     except (ValueError, TypeError, KeyError):

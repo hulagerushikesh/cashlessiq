@@ -54,9 +54,10 @@ CONFIG = CapturedOneShotConfig(
 def brief(snapshot, operation):
     full = candidate(snapshot, operation)
     return {
-        "reply_code": reply_code(snapshot.binding, operation),
-        **{key: full[key] for key in ("outcome", "claimed_inr", "payable_inr", "explanation")},
-        "clause_ids": [c["source_id"] for c in full["citations"] if c["kind"] == "clause"],
+        "a_reply_code": reply_code(snapshot.binding, operation),
+        "b_outcome": full["outcome"], "c_claimed_inr": full["claimed_inr"],
+        "d_payable_inr": full["payable_inr"], "f_explanation": full["explanation"],
+        "e_clause_ids": [c["source_id"] for c in full["citations"] if c["kind"] == "clause"],
     }
 
 
@@ -188,24 +189,25 @@ def test_altered_answers_are_refused(change):
     snapshot, operation = capture(), uuid4()
     value = message(snapshot, operation)
     answer = json.loads(value["content"][0]["text"])
-    clauses = answer["clause_ids"]
+    clauses = answer["e_clause_ids"]
     answer |= {
-        "payable": {"payable_inr": 1}, "claimed": {"claimed_inr": 1},
-        "text-money": {"payable_inr": str(answer["payable_inr"])}, "outcome": {"outcome": "DENY"},
-        "other-outcome": {"outcome": next(
-            o for o in get_args(Outcome) if o != answer["outcome"])},
-        "missing-clause": {"clause_ids": clauses[1:]},
-        "repeated-clause": {"clause_ids": [*clauses, clauses[0]]},
-        "invented-clause": {"clause_ids": [*clauses, "MADE-UP"]},
-        "other-claim": {"reply_code": reply_code(capture().binding, operation)},
-        "other-operation": {"reply_code": reply_code(snapshot.binding, uuid4())},
-        "empty-explanation": {"explanation": ""}, "extra": {"decision": "DENY"},
+        "payable": {"d_payable_inr": 1}, "claimed": {"c_claimed_inr": 1},
+        "text-money": {"d_payable_inr": str(answer["d_payable_inr"])},
+        "outcome": {"b_outcome": "DENY"},
+        "other-outcome": {"b_outcome": next(
+            o for o in get_args(Outcome) if o != answer["b_outcome"])},
+        "missing-clause": {"e_clause_ids": clauses[1:]},
+        "repeated-clause": {"e_clause_ids": [*clauses, clauses[0]]},
+        "invented-clause": {"e_clause_ids": [*clauses, "MADE-UP"]},
+        "other-claim": {"a_reply_code": reply_code(capture().binding, operation)},
+        "other-operation": {"a_reply_code": reply_code(snapshot.binding, uuid4())},
+        "empty-explanation": {"f_explanation": ""}, "extra": {"decision": "DENY"},
     }.get(change, {})
     if change == "no-explanation":
-        del answer["explanation"]
+        del answer["f_explanation"]
     text = canonical_json(candidate(snapshot, operation) if change == "long-form" else answer)
     value["content"][0]["text"] = {
-        "prose": "Here is the JSON: " + text, "duplicate-key": '{"outcome":"DENY",' + text[1:],
+        "prose": "Here is the JSON: " + text, "duplicate-key": '{"b_outcome":"DENY",' + text[1:],
     }.get(change, text)
     with pytest.raises(AgentContractError, match=f"^{ERROR}$"):
         decode(snapshot, operation, encoded(value))
@@ -426,8 +428,13 @@ def test_short_answer_is_refused_once_access_or_the_claim_changes():
 def test_enforced_shape_names_exactly_the_fields_the_server_checks():
     ours = BriefAnswer.model_json_schema()
     assert list(BRIEF_SCHEMA["properties"]) == list(ours["properties"]) == BRIEF_SCHEMA["required"]
-    assert BRIEF_SCHEMA["properties"]["outcome"]["enum"] == ours["properties"]["outcome"]["enum"]
+    allowed = ours["properties"]["b_outcome"]["enum"]
+    assert BRIEF_SCHEMA["properties"]["b_outcome"]["enum"] == allowed
     assert BRIEF_SCHEMA["additionalProperties"] is ours["additionalProperties"] is False
+    # Our canonical JSON sorts names; the model must still decide before it explains.
+    assert list(BRIEF_SCHEMA["properties"]) == sorted(BRIEF_SCHEMA["properties"])
+    assert list(BRIEF_SCHEMA["properties"])[1:2] == ["b_outcome"]
+    assert list(BRIEF_SCHEMA["properties"])[-1] == "f_explanation"
     # Constraints the provider rejects must not creep in; the server checks them instead.
     text = canonical_json(BRIEF_SCHEMA)
     assert not any(word in text for word in ("maxItems", "minimum", "maximum", "$ref", "title"))
@@ -439,9 +446,9 @@ def test_enforced_shape_names_exactly_the_fields_the_server_checks():
 def test_malformed_endings_seen_from_the_real_model_are_refused_not_repaired(text):
     snapshot, operation = capture(), uuid4()
     answer = brief(snapshot, operation)
-    del answer["explanation"]
+    del answer["f_explanation"]
     good = canonical_json(answer)
-    raw = good[:-1] + ',"explanation":"Why' + text
+    raw = good[:-1] + ',"f_explanation":"Why' + text
     with pytest.raises(AgentContractError, match=f"^{ERROR}$"):
         decode(snapshot, operation, encoded(message(
             snapshot, operation, content=[{"type": "text", "text": raw}])))

@@ -156,7 +156,7 @@
             "claimed_inr": 12000,
             "payable_inr": 11400,
             "deduction_inr": 600,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
             "citations": [
               {
@@ -266,7 +266,7 @@
             "claimed_inr": 12000,
             "payable_inr": 11400,
             "deduction_inr": 600,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
             "citations": [
               {
@@ -376,7 +376,7 @@
             "claimed_inr": 12000,
             "payable_inr": 11400,
             "deduction_inr": 600,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
             "citations": [
               {
@@ -486,7 +486,7 @@
             "claimed_inr": 12000,
             "payable_inr": 11400,
             "deduction_inr": 600,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
             "citations": [
               {
@@ -596,7 +596,7 @@
             "claimed_inr": 12000,
             "payable_inr": 11400,
             "deduction_inr": 600,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
             "citations": [
               {
@@ -706,7 +706,7 @@
             "claimed_inr": 12000,
             "payable_inr": 11400,
             "deduction_inr": 600,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
             "citations": [
               {
@@ -816,7 +816,7 @@
             "claimed_inr": 24000,
             "payable_inr": 14250,
             "deduction_inr": 9750,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge reduced to the daily policy cap. Mandatory 5% co-payment applied.",
             "calc": "min(24000, 5000 x 3) = 15000; 15000 x 95% = 14250",
             "citations": [
               {
@@ -931,7 +931,7 @@
             "claimed_inr": 24000,
             "payable_inr": 14250,
             "deduction_inr": 9750,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge reduced to the daily policy cap. Mandatory 5% co-payment applied.",
             "calc": "min(24000, 5000 x 3) = 15000; 15000 x 95% = 14250",
             "citations": [
               {
@@ -1046,7 +1046,7 @@
             "claimed_inr": 24000,
             "payable_inr": 14250,
             "deduction_inr": 9750,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge reduced to the daily policy cap. Mandatory 5% co-payment applied.",
             "calc": "min(24000, 5000 x 3) = 15000; 15000 x 95% = 14250",
             "citations": [
               {
@@ -1161,7 +1161,7 @@
             "claimed_inr": 24000,
             "payable_inr": 14250,
             "deduction_inr": 9750,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge reduced to the daily policy cap. Mandatory 5% co-payment applied.",
             "calc": "min(24000, 5000 x 3) = 15000; 15000 x 95% = 14250",
             "citations": [
               {
@@ -1276,7 +1276,7 @@
             "claimed_inr": 24000,
             "payable_inr": 14250,
             "deduction_inr": 9750,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge reduced to the daily policy cap. Mandatory 5% co-payment applied.",
             "calc": "min(24000, 5000 x 3) = 15000; 15000 x 95% = 14250",
             "citations": [
               {
@@ -1896,7 +1896,7 @@
             "claimed_inr": 8000,
             "payable_inr": 7600,
             "deduction_inr": 400,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(8000, 5000 x 2) = 8000; 8000 x 95% = 7600",
             "citations": [
               {
@@ -1993,7 +1993,7 @@
             "claimed_inr": 8000,
             "payable_inr": 7600,
             "deduction_inr": 400,
-            "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+            "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
             "calc": "min(8000, 5000 x 2) = 8000; 8000 x 95% = 7600",
             "citations": [
               {

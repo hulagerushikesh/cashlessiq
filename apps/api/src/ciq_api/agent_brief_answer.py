@@ -33,13 +33,17 @@ from ciq_api.contracts import Outcome
 
 
 class BriefAnswer(ImmutableContract):
-    reply_code: Annotated[str, Field(pattern=r"^[a-f0-9]{8}$")]
-    outcome: Outcome
-    claimed_inr: Money | None
-    payable_inr: Money | None
-    clause_ids: tuple[Label, ...] = Field(max_length=40)
+    # The lettered names fix the writing order. A provider-enforced answer follows the
+    # schema's order, and our canonical JSON sorts names, so plain names would make the
+    # model explain the outcome before giving it.
+    reply_code: Annotated[str, Field(alias="a_reply_code", pattern=r"^[a-f0-9]{8}$")]
+    outcome: Outcome = Field(alias="b_outcome")
+    claimed_inr: Money | None = Field(alias="c_claimed_inr")
+    payable_inr: Money | None = Field(alias="d_payable_inr")
+    clause_ids: tuple[Label, ...] = Field(alias="e_clause_ids", max_length=40)
     # Unverified explanation, restricted to the clinical boundary and human review.
-    explanation: str = Field(min_length=1, max_length=4000, repr=False)
+    # The minimum refuses filler such as the single word "placeholder".
+    explanation: str = Field(alias="f_explanation", min_length=30, max_length=4000, repr=False)
 
 
 # What the provider enforces. It fixes the shape only, and cannot express amounts'
@@ -48,15 +52,15 @@ class BriefAnswer(ImmutableContract):
 BRIEF_SCHEMA = {
     "type": "object",
     "properties": {
-        "reply_code": {"type": "string"},
-        "outcome": {"type": "string", "enum": list(get_args(Outcome))},
-        "claimed_inr": {"type": ["integer", "null"]},
-        "payable_inr": {"type": ["integer", "null"]},
-        "clause_ids": {"type": "array", "items": {"type": "string"}},
-        "explanation": {"type": "string"},
+        "a_reply_code": {"type": "string"},
+        "b_outcome": {"type": "string", "enum": list(get_args(Outcome))},
+        "c_claimed_inr": {"type": ["integer", "null"]},
+        "d_payable_inr": {"type": ["integer", "null"]},
+        "e_clause_ids": {"type": "array", "items": {"type": "string"}},
+        "f_explanation": {"type": "string"},
     },
-    "required": ["reply_code", "outcome", "claimed_inr", "payable_inr", "clause_ids",
-                 "explanation"],
+    "required": ["a_reply_code", "b_outcome", "c_claimed_inr", "d_payable_inr", "e_clause_ids",
+                 "f_explanation"],
     "additionalProperties": False,
 }
 

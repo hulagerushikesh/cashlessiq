@@ -21,7 +21,7 @@
         "claimed_inr": 12000,
         "payable_inr": 11400,
         "deduction_inr": 600,
-        "reason": "Room charge checked against the daily policy cap. Mandatory 5% co-payment applied.",
+        "reason": "Room charge is within the daily policy cap, so not reduced by it. Mandatory 5% co-payment applied.",
         "calc": "min(12000, 5000 x 3) = 12000; 12000 x 95% = 11400",
         "citations": [
           {
