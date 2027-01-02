@@ -188,7 +188,7 @@ already holds. The model may also think before it answers. Writing less is the f
 
 One run each cannot show that either version is better.
 
-**Changed the same day, free and not yet tried on the real model:**
+**Changed the same day, before the fourth run:**
 
 - Haiku now answers in this order: code, outcome, claimed amount, payable amount, clauses, then explanation. The field
   names start with letters a to f, so sorting them keeps that order.
@@ -196,6 +196,17 @@ One run each cannot show that either version is better.
 - An explanation under 30 characters is refused, so a lone "placeholder" fails even if everything else is right.
 - The rules now say either that the room charge was reduced to the daily cap, or that it is within the cap and so not
   reduced by it. Before, they said only that it was "checked". Amounts, outcomes and clauses are the same.
+
+**Fourth run, 2 January 2027: 30 of 30 passed.** It cost at most ₹1.19 before tax.
+
+- **Speed:** every answer arrived in 1.2 to 2.8 seconds.
+- **Earlier failures:** there was no placeholder and no wrongly empty amount. This fits the field-order explanation
+  but does not prove it, because several things changed at once.
+- **Explanations:** all 30 were read against the rules' facts, and none gives a wrong cause or figure. GOL003 is
+  loosely worded: it compares a three-day room charge with the daily cap without mentioning the days.
+- **Variety is low:** the 30 claims are only 11 different situations. GOL001 to GOL006 have the same facts, for
+  example, as do GOL007 to GOL011. The run therefore shows repeat answers to 11 questions, not 30 separate ones.
+- **The instructions were tuned on these same claims,** so new claims could do worse.
 
 ## Reading the result
 
