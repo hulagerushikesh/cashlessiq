@@ -5,6 +5,7 @@ import json
 import os
 import re
 import stat
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -37,10 +38,12 @@ def no_network(monkeypatch):
 
 
 @pytest.fixture
-def folder(tmp_path):
-    path = tmp_path.resolve() / "state"
-    path.mkdir(mode=0o700)
-    return path
+def folder():
+    # Not the shared temporary folder: on Linux anyone may write there, so it is refused.
+    with tempfile.TemporaryDirectory(prefix=".format-", dir=Path(__file__).parent) as parent:
+        path = Path(parent) / "state"
+        path.mkdir(mode=0o700)
+        yield path
 
 
 class Amazon:
@@ -164,6 +167,15 @@ def test_a_shared_folder_linked_record_or_clock_set_back_makes_no_call(folder):
     with pytest.raises(ValueError):
         attempt(folder, amazon, START - 2 * HOUR)
     assert not amazon.calls
+
+
+def test_a_folder_others_can_replace_makes_no_call(folder):
+    amazon = Amazon()
+    folder.parent.chmod(0o777)
+    for path in (folder, Path("state"), folder / ".." / "state"):
+        with pytest.raises(ValueError, match=prep.ERROR):
+            attempt(path, amazon, START)
+    assert not amazon.calls and not list(folder.iterdir())
 
 
 def test_long_wait_is_for_this_one_request_only(monkeypatch):

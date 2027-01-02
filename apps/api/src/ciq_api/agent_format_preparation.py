@@ -33,7 +33,7 @@ from ciq_api.agent_one_shot import (
     CapturedOneShotConfig,
     _provider_settings,
 )
-from ciq_api.agent_private_file import private_object
+from ciq_api.agent_private_file import directory, private_object
 from ciq_api.assessment import fingerprint
 
 ERROR = "format_preparation_unavailable"
@@ -133,10 +133,18 @@ def _save(folder, descriptor, attempts, prepared):
 @contextmanager
 def _locked(folder):
     """One preparation at a time; yields None when another one is running."""
-    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    _require(folder.is_absolute() and ".." not in folder.parts)
+    uid = os.getuid()
+    fd = directory(None, "/", uid)
     try:
+        # Every folder above must be private too, exactly as reading the record requires.
+        # Otherwise a call could be made whose result can never be read back.
+        for name in folder.parts[1:]:
+            child = directory(fd, name, uid)
+            os.close(fd)
+            fd = child
         item = os.fstat(fd)
-        _require(item.st_uid == os.getuid() and stat.S_IMODE(item.st_mode) == 0o700)
+        _require(item.st_uid == uid and stat.S_IMODE(item.st_mode) == 0o700)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
