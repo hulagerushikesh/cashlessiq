@@ -271,11 +271,26 @@ $publication$;
 ALTER FUNCTION {calls}.publication_context(uuid) OWNER TO {owner};
 REVOKE ALL ON FUNCTION {calls}.publication_context(uuid) FROM PUBLIC;
 
+-- Exactly two whole-number counts within ReportedTokenUsage's own limit.
+CREATE FUNCTION {calls}._counted(p_usage jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, pg_temp AS $counted$
+    SELECT coalesce(jsonb_typeof(p_usage) = 'object'
+        AND p_usage = jsonb_build_object('origin', 'unverified-provider-report-v1',
+            'input_tokens', p_usage->'input_tokens', 'output_tokens', p_usage->'output_tokens')
+        AND (SELECT bool_and(CASE WHEN jsonb_typeof(v) = 'number'
+                AND v::text ~ '^(0|[1-9][0-9]{{0,9}})$' THEN v::text::bigint <= 1000000000
+                ELSE false END)
+             FROM unnest(ARRAY[p_usage->'input_tokens', p_usage->'output_tokens']) AS counts(v)),
+        false);
+$counted$;
+ALTER FUNCTION {calls}._counted(jsonb) OWNER TO {owner};
+REVOKE ALL ON FUNCTION {calls}._counted(jsonb) FROM PUBLIC;
+
 CREATE FUNCTION {calls}.publish(p_operation uuid, p_candidate jsonb, p_observation jsonb)
 RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER PARALLEL UNSAFE
 SET search_path = pg_catalog, pg_temp SET row_security = on SET lock_timeout = '2s'
 AS $publish$
-DECLARE context jsonb; now_value timestamptz;
+DECLARE context jsonb; now_value timestamptz; reported jsonb := p_observation->'reported_usage';
 BEGIN
     context := {calls}._context(p_operation, 'checkpointed');
     IF (jsonb_typeof(p_candidate) = 'object' AND jsonb_typeof(p_observation) = 'object'
@@ -284,8 +299,14 @@ BEGIN
         AND p_observation->>'response_sha256' ~ '^[a-f0-9]{{64}}$'
         AND jsonb_typeof(p_observation->'provider_run_id') = 'string'
         AND octet_length(p_observation->>'provider_run_id') BETWEEN 1 AND 200
-        AND p_observation->'reported_usage' =
-          '{{"origin":"unverified-provider-report-v1","input_tokens":null,"output_tokens":null}}'::jsonb)
+        -- Cortex's counts have no reviewed meaning, so they must stay unknown.
+        -- Claude always reports both counts. They are a report, never a cost.
+        AND CASE context->'config'->>'profile'
+          WHEN 'captured-one-shot-v1' THEN reported =
+            '{{"origin":"unverified-provider-report-v1","input_tokens":null,"output_tokens":null}}'::jsonb
+          WHEN 'bedrock-india-brief-v2' THEN {calls}._counted(reported)
+          WHEN 'anthropic-synthetic-brief-v1' THEN {calls}._counted(reported)
+          ELSE false END)
         IS DISTINCT FROM true THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'single_call_unavailable';
     END IF;

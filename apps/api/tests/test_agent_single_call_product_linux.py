@@ -42,6 +42,7 @@ from test_agent_single_call_custody import assembly as assembly
 from ciq_api import agent_single_call_custody as assembly_module
 from ciq_api import agent_single_call_product as product
 from ciq_api.agent_contracts import AgentContext, AgentContractError, canonical_json
+from ciq_api.agent_one_shot import BRIEF_PROFILES
 from ciq_api.agent_provider_peer import ReviewedProviderPeerClient
 from ciq_api.agent_single_call_peer import SingleCallReceiptClient
 from ciq_api.agent_single_call_quarantine import quarantine_single_call
@@ -59,7 +60,10 @@ SIGNATURES = ("checkpoint(uuid)", "publication_context(uuid)", "publish(uuid,jso
 def single_call_material(scope, request):
     snapshot, config, pin, body = call_material(snapshot=scope.client.capture("REQ-FAKE-0"))
     selected = getattr(request, "param", "legacy")
-    if selected != "legacy":
+    if selected in BRIEF_PROFILES:  # Only the staged settings; SQL never sends the request.
+        config = config.model_copy(update={"profile": selected,
+                                           "model": BRIEF_PROFILES[selected][1]})
+    elif selected != "legacy":
         pin = pin.model_copy(update={"protocol": "prepared-single-provider-call-v2",
                                     "address_ipv4": "1.1.1.1"})
     if selected == "missing":
@@ -653,6 +657,44 @@ def test_invalid_clinical_answer_is_observed_but_not_persisted(integrated):
     a.state["raw"] = canonical_json(response).encode()
     denied(make(s, a).run)
     assert rows(s) == ("checkpointed", 0) and a.journal.status().phase == "observed"
+
+
+UNKNOWN = {"input_tokens": None, "output_tokens": None}
+COUNTED = {"input_tokens": 0, "output_tokens": 1_000_000_000}
+
+
+@pytest.mark.parametrize(
+    ("single_call_material", "accepted", "refused"),
+    [("legacy", UNKNOWN, COUNTED), *((name, COUNTED, UNKNOWN) for name in BRIEF_PROFILES)],
+    indirect=["single_call_material"],
+)
+def test_reported_token_counts_must_match_the_reviewed_provider(ready, accepted, refused):
+    s = ready
+    invoke(s)
+    answer = canonical_json({"binding": s.snapshot.binding.model_dump(mode="json"),
+                             "run_id": str(s.pin.operation_id)})
+
+    def publish(usage):
+        with s.runtime.begin() as db:
+            db.execute(text(f'SELECT "{s.schema}".publish(:operation, CAST(:answer AS jsonb), '
+                            'CAST(:observation AS jsonb))'), {
+                "operation": s.pin.operation_id, "answer": answer,
+                "observation": canonical_json({
+                    "response_sha256": "a" * 64, "provider_run_id": "observed-id",
+                    "reported_usage": {"origin": "unverified-provider-report-v1", **usage}})})
+
+    for usage in (
+        refused, {}, {"input_tokens": 1}, {"input_tokens": 1, "output_tokens": None},
+        *({"input_tokens": 1, "output_tokens": bad}
+          for bad in (-1, 1_000_000_001, 10**30, 1.5, "1", True, [1])),
+        {**accepted, "origin": "verified"}, {**accepted, "cost": 1},
+    ):
+        with pytest.raises(DBAPIError) as failure:
+            publish(usage)
+        assert failure.value.orig.sqlstate == "42501", usage
+        assert rows(s) == ("checkpointed", 0)
+    publish(accepted)
+    assert rows(s) == ("published", 1)
 
 
 def test_human_policy_rejection_after_dispatch_blocks_publication(integrated):

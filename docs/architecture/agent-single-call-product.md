@@ -114,7 +114,10 @@ No database lock is held over remote work merely to delay revocation.
 Lost issue ACK means no provider launch. Lost observation ACK means no candidate
 handoff even when observation committed. Invalid clinical answers may be observed
 but never saved as comparisons. All issued units remain uncertain, including
-after an accepted advisory; reported token counts remain unknown, never zero cost.
+after an accepted advisory. Cortex's reported token counts must stay unknown, never
+zero cost. Claude's two counts must be present and are kept as its own report, not
+as a cost. Until 2 January 2027 the database step refused every answer with counts,
+so no Claude answer could have been saved; the free online rehearsal found this.
 No human review decision, audit, outbox or analytics record is written by this path.
 
 A product rollback could restore `staged`; the independently retained issued

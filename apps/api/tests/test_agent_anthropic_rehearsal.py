@@ -15,7 +15,7 @@ from test_agent_contracts import capture, context
 from ciq_api import agent_anthropic_pass as passes
 from ciq_api import agent_installed_operator as operator
 from ciq_api.agent_contracts import AgentContractError
-from ciq_api.agent_one_shot import ANTHROPIC_PROFILE
+from ciq_api.agent_one_shot import ANTHROPIC_PROFILE, BRIEF_PROFILES
 from ciq_api.agent_single_call_response import decode_single_call_final
 
 
@@ -128,3 +128,10 @@ def test_the_handoff_input_fits_the_rehearsals_private_pipe(journey):
                                "delegation_token": "DUMMY-offline-delegation-token"},
                "material": {"custody": custody, "anthropic_access": fixture.ACCESS}}
     assert len(json.dumps(payload)) < 4096  # Linux PIPE_BUF.
+
+
+def test_the_database_step_names_every_provider_that_reports_token_counts():
+    # The first online rehearsal found a complete answer refused here, because it had counts.
+    package = Path(__file__).resolve().parents[3] / "deploy/agent-controller/single-call.sql"
+    for name in BRIEF_PROFILES:
+        assert f"WHEN '{name}' THEN {{calls}}._counted(reported)" in package.read_text()
