@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.parser import BytesParser
@@ -24,6 +24,14 @@ from time import sleep, time
 from urllib.parse import quote, urlencode
 from uuid import uuid4
 
+from scripts.agent_test_anthropic_access import (
+    ACCESS,
+    EXCHANGE_EVENTS,
+    PASS,
+    REFUSALS,
+    metadata_server,
+    reply_to_exchange,
+)
 from scripts.agent_test_pair_units import (
     ETC,
     INSTALL,
@@ -49,6 +57,7 @@ from scripts.test_agent_receipt_peer import docker, interrupted
 from scripts.test_agent_single_call_cgroup import guard, prepare_controllers
 from scripts.test_agent_single_call_runtime import mount, unmount
 from scripts.verify_agent_acceptance_artifacts import (
+    ANTHROPIC_PASS,
     FAST_START_FIX,
     RESERVATION_FIX,
     SOURCE_CLOSE_FIX,
@@ -61,7 +70,8 @@ DATABASE = "ciq_offline_pair"
 PG = "postgres:17-bookworm"
 PG_HOME = "/var/lib/postgresql/data"
 HISTORY_PORT = 5433
-PROVIDER_HOST = "reviewed-account.snowflakecomputing.com"
+ANTHROPIC = os.environ.get("CIQ_AGENT_PAIR_PROVIDER") == "anthropic"
+PROVIDER_HOST = "api.anthropic.com" if ANTHROPIC else "reviewed-account.snowflakecomputing.com"
 PROVIDER_ADDRESS = "1.1.1.1"
 PROVIDER_TOKEN = "DUMMY-installed-pair-provider"
 IAM_HOST = "iamcredentials.googleapis.com"
@@ -71,6 +81,7 @@ ACCOUNT = "ciq-offline-only@cashlessiq-dev-rush.iam.gserviceaccount.com"
 DELEGATION = "DUMMY-offline-delegation-token"
 WITNESS_TOKEN = "DUMMY-offline-witness-token"
 PINS = fixture_release()
+RESERVING = (RESERVATION_FIX, FAST_START_FIX, ANTHROPIC_PASS)
 
 
 def sql(identifier, command, *, database=DATABASE, port=HISTORY_PORT):
@@ -622,9 +633,18 @@ def clinical_fixture(directory):
                 path = source / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 write(path, value)
-        with prepare(source, approval_sha256="a" * 64, provider_sha256="f" * 64) as material:
+        identity, options = "f" * 64, {}
+        if ANTHROPIC:
+            from ciq_api.agent_anthropic_pass import AnthropicAccess
+            from ciq_api.agent_installed_operator import access_sha256
+
+            identity, options = access_sha256(AnthropicAccess(**ACCESS)), {"anthropic": True}
+        with prepare(
+            source, approval_sha256="a" * 64, provider_sha256=identity, **options
+        ) as material:
             yield material
         return
+    assert not ANTHROPIC, "The Anthropic rehearsal needs the staged clinical operator"
     target = directory / "clinical.json"
     python = ROOT / "apps/api/.venv/bin/python"
     assert python.is_file()
@@ -684,19 +704,32 @@ def clinical_fixture(directory):
 
 
 @contextmanager
-def fixture_provider(leaf, key, material, events, history, clinical):
+def fixture_provider(leaf, key, material, events, history, clinical, control):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_POST(self):
+            if ANTHROPIC and self.path == "/v1/oauth/token":
+                reply_to_exchange(self, events, control)
+                return
             length = int(self.headers.get("Content-Length", "0"))
+            path, token, name, value = (
+                ("/v1/messages", PASS, "anthropic-version", "2023-06-01")
+                if ANTHROPIC
+                else (
+                    "/api/v2/cortex/agent:run",
+                    PROVIDER_TOKEN,
+                    "X-Snowflake-Authorization-Token-Type",
+                    "PROGRAMMATIC_ACCESS_TOKEN",
+                )
+            )
             if (
-                self.path != "/api/v2/cortex/agent:run"
+                self.path != path
                 or self.headers.get("Host") != PROVIDER_HOST
-                or self.headers.get("Authorization") != "Bearer " + PROVIDER_TOKEN
-                or self.headers.get("X-Snowflake-Authorization-Token-Type")
-                != "PROGRAMMATIC_ACCESS_TOKEN"
+                or self.headers.get("Authorization") != "Bearer " + token
+                or self.headers.get("x-api-key") is not None
+                or self.headers.get(name) != value
                 or not 0 < length <= 256000
                 or self.rfile.read(length) != material["body"].encode()
             ):
@@ -851,7 +884,13 @@ def scenario(
         },
         "material": {
             "custody": material["custody"] if material else {},
-            "provider_token": PROVIDER_TOKEN if material else "DUMMY-unused-provider-token",
+            **(
+                {"anthropic_access": ACCESS}
+                if ANTHROPIC and material
+                else {
+                    "provider_token": PROVIDER_TOKEN if material else "DUMMY-unused-provider-token"
+                }
+            ),
         },
     }
     source, coordinator = ["ciq-single-attempt-" + uuid4().hex + ".service" for _ in range(2)]
@@ -889,6 +928,9 @@ def scenario(
         wait_for(lambda: SOCKET.is_socket(), "Installed credential source did not open its socket")
         original = state(source)
         assert original["ActiveState"] == "active" and original["MainPID"] != "0"
+        if ANTHROPIC and material is not None:
+            # One fresh pass, fetched in full before the socket could open.
+            assert events[offset:] == EXCHANGE_EVENTS, events[offset:]
         override = "1" * 32 if mode == "wrong-invocation" else original["InvocationID"]
         doc["operator"] = {"unit": source, "invocation_id": override}
         config = ETC / "single-call.json"
@@ -935,7 +977,7 @@ def scenario(
                     # Reserve, claim, confirm; confirm, retire, settle.
                     ["witness-read", "witness-pending", "witness-read",
                      "witness-read", "witness-ready"]
-                    if PINS in (RESERVATION_FIX, FAST_START_FIX) else
+                    if PINS in RESERVING else
                     ["witness-read", "witness-pending", "witness-ready",
                      "witness-pending", "witness-ready"]
                     if PINS == SOURCE_CLOSE_FIX else
@@ -949,7 +991,7 @@ def scenario(
             assert actual_events.count("provider-post") == actual_events.count("provider-tls") == 1
             assert not any(event.startswith("unexpected") for event in actual_events)
             history_events = [event for event in actual_events[1:] if event.startswith("witness-")]
-            if PINS in (RESERVATION_FIX, FAST_START_FIX):
+            if PINS in RESERVING:
                 # Four writes for a whole attempt, whatever its length: one
                 # reservation, two durable receipts and the final settlement.
                 assert history_events[:2] == ["witness-read", "witness-pending"]
@@ -1050,6 +1092,51 @@ def scenario(
                     )
 
 
+def refused_passes(material, directory, namespace, hosts, trust, events, control):
+    """Each refusal ends the source alone: no socket, no claim and no model call."""
+    from ciq_api.agent_single_call_journal import ReviewedCallPin
+
+    pin = ReviewedCallPin.model_validate_json(json.dumps(material["custody"]["pin"]))
+    pin_sha = hashlib.sha256(pin.canonical().encode()).hexdigest()
+    for name, (changed, settings, expected_events) in REFUSALS.items():
+        payload = {
+            "pin_sha256": pin_sha,
+            "enrollment_sha256": "e" * 64,
+            "credentials": {"expires_at": int(time()) + 95, "passwords": ["DUMMY"] * 3,
+                            "delegation_token": DELEGATION},
+            "material": {"custody": material["custody"], **changed},
+        }
+        source = "ciq-single-attempt-" + uuid4().hex + ".service"
+        fifo = directory / (name + ".fifo")
+        os.mkfifo(fifo, mode=0o600)
+        offset, path = len(events), None
+        control.clear()
+        control.update(settings)
+        try:
+            path = unit(source, namespace, hosts, fifo, trust=trust,
+                        opt_alias=trust.parent / "opt")
+            systemctl("daemon-reload")
+            systemctl("start", "--no-block", source)
+            feed(fifo, json.dumps(payload).encode())
+            final = wait_for(
+                lambda unit_name=source: finished(unit_name),
+                "Refused credential source did not retire",
+            )
+            assert_retired(final, source)
+            assert not SOCKET.exists()
+            assert events[offset:] == expected_events, (name, events[offset:])
+        finally:
+            control.clear()
+            run("/usr/bin/systemctl", "stop", source)
+            subprocess.run(("/usr/bin/systemctl", "reset-failed", source),
+                           capture_output=True, timeout=5, check=False)
+            if path is not None:
+                path.unlink()
+            systemctl("daemon-reload")
+            fifo.unlink()
+        print(f"PASS: installed source refused before any handoff: {name}", flush=True)
+
+
 def full_journey(
     identifier, clinical, store, directory, namespace, hosts, ca, leaf, key, raw, events, expected
 ):
@@ -1063,6 +1150,7 @@ def full_journey(
 
     assert not Path("/proc/net/route").read_text().splitlines()[1:]
     run("ip", "address", "add", PROVIDER_ADDRESS + "/32", "dev", "lo")
+    control = {}
     try:
         route = json.loads(run("ip", "-j", "route", "get", PROVIDER_ADDRESS))[0]
         assert route.get("type") == "local" and route["dev"] == "lo"
@@ -1080,7 +1168,11 @@ def full_journey(
         (trust / "certs").mkdir(mode=0o755)
         write(trust / "cert.pem", ca.encode(), 0o644)
         (trust / "cert.pem").chmod(0o644)
-        with clinical_fixture(directory) as material, fixture_identities():
+        with (
+            clinical_fixture(directory) as material,
+            fixture_identities(),
+            metadata_server(events, control, run) if ANTHROPIC else nullcontext(),
+        ):
             mode = os.environ.get("CIQ_AGENT_PAIR_FAULT", "success")
             assert mode in {"success", "issue-ack", "observe-ack"}
             pin = ReviewedCallPin.model_validate_json(json.dumps(material["custody"]["pin"]))
@@ -1107,9 +1199,14 @@ def full_journey(
             assert backup.startswith(b"PGDMP") and len(backup) < 8_000_000
             with (
                 retained_journal(pin) as (descriptor, initial),
-                fixture_provider(leaf, key, material, events, identifier, clinical),
+                fixture_provider(leaf, key, material, events, identifier, clinical, control),
                 history_observer(identifier) as record_count,
             ):
+                if ANTHROPIC and mode == "success":
+                    refused_passes(material, directory, namespace, hosts, trust, events, control)
+                    assert "provider-post" not in events
+                    assert clinical_state(clinical, material) == "staged|0"
+                    assert sql(identifier, "SELECT count(*) FROM ciq_agent_history.attempt;") == "0"
                 if mode != "success":
                     expected.update(fault=mode, record_count=record_count)
                 diagnostic = os.environ.get("CIQ_AGENT_PAIR_DIAGNOSTIC") == "1"
@@ -1275,7 +1372,10 @@ def inside(identifier, namespace, directory, record, clinical=None):
     raw = record.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == PINS.runtime
     hosts = directory / "hosts"
-    write(hosts, ("127.0.0.1 localhost " + IAM_HOST + " " + GCS_HOST + "\n").encode(), 0o644)
+    names = "127.0.0.1 localhost " + IAM_HOST + " " + GCS_HOST + "\n"
+    if ANTHROPIC:  # The exchange looks the name up; the model call uses its pinned address.
+        names += PROVIDER_ADDRESS + " " + PROVIDER_HOST + "\n"
+    write(hosts, names.encode(), 0o644)
     ca, leaf, key = certificates(directory)
     store = setup_database(identifier, leaf, key)
     write(ETC / "runtime.json", raw)
@@ -1429,7 +1529,7 @@ def main():
             ),
             cwd=ROOT,
             check=True,
-            timeout=180 if clinical else 90,
+            timeout=(240 if ANTHROPIC else 180) if clinical else 90,
         )
     print("PASS: paired fixture configuration, network and runtime removed", flush=True)
 

@@ -317,4 +317,8 @@ def test_only_the_protected_handoff_uses_it():
              if path.suffix in {".py", ".sh", ".service", ".example", ".yml", ".toml"}
              and path.name != "agent_anthropic_pass.py"
              and "agent_anthropic_pass" in path.read_text(errors="ignore")]
-    assert [path.name for path in users] == ["agent_installed_operator.py"]
+    # The disposable rehearsal only names the identifiers; it never asks for a pass itself.
+    rehearsal = root / "scripts/test_agent_installed_pair.py"
+    assert "anthropic_pass(" not in rehearsal.read_text()
+    assert sorted(path.name for path in users) == [
+        "agent_installed_operator.py", rehearsal.name]

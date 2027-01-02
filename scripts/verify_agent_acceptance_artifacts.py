@@ -116,11 +116,19 @@ FAST_START_FIX = ReleasePins(
     "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
     "6628dd5c89b50b1a35cef35cb306a2c70cc280c7afe1a450e2aa40837fa13dc6",
 )
+ANTHROPIC_PASS = ReleasePins(
+    "8a888743a66659b5fdbbf0c4fbd405fb71acec60",
+    "https://github.com/hulagerushikesh/cashlessiq/actions/runs/53333484155",
+    "ed4d93c078cdc45b2e774b0ae2548f1d026d04023ea5a9a1fe89b6c73bfadfb0",
+    "649b120ccaf76ac7d78654386f6260dc3f4ef83cffa6c8770ef6fbac42b79c9f",
+    "8bc8a4a9bac430ff5f80c2c7f26b233a74f2e110c706dd3e40288f87f21c5003",
+    "185c17d5293f9c9e66ee3bfe7f039b9bdc105de9e6bf3c52dd47eab883b0a615",
+)
 RELEASES = {"original": ORIGINAL, "pair-fix": PAIR_FIX, "journal-fix": JOURNAL_FIX,
             "composed-fix": COMPOSED_FIX, "latency-fix": LATENCY_FIX, "cursor-fix": CURSOR_FIX,
             "bracket-fix": BRACKET_FIX, "checkpoint-fix": CHECKPOINT_FIX,
             "source-close-fix": SOURCE_CLOSE_FIX, "reservation-fix": RESERVATION_FIX,
-            "fast-start-fix": FAST_START_FIX}
+            "fast-start-fix": FAST_START_FIX, "anthropic-pass": ANTHROPIC_PASS}
 
 
 def fixture_release():

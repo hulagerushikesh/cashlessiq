@@ -23,6 +23,7 @@ ADMIN = "postgresql+psycopg://postgres:ciq-disposable-agent-ledger@127.0.0.1:543
 PROVIDER_HOST = "reviewed-account.snowflakecomputing.com"
 PROVIDER_ADDRESS = "1.1.1.1"
 PROVIDER_TOKEN = "DUMMY-installed-pair-provider"
+ANTHROPIC_HOST = "api.anthropic.com"
 REQUEST = "REQ-FAKE-0"
 TABLES = ("mvp_event", "review_audit", "review_outbox", "analytics_event")
 ERROR = "synthetic clinical fixture unavailable"
@@ -33,7 +34,7 @@ def require(value):
         raise RuntimeError(ERROR)
 
 
-def seed(engine):
+def seed(engine, *, made_up=False):
     from ciq_api.assessment import calculate, fingerprint
     from ciq_api.auth import LOCAL_ISSUER
     from ciq_api.models import AppUser, Membership, Tenant
@@ -108,6 +109,11 @@ def seed(engine):
             )
         )
         db.add(ReviewCase(tenant_id=TENANT_ID, request_id=REQUEST, version=0, state="DRAFT_READY"))
+        if made_up:  # Earlier pinned releases have no such table.
+            from ciq_api.mvp_models import SyntheticInput
+
+            db.flush()
+            db.add(SyntheticInput(tenant_id=TENANT_ID, request_id=REQUEST, revision=0))
     return TENANT_ID, actor
 
 
@@ -138,20 +144,62 @@ def restricted(raw, database, schema, login, password, signatures):
         )
 
 
-def material(snapshot, approval_sha256, provider_sha256):
+def anthropic_reply(snapshot, operation, result):
+    """The short answer a correct model would give, in Anthropic's message shape."""
+    from ciq_api.agent_brief_answer import reply_code
+    from ciq_api.agent_contracts import canonical_json
+
+    return canonical_json(
+        {
+            "id": "msg_DUMMYinstalledpair",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-haiku-5-5",
+            "stop_reason": "end_turn",
+            "stop_sequence": None,
+            "content": [
+                {
+                    "type": "text",
+                    "text": canonical_json(
+                        {
+                            "a_reply_code": reply_code(snapshot.binding, operation),
+                            "b_outcome": result["outcome"],
+                            "c_claimed_inr": result["claimed_inr"],
+                            "d_payable_inr": result["payable_inr"],
+                            "e_clause_ids": sorted(set(result["clause_ids"])),
+                            "f_explanation": "Synthetic fake explanation; human review required.",
+                        }
+                    ),
+                }
+            ],
+            "usage": {"input_tokens": 1000, "output_tokens": 100},
+        }
+    )
+
+
+def material(snapshot, approval_sha256, provider_sha256, *, anthropic=False):
     from ciq_api.agent_contracts import AgentContext, canonical_json
     from ciq_api.agent_one_shot import CapturedOneShotConfig, prepare_captured_one_shot
     from ciq_api.agent_single_call_custody import captured_call_source_sha256
     from ciq_api.agent_single_call_journal import ReviewedCallPin
     from ciq_api.assessment import calculate_rules, fingerprint
 
-    config = CapturedOneShotConfig(model="reviewed-test-model-v1", seconds=8, tokens=256)
+    config = CapturedOneShotConfig(
+        **(
+            {"profile": "anthropic-synthetic-brief-v1", "model": "claude-haiku-5-5"}
+            if anthropic
+            else {"model": "reviewed-test-model-v1"}
+        ),
+        seconds=8,
+        tokens=2048 if anthropic else 256,
+    )
     context = AgentContext(
         binding=snapshot.binding,
         tenant_active=True,
         policy_approved=True,
         clinical_authorized=True,
         review_open=True,
+        **({"synthetic_data": True} if anthropic else {}),
     )
     operation = uuid4()
     request = prepare_captured_one_shot(snapshot, context, operation, config)
@@ -169,18 +217,20 @@ def material(snapshot, approval_sha256, provider_sha256):
         config_sha256=request.config_digest,
         source_sha256=captured_call_source_sha256(snapshot),
         provider_identity_sha256=provider_sha256,
-        hostname=PROVIDER_HOST,
+        hostname=ANTHROPIC_HOST if anthropic else PROVIDER_HOST,
         address_ipv4=PROVIDER_ADDRESS,
         starts_at=now - timedelta(seconds=5),
         ends_at=now + timedelta(minutes=5),
         reserved_units=20,
         provider_seconds=8,
-        max_tokens=256,
+        max_tokens=config.tokens,
     )
     facts, policy = snapshot.snapshots()
     result = calculate_rules(
         REQUEST, facts, {name: policy[name] for name in ("product_id", "version", "rules")}
     )
+    if anthropic:
+        return config, pin, request.body_json, anthropic_reply(snapshot, operation, result)
     refs = {(ref.kind, ref.source_id): ref.model_dump(mode="json") for ref in snapshot.evidence()}
     candidate = {
         "binding": snapshot.binding.model_dump(mode="json"),
@@ -218,7 +268,7 @@ def material(snapshot, approval_sha256, provider_sha256):
 
 
 @contextmanager
-def prepare(source, *, approval_sha256, provider_sha256):
+def prepare(source, *, approval_sha256, provider_sha256, anthropic=False):
     from alembic import command
     from alembic.config import Config
     from ciq_api.agent_contracts import canonical_json
@@ -271,7 +321,7 @@ def prepare(source, *, approval_sha256, provider_sha256):
             config.set_main_option("script_location", str(source / "apps/api/migrations"))
             config.attributes["connection"] = db
             command.upgrade(config, "head")
-        tenant, actor = seed(admin)
+        tenant, actor = seed(admin, made_up=anthropic)
         with admin.begin() as db:
             raw = db.connection.driver_connection
             package = (source / "deploy/agent-controller/scope-capture.sql").read_text()
@@ -304,7 +354,9 @@ def prepare(source, *, approval_sha256, provider_sha256):
             snapshot = ControllerCapture(capture_engine, schema=capture).capture(REQUEST)
         finally:
             capture_engine.dispose()
-        config, pin, body, response = material(snapshot, approval_sha256, provider_sha256)
+        config, pin, body, response = material(
+            snapshot, approval_sha256, provider_sha256, anthropic=anthropic
+        )
         with admin.begin() as db:
             raw = db.connection.driver_connection
             package = (source / "deploy/agent-controller/single-call.sql").read_text()
