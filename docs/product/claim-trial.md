@@ -1,7 +1,8 @@
 # The 30-claim AI test
 
-Written 27 December 2026. **The paid run has not happened.** It needs the owner's Amazon account and a
-separate approval. Prices and Amazon's rules were read on this date; check them again on the day.
+Written 27 December 2026. **No claim has been answered yet.** The first live attempt, on 2 January 2027, stopped
+at its first claim: Amazon refused the call with error 400. The program did not show Amazon's reason then; it
+does now. Each run needs the owner's approval. Prices and Amazon's rules were read on this date; check them again on the day.
 
 ## What it does
 
@@ -60,7 +61,8 @@ hidden, is kept in memory only and is never saved.
 ## Reading the result
 
 Each run gets its own private folder under `output/claim-trial/`, which is never uploaded. The file holds
-every reply, its time, its reported size and a plain reason for each failure.
+every reply, its time, its reported size and a plain reason for each failure. If Amazon refuses a call, its own
+short reason is shown and saved too, with the key removed.
 
 **Read the explanations yourself.** The checks cover figures, the outcome and citations. They do not
 check the sentences, so an explanation could still state something wrong.

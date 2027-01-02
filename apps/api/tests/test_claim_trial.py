@@ -42,7 +42,7 @@ def altered(trial, change):
         change(envelope, answer)
         if envelope["content"]:
             envelope["content"][0]["text"] = canonical_json(answer)
-        return canonical_json(envelope).encode(), 200
+        return canonical_json(envelope).encode(), 200, None
     return exchange
 
 
@@ -75,7 +75,7 @@ def test_cap_stops_before_a_call_that_might_not_fit(trial, claims):
 
     def exchange(request, *_args):
         calls.append(request)
-        return b"garbled", 200  # No cost report, so the largest cost stays counted.
+        return b"garbled", 200, None  # No cost report, so the largest cost stays counted.
 
     report, _ = run(trial, claims, exchange, cap=1)
     assert 0 < len(calls) < 30 and len(calls) == len(report["results"])
@@ -129,7 +129,7 @@ def test_dead_connection_stops_early_and_keeps_the_largest_cost(
     trial, claims, status, seconds, calls, reason,
 ):
     clock = iter([value for n in range(30) for value in (n * 10.0, n * 10.0 + seconds)])
-    report, _ = run(trial, claims, lambda *_: (None, status), clock=lambda: next(clock))
+    report, _ = run(trial, claims, lambda *_: (None, status, None), clock=lambda: next(clock))
     assert len(report["results"]) == calls and report["stopped"]
     assert report["results"][0]["problem"] == reason and report["spent_at_most_inr"] > 0
 
@@ -151,6 +151,13 @@ def test_live_run_uses_the_product_connection_and_never_saves_the_key(
 ):
     class Response:
         status = 403
+
+        def getheader(self, _name):
+            return "AccessDeniedException:http://internal.amazon.com/"
+
+        def read(self, limit):
+            assert limit == 4096
+            return json.dumps({"message": "No access\n\x1b[31m for " + KEY}).encode()
 
         def close(self):
             pass
@@ -185,7 +192,9 @@ def test_live_run_uses_the_product_connection_and_never_saves_the_key(
     assert len(seen) == 1  # One refused call, no retry and no second claim.
     [path] = tmp_path.glob("*-live/results.json")
     assert KEY not in path.read_text() and KEY not in capsys.readouterr().out
-    assert json.loads(path.read_text())["results"][0]["http_status"] == 403
+    result = json.loads(path.read_text())["results"][0]
+    assert result["http_status"] == 403
+    assert result["refusal"] == "AccessDeniedException: No access [31m for [key removed]"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
@@ -195,3 +204,15 @@ def test_rehearsal_says_plainly_that_it_is_not_a_result(trial, tmp_path, capsys)
     assert "REHEARSAL: canned answers, Amazon was not contacted" in capsys.readouterr().out
     [path] = tmp_path.glob("*-rehearsal/results.json")
     assert json.loads(path.read_text())["live"] is False
+
+
+def test_unreadable_refusal_still_reports_the_status(trial):
+    class Broken:
+        def getheader(self, _name):
+            return None
+
+        def read(self, _limit):
+            return b"<html>"
+
+    assert trial.refusal_reason(Broken(), KEY) is None
+    assert trial.refusal_reason(object(), KEY) is None

@@ -137,18 +137,44 @@ def problem(raw, expected):
         return "answer was not the required JSON"
 
 
-class ObservedPost(SinglePostHTTPS):
-    """The product's connection, also noting the HTTP status number for diagnosis."""
+def refusal_reason(response, token):
+    """Amazon's own short reason for refusing a call, made safe to print and save.
 
-    status = None
+    The product drops these on purpose. This tool sends made-up claims only, and a
+    refusal cannot be fixed without its reason.
+    """
+    try:
+        kind = (response.getheader("x-amzn-errortype") or "").split(":")[0]
+        try:
+            message = json.loads(response.read(4096))
+            message = message.get("message") or message.get("Message") or ""
+        except (ValueError, AttributeError):
+            message = ""
+        text = " ".join(f"{kind}: {message}".split())
+        text = "".join(c for c in text if c.isprintable())
+        return text.replace(token, "[key removed]")[:500].strip(": ") or None
+    except Exception:
+        return None  # The status number is still reported.
+
+
+class ObservedPost(SinglePostHTTPS):
+    """The product's connection, also noting the status and refusal reason."""
+
+    status = reason = None
+
+    def __init__(self, *, token, **pin):
+        super().__init__(token=token, **pin)
+        self._secret = token  # Memory only, so it can be removed from a reason.
 
     def _connection(self, *, context, timeout):
         connection = super()._connection(context=context, timeout=timeout)
-        original = connection.getresponse
+        original, token = connection.getresponse, self._secret
 
         def getresponse():
             response = original()
             self.status = response.status
+            if response.status != 200:
+                self.reason = refusal_reason(response, token)
             return response
 
         connection.getresponse = getresponse
@@ -160,9 +186,10 @@ def live_exchange(token):
         post = ObservedPost(hostname=BEDROCK_INDIA_HOST, token=token,
                             request_sha256=request.request_digest)
         try:
-            return post.exchange(request.body_json.encode(), timeout=CONFIG.seconds), post.status
+            raw = post.exchange(request.body_json.encode(), timeout=CONFIG.seconds)
+            return raw, post.status, None
         except ValueError:
-            return None, post.status
+            return None, post.status, post.reason
     return exchange
 
 
@@ -173,7 +200,7 @@ def rehearsal_exchange(request, snapshot, operation):
         "id": "rehearsal", "type": "message", "role": "assistant", "model": BEDROCK_INDIA_MODEL,
         "stop_reason": "end_turn", "content": [{"type": "text", "text": text}],
         "usage": {"input_tokens": len(request.body_json) // 3, "output_tokens": len(text) // 2},
-    }).encode(), 200
+    }).encode(), 200, None
 
 
 def run(claims, exchange, cap_inr, save, clock=time.monotonic):
@@ -199,12 +226,12 @@ def run(claims, exchange, cap_inr, save, clock=time.monotonic):
         # Count and save the largest cost first: a crash must not hide a call.
         spent += reserve
         item = {"claim": example["name"], "passed": False, "problem": "started, no result saved",
-                "seconds": None, "http_status": None, "input_tokens": None,
+                "seconds": None, "http_status": None, "refusal": None, "input_tokens": None,
                 "output_tokens": None, "reply": None}
         report["results"].append(item)
         record()
         started = clock()
-        raw, item["http_status"] = exchange(request, snapshot, operation)
+        raw, item["http_status"], item["refusal"] = exchange(request, snapshot, operation)
         item["seconds"] = round(clock() - started, 2)
         if raw is None:
             silent += 1
@@ -296,6 +323,8 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, folder=ROOT / "out
     for item in report["results"]:
         print(f"{item['claim']}  {'pass' if item['passed'] else 'FAIL'}  "
               f"{item['seconds']}s  {item['problem'] or ''}".rstrip())
+        if item["refusal"]:
+            print(f"        Amazon's reason: {item['refusal']}")
     print(f"\n{report['verdict']}: {report['passed']} of {len(claims)} passed. "
           f"Cost at most ₹{report['spent_at_most_inr']:.2f} before tax.")
     if report["stopped"]:
