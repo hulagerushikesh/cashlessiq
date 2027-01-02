@@ -318,7 +318,7 @@ def test_google_refusal_stops_at_once_and_shows_its_reason(
     other.reply = Reply(403, json.dumps(wrap(error)).encode())
     assert trial.main(["--live", "--provider", "google"], ask=lambda _: trial.CONFIRMATION,
                       ask_secret=lambda _: pytest.fail("Google needs no typed key"),
-                      get_pass=lambda: GOOGLE_PASS, folder=tmp_path) == 1
+                      get_pass=lambda _: GOOGLE_PASS, folder=tmp_path) == 1
     out = capsys.readouterr().out
     assert len(other.made) == 1 and "Google answered with error 403" in out
     assert "Google's reason: PERMISSION_DENIED: Not enabled for [key removed]" in out
@@ -327,12 +327,12 @@ def test_google_refusal_stops_at_once_and_shows_its_reason(
 
 
 def test_google_needs_confirmation_and_a_working_sign_in(trial, other, tmp_path):
-    def broken():
+    def broken(_provider):
         raise FileNotFoundError("gcloud")
 
     arguments = ["--live", "--provider", "google"]
     assert trial.main(arguments, ask=lambda _: "yes", folder=tmp_path,
-                      get_pass=lambda: pytest.fail("no pass before confirmation")) == 2
+                      get_pass=lambda _: pytest.fail("no pass before confirmation")) == 2
     assert trial.main(arguments, ask=lambda _: trial.CONFIRMATION, folder=tmp_path,
                       get_pass=broken) == 2
     assert not other.made and not list(tmp_path.iterdir())
@@ -383,11 +383,11 @@ def test_anthropic_refusal_stops_at_once_and_never_saves_the_key(
         "message": "Credit balance is too low for " + ANTHROPIC_KEY}}).encode())
     asked = []
     assert trial.main(["--live", "--provider", "anthropic"], ask=lambda _: trial.CONFIRMATION,
-                      ask_secret=lambda text: asked.append(text) or ANTHROPIC_KEY,
-                      get_pass=lambda: pytest.fail("Google was not chosen"),
+                      ask_secret=lambda _: pytest.fail("Anthropic needs no typed key"),
+                      get_pass=lambda provider: asked.append(provider) or ANTHROPIC_KEY,
                       folder=tmp_path) == 1
     out = capsys.readouterr().out
-    assert asked == ["Paste the Anthropic key (hidden): "] and len(other.made) == 1
+    assert asked == [trial.ANTHROPIC] and len(other.made) == 1
     assert "Anthropic answered with error 400" in out
     assert ("Anthropic's reason: invalid_request_error: "
             "Credit balance is too low for [key removed]") in out
@@ -399,9 +399,25 @@ def test_anthropic_rehearsal_and_unconfirmed_run_contact_nobody(trial, other, tm
     assert trial.main(["--provider", "anthropic"], folder=tmp_path) == 0
     assert "Anthropic was not contacted" in capsys.readouterr().out
     assert trial.main(["--live", "--provider", "anthropic"], ask=lambda _: "yes",
-                      ask_secret=lambda _: pytest.fail("no key before confirmation"),
+                      get_pass=lambda _: pytest.fail("no pass before confirmation"),
                       folder=tmp_path) == 2
     assert not other.made
+
+
+@pytest.mark.parametrize("name, command", [
+    ("GOOGLE", ("gcloud", "auth", "print-access-token", "--project=cashlessiq-dev-rush")),
+    ("ANTHROPIC", ("ant", "auth", "print-credentials", "--access-token")),
+])
+def test_pass_comes_from_the_chosen_sign_in_and_is_not_printed(
+    trial, monkeypatch, capsys, name, command,
+):
+    def fake(arguments, **options):
+        assert arguments == command and options["capture_output"] and options["check"]
+        return trial.subprocess.CompletedProcess(arguments, 0, stdout=ANTHROPIC_KEY + "\n")
+
+    monkeypatch.setattr(trial.subprocess, "run", fake)
+    assert trial.signed_in_pass(getattr(trial, name)) == ANTHROPIC_KEY
+    assert capsys.readouterr() == ("", "")
 
 
 def test_the_product_itself_still_refuses_anthropic():

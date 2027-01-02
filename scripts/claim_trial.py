@@ -8,8 +8,9 @@ Anthropic and Google are for these made-up claims only: they may process them in
 country. They live in this file and not in the product, which cannot select them.
 
 The rehearsal contacts nobody. The live run asks for a typed confirmation and
-then for the Amazon or Anthropic key, which is hidden, kept in memory and never saved. Google
-uses the signed-in gcloud account's temporary pass the same way. Every
+then for the Amazon key, which is hidden, kept in memory and never saved. Google and
+Anthropic use the temporary pass of the account signed in on this computer (gcloud or
+ant) the same way. Every
 claim goes through the product's own request, connection and answer checks.
 
 The cap is conservative: before each call the largest possible cost of that call
@@ -65,6 +66,9 @@ class Provider:
     host: str | None = None
     path: str | None = None
     headers: tuple[tuple[str, str], ...] = ()
+    # Prints a temporary pass for the signed-in account; empty asks for a typed key.
+    pass_command: tuple[str, ...] = ()
+    sign_in: str = ""
 
 
 # Amazon's Mumbai price list, read 2 January 2027.
@@ -76,12 +80,16 @@ GOOGLE = Provider(
     host="aiplatform.googleapis.com",
     path=(f"/v1/projects/{GOOGLE_PROJECT}/locations/global/publishers/anthropic"
           "/models/claude-haiku-5-5:rawPredict"),
+    pass_command=("gcloud", "auth", "print-access-token", f"--project={GOOGLE_PROJECT}"),
+    sign_in="gcloud auth login",
 )
 # Anthropic's price page, prompts up to 100,000 tokens, read 2 January 2027.
 ANTHROPIC = Provider(
     "Anthropic's own service, processed in any country", "claude-haiku-5-5", 100, 500,
     host="api.anthropic.com", path="/v1/messages",
     headers=(("anthropic-version", "2023-06-01"),),
+    pass_command=("ant", "auth", "print-credentials", "--access-token"),
+    sign_in="ant auth login",
 )
 PROVIDERS = {"amazon": AMAZON, "google": GOOGLE, "anthropic": ANTHROPIC}
 # The first word of a label can carry an apostrophe, so names are spelled out.
@@ -262,11 +270,10 @@ class OtherPost(ObservedPost):
         return connection
 
 
-def google_pass():
+def signed_in_pass(provider):
     """A temporary pass for the signed-in account; kept in memory, never printed."""
     return subprocess.run(
-        ["gcloud", "auth", "print-access-token", f"--project={GOOGLE_PROJECT}"],
-        check=True, capture_output=True, text=True, timeout=60,
+        provider.pass_command, check=True, capture_output=True, text=True, timeout=60,
     ).stdout.strip()
 
 
@@ -386,7 +393,7 @@ def results_file(folder, live, provider=AMAZON):
     return path, save
 
 
-def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=google_pass,
+def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=signed_in_pass,
          folder=ROOT / "output/claim-trial"):
     parser = argparse.ArgumentParser(description="Test 30 made-up claims, one call each.")
     parser.add_argument("--live", action="store_true", help="PAID: call the provider")
@@ -407,11 +414,12 @@ def main(argv=None, *, ask=input, ask_secret=getpass.getpass, get_pass=google_pa
         if ask(f"Type {CONFIRMATION} to continue: ") != CONFIRMATION:
             print("Stopped. Nothing was sent.")
             return 2
-        if provider is GOOGLE:
+        if provider.pass_command:
             try:
-                token = get_pass()
+                token = get_pass(provider)
             except (OSError, subprocess.SubprocessError):
-                print("Google sign-in did not work. Run: gcloud auth login. Nothing was sent.")
+                print(f"{company} sign-in did not work. Run: {provider.sign_in}. "
+                      "Nothing was sent.")
                 return 2
         else:
             token = ask_secret(f"Paste the {company} key (hidden): ").strip()

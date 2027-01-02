@@ -120,7 +120,7 @@ Before the paid run, the owner:
 1. Signs in to the [Claude Console](https://platform.claude.com), which is separate from claude.ai.
 2. Opens **Billing** and checks the credit balance. Calls need credit. Bought credit is non-refundable and expires
    after a year. Leave auto-reload off.
-3. Creates an API key in a workspace, for this test only. Never paste it in chat or save it in a file.
+3. Installs Anthropic's `ant` tool and signs in with `ant auth login`. No API key is needed.
 
 The paid run, which needs approval first:
 
@@ -128,8 +128,9 @@ The paid run, which needs approval first:
 apps/api/.venv/bin/python scripts/claim_trial.py --live --provider anthropic
 ```
 
-It asks for the typed confirmation, then for the key, which stays hidden and is never saved. Delete the key in the
-Console afterwards.
+It asks for the same typed confirmation, then uses the temporary pass from that sign-in, which is never shown or
+saved. Sign out afterwards with `ant auth logout`, unless something else uses it. Claude Code can fall back to this
+sign-in, and bill it, if its own `/login` ends.
 
 ## Reading the result
 
