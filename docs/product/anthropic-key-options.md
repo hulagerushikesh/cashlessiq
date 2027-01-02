@@ -2,8 +2,8 @@
 
 2 January 2027. **The owner chose option A the same day.** Its
 [offline part is built](../architecture/agent-source-mapping.md#a-10-minute-anthropic-pass-with-no-stored-key--2-january-2027)
-and switched off. No account, rule or key has been created, and nothing has been bought. Prices and rules were read on this date; check them
-again before building. This covers **made-up claims only**, until Amazon in India replies.
+and connected to the protected handoff, but switched off. No account, rule or key has been created, and nothing has been
+bought. Prices and rules were read on this date; check them again before relying on them. This covers **made-up claims only**, until Amazon in India replies.
 
 ## Recommendation
 
@@ -54,7 +54,8 @@ tried it, and Amazon still blocks the account.
 
 1. **Done, free, offline:** the step that asks for a pass is built and tested with canned replies, including a wrong
    server, a pass that is too long or too wide, a slow answer and other programs asking. A wrong workspace can only be
-   tested live, because Anthropic's reply does not name the workspace.
+   tested live, because Anthropic's reply does not name the workspace. The protected handoff now fetches the pass
+   itself, only for an approval that names these exact identifiers, and refuses a pasted key.
 2. **Owner, free:** in the Claude Console, create the CashlessIQ workspace and its monthly limit, then connect the
    server's Google identity under "Workload identity". This needs the admin role. It accepts one exact server identity,
    with passes limited to 10 minutes and to the permission `workspace:inference`. The product refuses a pass that is

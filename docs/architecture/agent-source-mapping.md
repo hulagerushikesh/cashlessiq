@@ -846,8 +846,9 @@ before the attempt is issued or sent, and before a reply is used. Amazon and Cor
 ### A 10-minute Anthropic pass with no stored key — 2 January 2027
 
 [`agent_anthropic_pass.py`](../../apps/api/src/ciq_api/agent_anthropic_pass.py) asks Google, from inside the server,
-for a signed statement of which server this is, and exchanges it with Anthropic for a short pass. **No service calls
-it, and it has only met canned replies.** Neither Google nor Anthropic has been contacted.
+for a signed statement of which server this is, and exchanges it with Anthropic for a short pass. The protected
+handoff calls it, but **nothing gives the handoff an Anthropic approval, no built release contains this, and it has
+only met canned replies.** Neither Google nor Anthropic has been contacted.
 
 - **One exact server.** The statement must name the reviewed Google identity, project and server, and be addressed to
   Anthropic. Otherwise nothing is sent to Anthropic. Anthropic checks Google's signature; this step does not.
@@ -860,6 +861,19 @@ it, and it has only met canned replies.** Neither Google nor Anthropic has been 
   the server's network layer. CI loads it in private test networks and checks who gets through. It is not installed on
   any server, and it does not stop a container that runs as root on the server's own network.
 
-Still to do before a live test: the owner's setup in the Claude Console; recording the identifiers it gives; calling
-this step just before the protected handoff, so the pass becomes `provider_token`; and installing the network rule.
-The handoff allows 2 seconds per message, so the pass must be ready before the handoff starts.
+How the [protected handoff](agent-installed-launcher.md#short-lived-source-and-real-backend) uses it:
+
+- **The approval decides.** For an Anthropic approval, the input must hold `anthropic_access`, the reviewed
+  identifiers, in place of `provider_token`. A pasted key is refused. Other providers are unchanged.
+- **The identifiers are part of the approval.** Its `provider_identity_sha256` must be their fingerprint
+  (`access_sha256`), so a different server, workspace or rule needs a new approval. A wrong or expired approval is
+  refused before Google is contacted.
+- **The pass comes first.** The handoff allows 2 seconds per message, so the pass is fetched before it opens. If that
+  fails, it never opens and no claim is sent.
+- **It must have 90 seconds left,** because the two protected steps can each run for 38.
+
+Fetching can take up to 7 seconds. The database passwords in the same input last 45 to 120 seconds and keep running
+down meanwhile, so issue them for close to 120.
+
+Still to do before a live test: the owner's setup in the Claude Console; putting the identifiers it gives into an
+approval; installing the network rule; and building a release with this step.

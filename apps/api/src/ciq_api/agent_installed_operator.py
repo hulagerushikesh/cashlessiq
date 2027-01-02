@@ -2,17 +2,25 @@
 
 Run only in a separately bounded original root unit. No GCP/SQL provisioning,
 credential files, static service-account keys, retries or automatic activation.
+
+For Anthropic the input holds reviewed identifiers, never a key. They are exchanged
+for one short pass before the socket opens, because the other side waits two seconds.
 """
 
+import hashlib
 import json
 import os
 import resource
 import socket
 import stat
 import sys
+import time
+from dataclasses import asdict
 
+from ciq_api.agent_anthropic_pass import AnthropicAccess, anthropic_pass
 from ciq_api.agent_history_broker import binding
 from ciq_api.agent_history_issuer import HistoryCredentialRequest
+from ciq_api.agent_https_transport import ANTHROPIC_HOST
 from ciq_api.agent_installed_handoff import (
     DIRECTORY,
     MAXIMUM,
@@ -24,6 +32,10 @@ from ciq_api.agent_installed_handoff import (
 )
 from ciq_api.agent_private_file import unique
 from ciq_api.agent_single_call_boundary import POLICY, manager, membership, read_path
+from ciq_api.agent_single_call_journal import ReviewedCallPin
+
+# This unit and the coordinator started during it each end within 38 seconds.
+MINIMUM_PASS_SECONDS = 90
 
 
 def bounded(pid, unit, invocation=None):
@@ -64,6 +76,40 @@ def receive(sock):
         and doc["protocol"] == "ciq-installed-handoff-v1"
     )
     return doc
+
+
+def access_sha256(access):
+    """What an approval's provider_identity_sha256 must be for Anthropic."""
+    return hashlib.sha256(canonical(asdict(access))).hexdigest()
+
+
+def with_provider_token(document):
+    """Check the input, and fetch the pass if this approval is for Anthropic.
+
+    Anthropic accepts only identifiers named by the approval, so a key pasted into the
+    input is refused. Identifiers are refused for any other provider.
+    """
+    require(
+        type(document) is dict
+        and set(document) == {"pin_sha256", "enrollment_sha256", "credentials", "material"}
+    )
+    material = document["material"]
+    require(type(material) is dict and type(material.get("custody")) is dict)
+    pin = material["custody"].get("pin")
+    if type(pin) is not dict or pin.get("hostname") != ANTHROPIC_HOST:
+        require(set(material) == {"custody", "provider_token"})
+        return document
+    require(set(material) == {"custody", "anthropic_access"})
+    pin = ReviewedCallPin.model_validate_json(canonical(pin))
+    require(hashlib.sha256(pin.canonical().encode()).hexdigest() == document["pin_sha256"])
+    require(pin.starts_at.timestamp() <= time.time() < pin.ends_at.timestamp())
+    access = AnthropicAccess(**material["anthropic_access"])
+    require(access_sha256(access) == pin.provider_identity_sha256)
+    fetched = anthropic_pass(access)  # One attempt; any failure ends this unit.
+    require(fetched.expires_at - time.time() >= MINIMUM_PASS_SECONDS)
+    return {**document, "material": {
+        "custody": material["custody"], "provider_token": fetched.token.get_secret_value(),
+    }}
 
 
 def serve(document):
@@ -167,6 +213,7 @@ def main():
         require(0 < len(raw) <= 32768)
         document = json.loads(raw, object_pairs_hook=unique)
         raw = None
+        document = with_provider_token(document)  # Before the socket exists.
         serve(document)
         return 0
     except Exception:

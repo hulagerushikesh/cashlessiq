@@ -1,4 +1,4 @@
-"""Inactive: get one short Anthropic pass without storing a key. No service calls this.
+"""Inactive: get one short Anthropic pass without storing a key.
 
 The server's own Google identity is exchanged for a pass that lasts about ten minutes:
 
@@ -11,7 +11,9 @@ The server's own Google identity is exchanged for a pass that lasts about ten mi
 There is one attempt at each step, with no retry, stored file, cache, environment setting
 or error detail. Anthropic verifies Google's signature; the check here is not proof.
 
-Only the protected root step may call this, and the pass goes onward as `provider_token`.
+Only the protected root step, agent_installed_operator, calls this, and only for an
+approval that names Anthropic and these identifiers. Nothing supplies one yet. The pass
+goes onward as `provider_token`.
 Any other program on the server could ask Google for the same statement, so the server
 also needs deploy/agent-controller/metadata-guard.nft. A pass is not permission to send a
 claim, and claims not marked as made up are refused elsewhere, whatever pass is held.

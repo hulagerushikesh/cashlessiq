@@ -81,6 +81,9 @@ There is no always-on issuer service. The source never creates its parent
 Its private input contains exact `pin_sha256`, `enrollment_sha256`, `credentials`
 (`expires_at`, three ordered `passwords`, `delegation_token`) and `material`
 (`custody`, `provider_token`). All values must already be independently approved.
+For an approval that names Anthropic, `material` holds `anthropic_access` (reviewed identifiers, not secret) in place
+of `provider_token`, and the source fetches a short pass itself before opening its socket. See
+[the pass](agent-source-mapping.md#a-10-minute-anthropic-pass-with-no-stored-key--2-january-2027).
 Before reading stdin the source verifies its own external bound and dump/swap
 conditions. It exclusively creates mode-0600 `operator.sock`, accepts once,
 authenticates the original coordinator's root kernel peer and current unit, and

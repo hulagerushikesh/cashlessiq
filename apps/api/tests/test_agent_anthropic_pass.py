@@ -308,7 +308,7 @@ def test_stopping_the_program_is_not_swallowed(canned, monkeypatch):
         ask()
 
 
-def test_nothing_in_the_product_uses_it():
+def test_only_the_protected_handoff_uses_it():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[3]
@@ -317,4 +317,4 @@ def test_nothing_in_the_product_uses_it():
              if path.suffix in {".py", ".sh", ".service", ".example", ".yml", ".toml"}
              and path.name != "agent_anthropic_pass.py"
              and "agent_anthropic_pass" in path.read_text(errors="ignore")]
-    assert users == []
+    assert [path.name for path in users] == ["agent_installed_operator.py"]
