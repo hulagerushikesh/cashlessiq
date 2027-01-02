@@ -75,9 +75,10 @@ def _apply_daily_cap(
         _cite(
             state,
             rule,
-            f"{item_token.title()} charge reduced to the daily policy cap."
-            if state.payable < previous
-            else f"{item_token.title()} charge is within the daily policy cap, so not reduced by it.",
+            f"{item_token.title()} charge " + (
+                "reduced to the daily policy cap." if state.payable < previous
+                else "is within the daily policy cap, so not reduced by it."
+            ),
             f"min({previous}, {eligible_per_day} x {days}) = {state.payable}",
         )
     return eligible_per_day, actual_per_day
