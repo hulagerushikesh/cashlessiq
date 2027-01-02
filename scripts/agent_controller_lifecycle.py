@@ -166,7 +166,7 @@ def install_empty_fake(
         raw.execute(
             sql.SQL("SELECT version_num FROM {}.alembic_version").format(sql.Identifier(product))
         ).fetchone()
-        == ("0005_agent_admission",),
+        == ("0006_synthetic_input",),
         "schema_version",
     )
     for name in (clinical_definer, custody_definer):
@@ -294,6 +294,7 @@ CLINICAL_COLUMNS = {
     "policy_version": ("tenant_id id proposal", "", "id"),
     "review_case": ("tenant_id request_id version state assignee_id", "", "tenant_id"),
     "case_input_revision": ("tenant_id request_id revision inputs digest", "", ""),
+    "synthetic_input": ("tenant_id request_id revision", "", ""),
     "mvp_event": ("tenant_id subject_id action", "", ""),
     "agent_admission_epoch": ("id mode database_id epoch_id", "", "id"),
     "agent_execution_grant": (GRANT_COLUMNS, "", "admitted in_flight reserved_units"),

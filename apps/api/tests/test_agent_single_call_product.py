@@ -39,7 +39,7 @@ def projection(s):
             "facts": facts, "revision_inputs": facts, "revision_digest": b.input_digest,
             "input_revision": b.input_revision, "review_version": b.review_version,
             "record_input_digest": b.input_digest, "record_policy_version": b.policy_version,
-            "record_rules_digest": b.rules_digest, "policy": policy,
+            "record_rules_digest": b.rules_digest, "policy": policy, "synthetic_data": False,
         },
         "checked_at": now.isoformat(), "deadline": (now + timedelta(seconds=18)).isoformat(),
     }
@@ -129,6 +129,27 @@ def test_original_adapter_commits_before_io_and_publishes_private_advisory(prote
     for action in (run.run, run.dispatch, run.publish, s.make().run):
         denied(action)
     assert len(s.state["published"]) == len(s.assembly.state["calls"]) == 1
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_only_the_saved_mark_reaches_the_provider_check(protected, marked):
+    row = deepcopy(protected.state["row"])
+    row["clinical"]["synthetic_data"] = marked
+    operation = protected.assembly.pin.operation_id
+    assert product._material(row, operation)[2].synthetic_data is marked
+
+
+@pytest.mark.parametrize("mark", ["true", 1, None, "missing"])
+def test_unclear_or_missing_mark_is_refused(protected, mark):
+    clinical = protected.state["row"]["clinical"]
+    clinical["synthetic_data"] = mark
+    if mark == "missing":
+        del clinical["synthetic_data"]
+    binding = protected.assembly.snapshot.binding
+    with pytest.raises((AgentContractError, KeyError)):  # The shared reader refuses it itself.
+        product._validated_capture(clinical, binding.request_id, binding.correlation_id)
+    denied(protected.make().run)
+    assert not protected.assembly.state["calls"]
 
 
 def test_premature_publication_consumes_the_original_entry_without_later_issue(protected):

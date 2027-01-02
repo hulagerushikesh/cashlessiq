@@ -147,7 +147,7 @@ def restored_database(
     descriptor.write_text(
         json.dumps(
             {
-                "schema": "0005_agent_admission",
+                "schema": "0006_synthetic_input",
                 "tables": expected,
                 "dump": {
                     "file": "current.dump",

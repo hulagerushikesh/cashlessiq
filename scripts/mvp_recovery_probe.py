@@ -95,9 +95,11 @@ def main():
         conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         snapshot = conn.execute("SELECT pg_export_snapshot()").fetchone()[0]
         revision = conn.execute("SELECT version_num FROM alembic_version").fetchall()
-        # The deployed preview is still on the first schema. Callers that accept
+        # The deployed preview is still on an earlier schema. Callers that accept
         # only the current one check the reported value themselves.
-        if revision not in ([("0003_mvp",)], [("0005_agent_admission",)]):
+        if revision not in (
+            [("0003_mvp",)], [("0005_agent_admission",)], [("0006_synthetic_input",)]
+        ):
             raise ValueError("Expected a supported MVP schema")
         manifest = table_manifest(conn)
         sample = conn.execute(

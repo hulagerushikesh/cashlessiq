@@ -31,6 +31,7 @@ from ciq_api.mvp_models import (
     PolicyActive,
     PolicyVersion,
     SubmittedCase,
+    SyntheticInput,
     WorkJob,
 )
 from ciq_api.pdf_extract import MAX_UPLOAD
@@ -97,6 +98,13 @@ def record_event(db, who, command_id, action, subject, digest, payload):
     db.add(event)
     db.flush()
     return event
+
+
+def mark_synthetic(db, who, request_id, revision, payload):
+    """Keep the submitter's statement with exactly the facts it was made about."""
+    if payload.synthetic_data is True:
+        db.flush()  # The saved facts must exist before their mark.
+        db.add(SyntheticInput(tenant_id=who.tenant.id, request_id=request_id, revision=revision))
 
 
 def owned(db, model, identifier, who):
@@ -335,6 +343,7 @@ def register_mvp(app, config, identity, get_session, case_repository):
                 digest=fingerprint(case.inputs),
             )
         )
+        mark_synthetic(db, who, request_id, 0, payload)
         job = enqueue(
             db, who, "assessment", request_id, {"policy_id": str(policy.id), "inputs": case.inputs}
         )
@@ -453,6 +462,7 @@ def register_mvp(app, config, identity, get_session, case_repository):
                 digest=fingerprint(case.inputs),
             )
         )
+        mark_synthetic(db, who, request_id, revision, payload)
         note_id = uuid4()
         db.add(
             ReviewComment(

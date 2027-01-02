@@ -603,6 +603,11 @@ export interface components {
             facts: components["schemas"]["AssessmentInput"];
             /** Reason */
             reason: string;
+            /**
+             * Synthetic Data
+             * @constant
+             */
+            synthetic_data: true;
         };
         /** AssessmentInput */
         AssessmentInput: {

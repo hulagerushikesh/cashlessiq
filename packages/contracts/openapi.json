@@ -297,12 +297,18 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "synthetic_data": {
+            "const": true,
+            "title": "Synthetic Data",
+            "type": "boolean"
           }
         },
         "required": [
           "command_id",
           "reason",
           "expected_version",
+          "synthetic_data",
           "facts"
         ],
         "title": "Amendment",

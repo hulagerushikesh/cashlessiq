@@ -19,7 +19,7 @@ a runtime login, stage an approval, enable a binding or commit the caller's
 transaction. It requires an already-open transaction on the exact dummy Linux
 GitHub Actions PostgreSQL service: explicit repository/opt-in, loopback port,
 dummy account/password and a random `ciq_controller_<24 hex>` database. Product
-schema must be a random `test_<32 hex>` at `0005_agent_admission`.
+schema must be a random `test_<32 hex>` at `0006_synthetic_input`.
 
 The trusted operator creates the two distinct dummy LOGINs. The helper accepts
 only fresh private schemas and definer names, installs the original packages,

@@ -140,3 +140,22 @@ class CaseInputRevision(Base):
     inputs: Mapped[dict] = mapped_column(JSONB)
     digest: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SyntheticInput(Base):
+    """Append-only: this exact saved version of the facts was stated to be made up."""
+
+    __tablename__ = "synthetic_input"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "request_id", "revision"],
+            [
+                "case_input_revision.tenant_id",
+                "case_input_revision.request_id",
+                "case_input_revision.revision",
+            ],
+        ),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)

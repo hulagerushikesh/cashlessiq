@@ -69,6 +69,7 @@ def _material(row, operation_id):
     current = AgentContext(
         binding=fresh.binding, tenant_active=True, policy_approved=True,
         clinical_authorized=True, review_open=True,
+        synthetic_data=projection.clinical["synthetic_data"],
     )
     select_captured_snapshot(snapshot, current)
     return projection, pin, current

@@ -226,6 +226,7 @@ test("policy approval, queued assessment, human decision and document visibility
     await medical.page
       .getByLabel("Reason", { exact: true })
       .fill("Correct fictional note while retaining previous facts");
+    await medical.page.getByLabel("These corrected facts are fictional.").check();
     await saveAndNavigate(medical.page, "Save facts and queue reassessment");
     await waitFor(medical.page, "APPROVE WITH DEDUCTIONS · ₹95,000");
     await medical.page.getByRole("link", { name: "Open reviewer workflow" }).click();

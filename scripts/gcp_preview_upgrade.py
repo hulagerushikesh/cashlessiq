@@ -37,12 +37,9 @@ TOKEN_URL = (
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 )
 DATABASE = "cashlessiq"
-PRIOR_SCHEMA = "0003_mvp"
-TARGET_SCHEMA = "0005_agent_admission"
-ADDED_TABLES = frozenset({
-    "agent_admission_epoch", "agent_attempt", "agent_comparison",
-    "agent_execution_grant", "agent_operation",
-})
+PRIOR_SCHEMA = "0005_agent_admission"
+TARGET_SCHEMA = "0006_synthetic_input"
+ADDED_TABLES = frozenset({"synthetic_input"})
 APP_SERVICES = ("gateway", "web", "api")
 MIN_FREE_BYTES = 3 * 1024**3
 
@@ -244,7 +241,7 @@ def verify_migration(before: dict, after: dict) -> int:
     if set(new) != set(old) | added or set(old) & added:
         raise ValueError("Unexpected table inventory after migration")
     if any(new[name]["rows"] for name in added):
-        raise ValueError("New agent tables must start empty")
+        raise ValueError("New tables must start empty")
     unchanged = set(old) - ({"alembic_version"} if added else set())
     if any(old[name] != new[name] for name in unchanged):
         raise ValueError("Existing workflow records changed during migration")

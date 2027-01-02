@@ -129,6 +129,7 @@ def human_digest(s):
             "tenant_membership",
             "submitted_case",
             "case_input_revision",
+            "synthetic_input",
             "policy_version",
             "review_case",
             "mvp_event",

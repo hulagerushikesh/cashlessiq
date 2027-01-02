@@ -29,6 +29,7 @@ from ciq_api.mvp_models import (
     MvpEvent,
     PolicyVersion,
     SubmittedCase,
+    SyntheticInput,
     WorkJob,
 )
 from ciq_api.reviews import lock_actor
@@ -519,9 +520,15 @@ def test_query_correction_keeps_inputs_history_and_requires_latest_version(mvp, 
         "command_id": str(uuid4()),
         "expected_version": 2,
         "reason": "Received verified synthetic information",
+        "synthetic_data": True,
         "facts": facts,
     }
     endpoint = f"/v3/requests/{case}/amend"
+    # Corrected facts need their own statement; the earlier one does not carry over.
+    for statement in ({}, {"synthetic_data": False}, {"synthetic_data": "true"}):
+        unmarked = {k: v for k, v in amendment.items() if k != "synthetic_data"} | statement
+        refused = mvp.post(endpoint, headers=bearer(settings, "medical_officer"), json=unmarked)
+        assert refused.status_code == 422
     assert mvp.post(endpoint, headers=bearer(settings), json=amendment).status_code == 403
     result = mvp.post(endpoint, headers=bearer(settings, "medical_officer"), json=amendment)
     assert result.status_code == 202, result.text
@@ -566,6 +573,15 @@ def test_query_correction_keeps_inputs_history_and_requires_latest_version(mvp, 
         assert len(versions) == 2
         assert versions[0].inputs["diagnosis"] is None
         assert versions[1].inputs["diagnosis"] == facts["diagnosis"]
+        marks = db.scalars(select(SyntheticInput).order_by(SyntheticInput.revision)).all()
+        assert [(m.request_id, m.revision) for m in marks] == [(case, 0), (case, 1)]
+    for statement in (
+        "DELETE FROM synthetic_input",
+        "UPDATE synthetic_input SET revision=7",
+        f"INSERT INTO synthetic_input SELECT tenant_id, '{case}', 2 FROM synthetic_input LIMIT 1",
+    ):
+        with pytest.raises(DBAPIError), engine.begin() as conn:
+            conn.execute(text(statement))
     with pytest.raises(DBAPIError), engine.begin() as conn:
         conn.execute(text("DELETE FROM case_input_revision"))
 

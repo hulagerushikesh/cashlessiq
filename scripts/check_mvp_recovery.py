@@ -125,7 +125,7 @@ def backup(ids, directory):
         snapshot = frame["snapshot"]
         if not re.fullmatch(r"[A-F0-9]+-[A-F0-9]+-[0-9]+", snapshot):
             raise ValueError("Invalid exported snapshot identifier")
-        if frame["schema"] != "0005_agent_admission":
+        if frame["schema"] != "0006_synthetic_input":
             raise ValueError("Expected current MVP schema")
         path = directory / "current.dump"
         with path.open("xb") as output:
@@ -562,7 +562,7 @@ def main():
         os.chmod(output.name, 0o600)
         json.dump(
             {
-                "schema": "0005_agent_admission",
+                "schema": "0006_synthetic_input",
                 "tables": frame["manifest"],
                 "dump": {"file": "current.dump", "bytes": path.stat().st_size, "sha256": digest},
             },

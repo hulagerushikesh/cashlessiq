@@ -43,6 +43,7 @@ def _validated_capture(row, request_id, correlation_id):
     """Validate a freshly locked protected projection; never a caller attestation."""
     if (
         type(row) is not dict
+        or type(row["synthetic_data"]) is not bool  # An older installed function is refused.
         or row["request_id"] != request_id
         or row["revision_digest"] != fingerprint(row["facts"])
         or row["revision_digest"] != fingerprint(row["revision_inputs"])

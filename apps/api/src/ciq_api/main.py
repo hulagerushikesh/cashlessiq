@@ -107,7 +107,7 @@ def create_app(
                 revision = connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar()
-                if revision != "0005_agent_admission":
+                if revision != "0006_synthetic_input":
                     raise ValueError("Database migration required")
             return HealthResponse(status="ready")
         except (SQLAlchemyError, ValueError):

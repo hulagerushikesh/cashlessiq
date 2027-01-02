@@ -25,7 +25,7 @@ on:
 permissions:
   contents: read
 env:
-  DEPLOYED: 79408862a15454565f09744edd90c25b3d4df1d4
+  DEPLOYED: dc58704bbaa462a64e833b85c8eb52dc049377e8
   MVP_BASE_URL: http://127.0.0.1:3080
   MVP_OWNER_PASSWORD_FILE: ${{ github.workspace }}/output/owner-preview/owner-password.txt
 jobs:

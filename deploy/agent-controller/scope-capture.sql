@@ -38,6 +38,7 @@ GRANT SELECT(tenant_id, request_id, version, state, assignee_id), UPDATE(tenant_
     ON {product}.review_case TO {owner};
 GRANT SELECT(tenant_id, request_id, revision, inputs, digest)
     ON {product}.case_input_revision TO {owner};
+GRANT SELECT(tenant_id, request_id, revision) ON {product}.synthetic_input TO {owner};
 GRANT SELECT(tenant_id, subject_id, action) ON {product}.mvp_event TO {owner};
 
 CREATE FUNCTION {capture}._capture_bound(p_login oid, p_request_id text) RETURNS jsonb
@@ -130,6 +131,10 @@ BEGIN
       'facts', case_value.inputs, 'revision_inputs', revision_value.inputs,
       'revision_digest', revision_value.digest, 'input_revision', revision_value.revision,
       'review_version', review_value.version,
+      -- Append-only, and tied to this exact revision: corrected facts need their own mark.
+      'synthetic_data', EXISTS (SELECT 1 FROM {product}.synthetic_input AS s
+        WHERE s.tenant_id = principal.tenant_id AND s.request_id = p_request_id
+          AND s.revision = revision_value.revision),
       'record_input_digest', case_value.record->'input_digest',
       'record_policy_version', case_value.record->'policy_version',
       'record_rules_digest', case_value.record->'rules_digest',

@@ -292,6 +292,7 @@ class FakeCustodySubmission:
                 context = AgentContext(
                     binding=fresh.binding, tenant_active=True, policy_approved=True,
                     clinical_authorized=True, review_open=True,
+                    synthetic_data=projection.clinical["synthetic_data"],
                 )
                 require_current(snapshot, context)
                 self._budget(end, min(deadline, projection.deadline))

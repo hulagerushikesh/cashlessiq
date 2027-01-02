@@ -681,7 +681,7 @@ def test_all_agent_tables_migrate_and_ledger_remains_unwired(engine):
                 AgentComparison,
             )
         } <= tables
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0005_agent_admission"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0006_synthetic_input"
     package = Path(agent_ledger.__file__).parent
     for name in ("main.py", "jobs.py", "local_worker.py", "reviews.py", "mvp.py"):
         tree = ast.parse((package / name).read_text())

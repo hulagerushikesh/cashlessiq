@@ -33,8 +33,16 @@ from test_agent_ledger import setup as setup
 
 from ciq_api.agent_contracts import AgentContractError
 from ciq_api.agent_controller_capture import ControllerCapture
+from ciq_api.agent_scope import capture_scope
+from ciq_api.assessment import fingerprint
 from ciq_api.models import Membership
-from ciq_api.mvp_models import CaseInputRevision, MvpEvent, PolicyVersion, SubmittedCase
+from ciq_api.mvp_models import (
+    CaseInputRevision,
+    MvpEvent,
+    PolicyVersion,
+    SubmittedCase,
+    SyntheticInput,
+)
 from ciq_api.review_models import ReviewCase
 from ciq_api.seed import PROFILES, TENANT_ID
 
@@ -196,6 +204,38 @@ def test_owned_capture_matches_shared_snapshot_and_has_no_regression_examples(sc
         assert db.scalar(text("SELECT count(*) FROM agent_operation")) == 0
 
 
+def test_mark_follows_only_the_exact_saved_revision_in_both_readers(scope):
+    def marks():
+        with Session(scope.admin) as db:
+            _, current = capture_scope(db, TENANT_ID, ACTOR, "REQ-FAKE-0", uuid4())
+        return call(scope)["synthetic_data"], current.synthetic_data
+
+    def mark(request_id, revision):
+        with Session(scope.admin) as db, db.begin():
+            db.add(SyntheticInput(tenant_id=TENANT_ID, request_id=request_id, revision=revision))
+
+    assert marks() == (False, False)  # Saved without a mark, as every earlier claim is.
+    mark("REQ-FAKE-1", 0)
+    assert marks() == (False, False)  # Another claim's mark does not count.
+    mark("REQ-FAKE-0", 0)
+    assert marks() == (True, True)
+    with Session(scope.admin) as db, db.begin():
+        case = db.get(SubmittedCase, (TENANT_ID, "REQ-FAKE-0"))
+        db.add(
+            CaseInputRevision(
+                tenant_id=TENANT_ID,
+                request_id="REQ-FAKE-0",
+                revision=1,
+                actor_id=ACTOR,
+                inputs=case.inputs,
+                digest=fingerprint(case.inputs),
+            )
+        )
+    assert marks() == (False, False)  # Corrected facts need their own mark.
+    mark("REQ-FAKE-0", 1)
+    assert marks() == (True, True)
+
+
 @pytest.mark.parametrize(
     "request_id", ["REQ-FAKE-1", "missing", "x' OR true--", "", None, "x" * 121]
 )
@@ -316,6 +356,7 @@ def test_live_scope_denials_before_any_projection(scope, mutation):
         "submitted_case",
         "policy_version",
         "case_input_revision",
+        "synthetic_input",
         "review_case",
         "review_comment",
         "review_audit",

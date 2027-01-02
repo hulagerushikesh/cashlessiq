@@ -100,7 +100,8 @@ def combined_runtime(s, peer):
                 f'SELECT row_to_json(t)::text FROM "{s.product}"."{table}" t '
                 'ORDER BY row_to_json(t)::text',
             )).scalars().all() for table in (
-                "submitted_case", "case_input_revision", "review_case", "review_audit",
+                "submitted_case", "case_input_revision", "synthetic_input",
+                "review_case", "review_audit",
                 "review_outbox", "mvp_event", "analytics_event",
             ))
 

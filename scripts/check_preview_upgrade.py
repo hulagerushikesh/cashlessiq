@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "output/preview-upgrade-rehearsal"
 STATE = WORK / "state.json"
 CHECKPOINT = ROOT / "output/owner-preview/recovery-checkpoint.json"
-DEPLOYED = "79408862a15454565f09744edd90c25b3d4df1d4"
+DEPLOYED = "dc58704bbaa462a64e833b85c8eb52dc049377e8"
 REGISTRY = "localhost:5000/ciq-preview"
 CONTAINER = "ciq-upgrade-registry"
 ORIGIN = "http://127.0.0.1:3080"
@@ -173,7 +173,7 @@ def refuse_image_only_rollback() -> None:
         cwd=ROOT, env={**environment, **prior}, capture_output=True, timeout=120, check=False,
     )
     assert result.returncode, "The prior image unexpectedly accepted the newer schema"
-    assert b"0005_agent_admission" in result.stdout + result.stderr
+    assert b"0006_synthetic_input" in result.stdout + result.stderr
     assert preview.probe(environment)["schema"] == preview.TARGET_SCHEMA
     print("Prior image refuses the upgraded database; it was left unchanged.")
 

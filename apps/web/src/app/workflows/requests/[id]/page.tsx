@@ -140,6 +140,10 @@ export default async function RequestPage({
                 className="mt-2 w-full rounded border p-2"
               />
             </label>
+            <label className="mt-4 block text-sm">
+              <input type="checkbox" name="synthetic_data" value="true" required /> These corrected
+              facts are fictional.
+            </label>
             <button type="submit" className="mt-4 rounded-lg bg-teal-800 p-3 text-white">
               Save facts and queue reassessment
             </button>

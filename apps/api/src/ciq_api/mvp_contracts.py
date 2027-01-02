@@ -196,6 +196,7 @@ class RetryCommand(Contract):
 
 class Amendment(RetryCommand):
     expected_version: StrictInt = Field(ge=0, le=2**31 - 1)
+    synthetic_data: Literal[True]
     facts: AssessmentInput
 
 

@@ -73,6 +73,7 @@ def publication(dispatch, tmp_path, monkeypatch):
                     'record_input_digest': b.input_digest, 'record_rules_digest': b.rules_digest,
                     'record_policy_version': b.policy_version,
                     'facts': facts, 'revision_inputs': copy.deepcopy(facts), 'policy': policy,
+                    'synthetic_data': False,
                 },
             }
             s.context_change(row)
@@ -155,7 +156,7 @@ def test_full_nested_candidate_validation_precedes_write(publication, change):
 @pytest.mark.parametrize('field', [
     'facts', 'revision_inputs', 'revision_digest', 'record_input_digest',
     'record_policy_version', 'record_rules_digest', 'request_id', 'tenant_id',
-    'policy_id', 'input_revision', 'review_version', 'policy',
+    'policy_id', 'input_revision', 'review_version', 'policy', 'synthetic_data',
 ])
 def test_fresh_projection_is_independently_parsed_and_bound(publication, field):
     s = publication
@@ -177,6 +178,20 @@ def test_fresh_projection_is_independently_parsed_and_bound(publication, field):
     s.context_change = alter
     closed(s.coordinator.publish)
     assert not s.writes
+
+
+@pytest.mark.parametrize('marked', [True, False])
+def test_only_the_saved_mark_reaches_the_publication_check(publication, monkeypatch, marked):
+    s = publication
+    ready(s)
+    seen = []
+    original = module.require_current
+    monkeypatch.setattr(module, 'require_current',
+                        lambda snapshot, context: (seen.append(context.synthetic_data),
+                                                   original(snapshot, context)))
+    s.context_change = lambda row: row['clinical'].update(synthetic_data=marked)
+    s.coordinator.publish()
+    assert seen == [marked]
 
 
 @pytest.mark.parametrize('action', ['publish', 'heartbeat'])

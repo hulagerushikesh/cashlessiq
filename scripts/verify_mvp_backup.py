@@ -51,7 +51,8 @@ def verify_package(directory: Path) -> dict:
     dump = manifest["dump"]
     tables = manifest["tables"]
     if (
-        manifest["schema"] not in ("0003_mvp", "0004_agent_ledger", "0005_agent_admission")
+        manifest["schema"]
+        not in ("0003_mvp", "0004_agent_ledger", "0005_agent_admission", "0006_synthetic_input")
         or not isinstance(tables, dict)
         or not 10 <= len(tables) <= 100
         or not isinstance(dump, dict)

@@ -829,9 +829,13 @@ before the attempt is issued or sent, and before a reply is used. Amazon and Cor
 
 **It is switched off.** No release, service or setting selects this profile, and there is no key source.
 
-- **The mark is not saved with a claim.** Submission requires it, but the stored claim does not keep it. The product's
-  database path therefore leaves it false, so Anthropic is refused there. Saving the mark with each claim, and carrying
-  it through the protected database step, must come before any use of this profile on a saved claim.
+- **The mark is saved with each version of a claim's facts** in `synthetic_input` (database version
+  `0006_synthetic_input`), which allows adding a row but not changing or deleting one. Submitting a claim and correcting
+  its facts both require the statement, and each saves its own mark. The in-app reader and the protected database step
+  look up the mark for the newest version only, so a corrected claim never borrows an earlier mark. An installed
+  database step from before this change does not return the mark and is refused.
+- **Earlier claims stay unmarked.** Nothing recorded the statement for them, so they are refused.
+- **The mark is the submitter's statement.** It does not detect real patient data typed into a claim.
 - **Key:** the connection sends a temporary sign-in pass, as the live tests did. An ordinary Anthropic API key needs a
   different header and is not supported.
 - **Evidence:** the live runs that passed 30 of 30 sent the same request, except that its format label read

@@ -9,6 +9,10 @@ Fictional data only; a successful run is not readiness for real patient claims.
 The sections below describe the position before that upgrade. Reuse the steps for
 the next release with its own revision, digests, schema and cost.
 
+**2 January 2027:** the helper and its free rehearsal now go from the release that is really on the preview
+(`dc58704bbaa4`, schema `0005_agent_admission`) to `0006_synthetic_input`, which adds one empty table. The preview
+itself has not been upgraded.
+
 ## Why this is not just "deploy the new images"
 
 The stopped VM holds release `79408862a154` with its database on schema

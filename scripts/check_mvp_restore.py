@@ -31,7 +31,7 @@ try:
         migration.attributes['connection'] = connection
         command.upgrade(migration, 'head')
         revision = connection.execute(text('SELECT version_num FROM alembic_version')).scalar()
-        assert revision == '0005_agent_admission'
+        assert revision == '0006_synthetic_input'
     seed(config)
     with engine.connect() as connection:
         assert connection.execute(text('SELECT count(*) FROM app_user')).scalar() == 7

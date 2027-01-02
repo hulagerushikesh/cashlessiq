@@ -96,6 +96,7 @@ export async function POST(request: NextRequest) {
         command_id,
         reason,
         expected_version: Number(form.get("expected_version")),
+        synthetic_data: form.get("synthetic_data") === "true",
         facts: JSON.parse(String(form.get("facts"))),
       });
     } else if (operation === "policy") {

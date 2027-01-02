@@ -204,7 +204,7 @@ def test_migration_accepts_only_the_reviewed_empty_tables():
         ({"manifest": {**NEW_TABLES, "t1": table(4)}}, "records changed"),
         ({"manifest": {**NEW_TABLES, "surprise": table(0)}}, "table inventory"),
         ({"manifest": {k: v for k, v in NEW_TABLES.items() if k != "t1"}}, "table inventory"),
-        ({"manifest": {**NEW_TABLES, "agent_attempt": table(1)}}, "start empty"),
+        ({"manifest": {**NEW_TABLES, "synthetic_input": table(1)}}, "start empty"),
     ],
 )
 def test_migration_refuses_any_other_difference(change, message):

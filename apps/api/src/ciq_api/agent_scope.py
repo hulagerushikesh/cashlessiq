@@ -8,7 +8,13 @@ from sqlalchemy import select
 from ciq_api.agent_contracts import AgentContext, AgentContractError, capture_input, require_current
 from ciq_api.assessment import fingerprint
 from ciq_api.models import AppUser, Membership, Tenant
-from ciq_api.mvp_models import CaseInputRevision, MvpEvent, PolicyVersion, SubmittedCase
+from ciq_api.mvp_models import (
+    CaseInputRevision,
+    MvpEvent,
+    PolicyVersion,
+    SubmittedCase,
+    SyntheticInput,
+)
 from ciq_api.review_models import ReviewCase
 
 
@@ -95,6 +101,8 @@ def capture_scope(db, tenant_id, actor_id, request_id, correlation_id):
         policy_approved="policy_approve" in decisions and "policy_reject" not in decisions,
         review_open=review.state in {"DRAFT_READY", "IN_REVIEW"}
         and review.assignee_id in {None, actor_id},
+        synthetic_data=db.get(SyntheticInput, (tenant_id, request_id, revision.revision))
+        is not None,
     )
     require_current(snapshot, context)
     return snapshot, context

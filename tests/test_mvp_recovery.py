@@ -94,7 +94,9 @@ def _sample_package(tmp_path):
     return directory, manifest
 
 
-@pytest.mark.parametrize("schema", ["0003_mvp", "0004_agent_ledger", "0005_agent_admission"])
+@pytest.mark.parametrize(
+    "schema", ["0003_mvp", "0004_agent_ledger", "0005_agent_admission", "0006_synthetic_input"]
+)
 def test_copied_backup_verifies_without_database_or_docker(tmp_path, schema):
     source, manifest = _sample_package(tmp_path)
     manifest["schema"] = schema
@@ -107,7 +109,7 @@ def test_copied_backup_verifies_without_database_or_docker(tmp_path, schema):
 
 def test_copied_backup_rejects_unknown_schema(tmp_path):
     source, manifest = _sample_package(tmp_path)
-    manifest["schema"] = "0005_unknown"
+    manifest["schema"] = "0006_unknown"
     (source / "verified.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError):
         verify_package(source)
