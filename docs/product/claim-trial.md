@@ -1,7 +1,8 @@
 # The 30-claim AI test
 
-Written 27 December 2026. **No claim has been answered yet.** Two live attempts on 2 January 2027 each
-stopped at the first claim. Amazon's reason: `Error 002: Access to Bedrock models is not allowed for this account`.
+Written 27 December 2026. **Best result so far: 27 of 30, so the test has
+not passed** (Anthropic's own service, 2 January 2027; see below). On Amazon, two attempts that day each stopped at
+the first claim. Amazon's reason: `Error 002: Access to Bedrock models is not allowed for this account`.
 This is a block on the account, not on the key or the request, and only Amazon can lift it. The owner needs an
 Amazon support case. Do not run the test again until Haiku answers in the Mumbai console. Each run needs the
 owner's approval. Prices and Amazon's rules were read on this date; check them again on the day.
@@ -147,9 +148,20 @@ A correct answer is long. By Anthropic's free token counter, the canned answers 
 1,200 tokens each. Everything except the short explanation repeats figures, IDs and fingerprints that the program
 already holds. The model may also think before it answers. Writing less is the first thing to try.
 
-**Changed the same day, free and not yet tried on the real model:** the short answer described at the top is about
-180 to 225 tokens on a sample of six claims, by the same counter. Haiku's thinking step is also switched off. Whether
-this brings an answer under 8 seconds is not yet shown.
+**Changed the same day:** the short answer described at the top is about
+180 to 225 tokens on a sample of six claims, by the same counter. Haiku's thinking step is also switched off.
+
+**Second run, 2 January 2027: 27 of 30 passed, so the test failed.** It cost at most ₹1.14 before tax.
+
+- **Speed:** every answer arrived in 1.3 to 2.6 seconds. Two things changed at once, so this does not show which helped.
+- **Format:** three answers were not in the required form and were refused. GOL010 had stray characters after the
+  explanation, GOL019 added an extra field, and GOL025 left out a closing quote mark.
+- **Figures:** read by eye, the outcome, amounts and clauses were right in all 30, including those three. That does not
+  count as a pass.
+- **Explanations:** GOL029 passed but its explanation is wrong. It says a 5% co-payment on ₹1,00,000 leaves ₹45,000.
+  The real reason is that only ₹45,000 of cover remained. Our own rules result does not state that limit in its
+  reasons, which may have misled the model. GOL019 wrongly says the room limit reduced the charge; only the co-payment
+  did. Several others describe the room limit confusingly.
 
 ## Reading the result
 
